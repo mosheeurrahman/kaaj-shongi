@@ -17,7 +17,7 @@ export default function App() {
       <GraphBackground />
       <main className="hero">
         <h1>
-          Welcome to <span>Trackode</span>
+          Welcome to <span>Tracodex</span>
         </h1>
         <p>
           Understand how code changes may affect your software project, before
