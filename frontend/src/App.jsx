@@ -17,11 +17,10 @@ export default function App() {
       <GraphBackground />
       <main className="hero">
         <h1>
-          Welcome to <span>Tracodex</span>
+          Welcome to <span>KaajShongi</span>
         </h1>
         <p>
-          Understand how code changes may affect your software project, before
-          you ship them.
+          Bringing Trusted Professionals and Reliable Services Closer to You.
         </p>
         <div className={`status ${status}`}>
           <span className="dot" />
