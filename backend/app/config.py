@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     frontend_url: str = "http://localhost:5173"
 
+    database_url: str
+
     @property
     def frontend_urls(self) -> list[str]:
         return [u.strip() for u in self.frontend_url.split(",") if u.strip()]
