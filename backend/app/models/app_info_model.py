@@ -12,7 +12,7 @@ class AppInfo:
         return {
             "name": settings.app_name,
             "version": settings.version,
-            "description": "Understand how code changes may affect your software project.",
+            "description": "Bringing Trusted Professionals and Reliable Services Closer to You.",
         }
 
     @staticmethod

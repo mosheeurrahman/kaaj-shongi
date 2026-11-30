@@ -1,3 +1,3 @@
-# Trackodex
+# KaajShongi
 
-A local-first code analysis tool that tracks code changes, traces dependencies, identifies affected tests and assesses change risk with AI assistance.
+A trusted service-booking platform connecting customers with verified local professionals for reliable, convenient, and hassle-free services.
