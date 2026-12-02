@@ -1,0 +1,180 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+
+from app.controllers import booking_request_controller as controller
+from app.schemas.booking_request_schema import (
+    BookingAccount,
+    BookingDetails,
+    BookingError,
+    BookingHistoryResponse,
+    BookingRequestsResponse,
+    BookingStatus,
+    BookingStatusUpdate,
+    BookingStatusUpdateWithReason,
+    CancelBookingRequest,
+    CancellationEligibility,
+    CustomerBookingsResponse,
+    DeclineBookingRequest,
+    ProviderBookingSummary,
+)
+
+router = APIRouter(
+    prefix="/api/bookings",
+    tags=["Booking Request & Cancellation Management"],
+    responses={
+        401: {"model": BookingError, "description": "Missing or invalid authentication"},
+        403: {"model": BookingError, "description": "Account cannot perform the operation"},
+        500: {"model": BookingError, "description": "Unexpected booking operation error"},
+    },
+)
+
+BOOKING_NOT_FOUND = {404: {"model": BookingError, "description": "Booking not found"}}
+BOOKING_CONFLICT = {
+    **BOOKING_NOT_FOUND,
+    409: {"model": BookingError, "description": "Booking cannot make this transition"},
+}
+
+BookingId = Annotated[
+    int, Path(gt=0, le=2_147_483_647, description="Integer ID of the booking.")
+]
+
+
+StatusFilter = Annotated[
+    BookingStatus | None, Query(description="Omit to include every booking status.")
+]
+PageNumber = Annotated[int, Query(ge=1, description="Page number, starting at 1.")]
+PageLimit = Annotated[int, Query(ge=1, le=100, description="Maximum bookings per page.")]
+
+
+async def require_booking_account() -> BookingAccount:
+    # Wire this dependency to the shared account validator when it is available.
+    raise HTTPException(401, "Authentication is required.")
+
+
+AuthenticatedAccount = Annotated[BookingAccount, Depends(require_booking_account)]
+
+
+@router.get(
+    "/requests",
+    response_model=BookingRequestsResponse,
+    summary="List incoming booking requests",
+    description="Requires an authenticated provider. Lists only their assigned bookings.",
+)
+async def get_booking_requests(
+    account: AuthenticatedAccount,
+    status: StatusFilter = None,
+    page: PageNumber = 1,
+    limit: PageLimit = 10,
+):
+    return await controller.get_booking_requests(account, status, page, limit)
+
+
+@router.get(
+    "/summary",
+    response_model=ProviderBookingSummary,
+    summary="Summarize assigned bookings",
+    description="Requires an authenticated provider. Counts their bookings by status.",
+)
+async def get_booking_summary(account: AuthenticatedAccount):
+    return await controller.get_booking_summary(account)
+
+
+@router.get(
+    "/my-bookings",
+    response_model=CustomerBookingsResponse,
+    summary="List the customer's bookings",
+    description=(
+        "Requires an authenticated customer. Lists their bookings with provider, "
+        "services, agreed prices, and pagination."
+    ),
+)
+async def get_my_bookings(
+    account: AuthenticatedAccount,
+    status: StatusFilter = None,
+    page: PageNumber = 1,
+    limit: PageLimit = 10,
+):
+    return await controller.get_my_bookings(account, status, page, limit)
+
+
+@router.get(
+    "/{booking_id}",
+    response_model=BookingDetails,
+    responses=BOOKING_NOT_FOUND,
+    summary="Get booking details",
+    description="Requires the authenticated booking owner or assigned provider.",
+)
+async def get_booking_details(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.get_booking_details(booking_id, account)
+
+
+@router.patch(
+    "/{booking_id}/accept",
+    response_model=BookingStatusUpdate,
+    responses=BOOKING_CONFLICT,
+    summary="Accept a pending booking",
+    description=(
+        "Requires the assigned provider. Accepts a future appointment if the provider "
+        "has no other accepted booking at the same time."
+    ),
+)
+async def accept_booking(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.accept_booking(booking_id, account)
+
+
+@router.patch(
+    "/{booking_id}/decline",
+    response_model=BookingStatusUpdateWithReason,
+    responses=BOOKING_CONFLICT,
+    summary="Decline a pending booking",
+    description="Requires the assigned provider and a non-empty decline reason.",
+)
+async def decline_booking(
+    booking_id: BookingId, body: DeclineBookingRequest, account: AuthenticatedAccount
+):
+    return await controller.decline_booking(booking_id, account, body.reason)
+
+
+@router.patch(
+    "/{booking_id}/cancel",
+    response_model=BookingStatusUpdateWithReason,
+    responses=BOOKING_CONFLICT,
+    summary="Cancel a pending or accepted booking",
+    description=(
+        "Requires the booking owner or assigned provider, a non-empty reason, "
+        "and at least two hours before the appointment."
+    ),
+)
+async def cancel_booking(
+    booking_id: BookingId, body: CancelBookingRequest, account: AuthenticatedAccount
+):
+    return await controller.cancel_booking(booking_id, account, body.reason)
+
+
+@router.get(
+    "/{booking_id}/history",
+    response_model=BookingHistoryResponse,
+    responses=BOOKING_NOT_FOUND,
+    summary="Get booking status history",
+    description=(
+        "Requires the authenticated booking owner or assigned provider. "
+        "Returns recorded changes in chronological order."
+    ),
+)
+async def get_booking_history(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.get_booking_history(booking_id, account)
+
+
+@router.get(
+    "/{booking_id}/cancellation-eligibility",
+    response_model=CancellationEligibility,
+    responses=BOOKING_NOT_FOUND,
+    summary="Check booking cancellation eligibility",
+    description=(
+        "Requires the booking owner or assigned provider. Returns the current "
+        "eligibility and notice period without changing the booking."
+    ),
+)
+async def get_cancellation_eligibility(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.get_cancellation_eligibility(booking_id, account)
