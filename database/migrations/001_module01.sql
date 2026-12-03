@@ -107,7 +107,10 @@ CREATE TABLE services (
 
     service_name VARCHAR(150) NOT NULL,
     description TEXT,
-    price NUMERIC(10,2) NOT NULL CHECK (price >= 0)
+    price NUMERIC(10,2) NOT NULL CHECK (price >= 0),
+    included_details TEXT,
+    excluded_details TEXT,
+    active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
 
