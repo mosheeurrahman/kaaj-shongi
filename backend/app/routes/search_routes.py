@@ -1,0 +1,85 @@
+# Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
+
+from uuid import UUID
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.schemas.search_schema import (
+    CategoryListResponse,
+    ServiceSearchResponse,
+    ProviderListResponse,
+    ProviderProfileResponse,
+)
+from app.controllers.search_controller import (
+    get_categories,
+    search_services,
+    filter_providers,
+    get_provider_profile,
+)
+
+router = APIRouter(
+    prefix="/api/marketplace",
+    tags=["Marketplace Search & Discovery"],
+)
+
+
+@router.get("/categories", response_model=CategoryListResponse)
+async def list_categories(db: AsyncSession = Depends(get_db)):
+    return await get_categories(db)
+
+
+@router.get("/services/search", response_model=ServiceSearchResponse)
+async def search_marketplace_services(
+    keyword: str | None = Query(default=None, description="Search keyword for service, category, or provider"),
+    category_id: UUID | None = Query(default=None, description="Filter by category UUID"),
+    category_name: str | None = Query(default=None, description="Filter by exact category name"),
+    service_name: str | None = Query(default=None, description="Filter by service name"),
+    min_price: float | None = Query(default=None, ge=0, description="Minimum service price"),
+    max_price: float | None = Query(default=None, ge=0, description="Maximum service price"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    return await search_services(
+        db=db,
+        keyword=keyword,
+        category_id=category_id,
+        category_name=category_name,
+        service_name=service_name,
+        min_price=min_price,
+        max_price=max_price,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/providers", response_model=ProviderListResponse)
+async def list_and_filter_providers(
+    keyword: str | None = Query(default=None, description="Search keyword for provider, service, or category"),
+    category_id: UUID | None = Query(default=None, description="Filter by category UUID"),
+    service_name: str | None = Query(default=None, description="Filter by service name"),
+    min_price: float | None = Query(default=None, ge=0, description="Minimum service price"),
+    max_price: float | None = Query(default=None, ge=0, description="Maximum service price"),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: AsyncSession = Depends(get_db),
+):
+    return await filter_providers(
+        db=db,
+        keyword=keyword,
+        category_id=category_id,
+        service_name=service_name,
+        min_price=min_price,
+        max_price=max_price,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/providers/{provider_id}", response_model=ProviderProfileResponse)
+async def provider_profile_detail(
+    provider_id: UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    return await get_provider_profile(db=db, provider_id=provider_id)
