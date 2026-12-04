@@ -6,180 +6,117 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.portfolio_schema import PortfolioCreate
 
-async def add_portfolio(
+
+async def lock_owned_service(
+    db: AsyncSession,
     service_id: UUID,
-    data: PortfolioCreate,
     current_user: dict,
-    db: AsyncSession,
+    *,
+    active_only: bool = False,
+    missing_detail: str = "Service not found.",
 ):
-    # Only providers can add portfolio links.
     if current_user["role"] != "provider":
-        raise HTTPException(
-            status_code=403,
-            detail="Only providers can manage portfolios.",
-        )
+        raise HTTPException(403, "Only providers can manage portfolios.")
 
-    provider_id = current_user["user_id"]
-
-    try:
-        # Confirm that the service belongs to this provider.
-        service_result = await db.execute(
-            text("""
-                SELECT service_id
-                FROM services
-                WHERE service_id = :service_id
-                  AND provider_id = :provider_id
-                  AND active = TRUE
-            """),
-            {
-                "service_id": str(service_id),
-                "provider_id": provider_id,
-            },
-        )
-
-        if service_result.scalar_one_or_none() is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Service not found.",
-            )
-
-        # Check whether a portfolio link already exists.
-        existing_result = await db.execute(
-            text("""
-                SELECT id
-                FROM portfolio
-                WHERE service_id = :service_id
-            """),
-            {"service_id": str(service_id)},
-        )
-
-        if existing_result.scalar_one_or_none() is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="A portfolio folder already exists for this service.",
-            )
-
-        # Save the Google Drive folder link.
-        result = await db.execute(
-            text("""
-                INSERT INTO portfolio (
-                    service_id,
-                    file_location
-                )
-                VALUES (
-                    :service_id,
-                    :file_location
-                )
-                RETURNING
-                    id,
-                    service_id,
-                    added_date,
-                    file_location
-            """),
-            {
-                "service_id": str(service_id),
-                "file_location": str(data.folder_url),
-            },
-        )
-
-        portfolio = result.mappings().one()
-
-        await db.commit()
-
-        return {
-            "id": portfolio["id"],
-            "service_id": portfolio["service_id"],
-            "added_date": portfolio["added_date"],
-            "folder_url": portfolio["file_location"],
-        }
-
-    except HTTPException:
-        await db.rollback()
-        raise
-
-
-async def get_portfolio(
-    service_id: UUID,
-    db: AsyncSession,
-):
-    # Retrieve the portfolio folder for this service.
+    # All portfolio writers serialize on the same parent row, even before a link exists.
     result = await db.execute(
         text("""
-            SELECT
-                p.id,
-                p.service_id,
-                p.added_date,
-                p.file_location
-            FROM portfolio p
-            JOIN services s
-                ON s.service_id = p.service_id
-            WHERE p.service_id = :service_id
-              AND s.active = TRUE
+            SELECT active
+            FROM services
+            WHERE service_id = :service_id AND provider_id = :provider_id
+            FOR UPDATE
         """),
-        {"service_id": str(service_id)},
+        {"service_id": service_id, "provider_id": current_user["user_id"]},
     )
-
-    portfolio = result.mappings().one_or_none()
-
-    if portfolio is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Portfolio not found.",
-        )
-
-    return {
-        "id": portfolio["id"],
-        "service_id": portfolio["service_id"],
-        "added_date": portfolio["added_date"],
-        "folder_url": portfolio["file_location"],
-    }
+    active = result.scalar_one_or_none()
+    if active is None or (active_only and not active):
+        raise HTTPException(404, missing_detail)
 
 
-async def delete_portfolio(
-    service_id: UUID,
-    current_user: dict,
-    db: AsyncSession,
+async def find_portfolio(db: AsyncSession, service_id: UUID):
+    result = await db.execute(
+        text("""
+            SELECT id, service_id, added_date, file_location AS folder_url
+            FROM portfolio
+            WHERE service_id = :service_id
+            LIMIT 2
+        """),
+        {"service_id": service_id},
+    )
+    links = result.mappings().all()
+    if len(links) > 1:
+        raise HTTPException(409, "Multiple portfolio links exist for this service.")
+    return links[0] if links else None
+
+
+async def add_portfolio(
+    service_id: UUID, data: PortfolioCreate, current_user: dict, db: AsyncSession
 ):
-    # Only providers can delete portfolio links.
-    if current_user["role"] != "provider":
-        raise HTTPException(
-            status_code=403,
-            detail="Only providers can manage portfolios.",
-        )
+    async with db.begin():
+        await lock_owned_service(db, service_id, current_user, active_only=True)
+        if await find_portfolio(db, service_id) is not None:
+            raise HTTPException(409, "A portfolio folder already exists for this service.")
 
-    provider_id = current_user["user_id"]
-
-    try:
-        # Delete only if the service belongs to this provider.
         result = await db.execute(
             text("""
-                DELETE FROM portfolio p
-                USING services s
-                WHERE p.service_id = s.service_id
-                  AND p.service_id = :service_id
-                  AND s.provider_id = :provider_id
-                RETURNING p.id
+                INSERT INTO portfolio (service_id, file_location)
+                VALUES (:service_id, :folder_url)
+                RETURNING id, service_id, added_date, file_location AS folder_url
             """),
-            {
-                "service_id": str(service_id),
-                "provider_id": provider_id,
-            },
+            {"service_id": service_id, "folder_url": str(data.folder_url)},
         )
+        return dict(result.mappings().one())
 
-        deleted_portfolio = result.scalar_one_or_none()
 
-        if deleted_portfolio is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Portfolio not found.",
-            )
+async def get_portfolio(service_id: UUID, db: AsyncSession):
+    result = await db.execute(
+        text("""
+            SELECT p.id, p.service_id, p.added_date, p.file_location AS folder_url
+            FROM portfolio p
+            JOIN services s ON s.service_id = p.service_id
+            WHERE p.service_id = :service_id AND s.active = TRUE
+            LIMIT 2
+        """),
+        {"service_id": service_id},
+    )
+    links = result.mappings().all()
+    if not links:
+        raise HTTPException(404, "Portfolio not found.")
+    if len(links) > 1:
+        raise HTTPException(409, "Multiple portfolio links exist for this service.")
+    return dict(links[0])
 
-        await db.commit()
 
-        return {
-            "message": "Portfolio successfully deleted."
-        }
+async def replace_portfolio(
+    service_id: UUID, data: PortfolioCreate, current_user: dict, db: AsyncSession
+):
+    async with db.begin():
+        await lock_owned_service(db, service_id, current_user)
+        existing = await find_portfolio(db, service_id)
+        if existing is None:
+            raise HTTPException(404, "Portfolio not found.")
 
-    except HTTPException:
-        await db.rollback()
-        raise
+        result = await db.execute(
+            text("""
+                UPDATE portfolio
+                SET file_location = :folder_url
+                WHERE id = :portfolio_id
+                RETURNING id, service_id, added_date, file_location AS folder_url
+            """),
+            {"portfolio_id": existing["id"], "folder_url": str(data.folder_url)},
+        )
+        return dict(result.mappings().one())
+
+
+async def delete_portfolio(service_id: UUID, current_user: dict, db: AsyncSession):
+    async with db.begin():
+        await lock_owned_service(db, service_id, current_user, missing_detail="Portfolio not found.")
+        existing = await find_portfolio(db, service_id)
+        if existing is None:
+            raise HTTPException(404, "Portfolio not found.")
+
+        await db.execute(
+            text("DELETE FROM portfolio WHERE id = :portfolio_id"),
+            {"portfolio_id": existing["id"]},
+        )
+    return {"message": "Portfolio successfully deleted."}

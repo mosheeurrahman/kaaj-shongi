@@ -124,6 +124,23 @@ async def list_services(
 
 
 
+async def list_provider_services(
+    db: AsyncSession, provider_id: UUID, active: bool | None
+) -> list[dict]:
+    result = await db.execute(
+        text("""
+            SELECT service_id, provider_id, category_id, service_name, description,
+                   price, included_details, excluded_details, active
+            FROM services
+            WHERE provider_id = :provider_id
+              AND (CAST(:active AS BOOLEAN) IS NULL OR active = :active)
+            ORDER BY service_name, service_id
+        """),
+        {"provider_id": provider_id, "active": active},
+    )
+    return [dict(service) for service in result.mappings().all()]
+
+
 async def get_service(
     service_id: UUID,
     db: AsyncSession,

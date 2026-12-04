@@ -270,7 +270,7 @@ async def get_provider_profile(db: AsyncSession, provider_id: UUID):
         service_ids = [str(row["service_id"]) for row in service_rows]
         portfolio_result = await db.execute(
             text("""
-                SELECT id, service_id, file_location, added_date
+                SELECT id, service_id, file_location AS folder_url, added_date
                 FROM portfolio
                 WHERE service_id = ANY(:service_ids)
                 ORDER BY added_date DESC
@@ -281,7 +281,7 @@ async def get_provider_profile(db: AsyncSession, provider_id: UUID):
             portfolio_by_service.setdefault(item["service_id"], []).append(
                 {
                     "id": item["id"],
-                    "file_location": item["file_location"],
+                    "folder_url": item["folder_url"],
                     "added_date": item["added_date"],
                 }
             )

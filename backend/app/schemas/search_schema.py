@@ -56,7 +56,7 @@ class ProviderListResponse(BaseModel):
 
 class PortfolioItem(BaseModel):
     id: UUID
-    file_location: str
+    folder_url: str
     added_date: datetime
 
 

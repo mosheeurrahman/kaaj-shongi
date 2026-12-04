@@ -15,6 +15,7 @@ from app.controllers.portfolio_controller import (
     add_portfolio,
     get_portfolio,
     delete_portfolio,
+    replace_portfolio,
 )
 
 
@@ -40,6 +41,16 @@ async def read_portfolio(
     db: AsyncSession = Depends(get_db),
 ):
     return await get_portfolio(service_id, db)
+
+
+@router.put("/{service_id}/portfolio", response_model=PortfolioResponse)
+async def update_portfolio(
+    service_id: UUID,
+    data: PortfolioCreate,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    return await replace_portfolio(service_id, data, current_user, db)
 
 
 @router.delete("/{service_id}/portfolio")

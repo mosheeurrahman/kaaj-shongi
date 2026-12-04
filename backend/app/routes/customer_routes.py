@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.core.booking_pricing import booking_totals
 from app.core.dependencies import get_current_user
 
 router = APIRouter(prefix="/api/customers", tags=["Customers"])
@@ -67,11 +68,9 @@ async def get_customer_bookings(
             })
 
     for booking in bookings.values():
-        booking["total_amount"] = (
-            booking["subtotal"]
-            + booking["platform_fee"]
-            + booking["tax_amount"]
-        )
+        booking.update(booking_totals(
+            booking["subtotal"], booking["platform_fee"], booking["tax_amount"]
+        ))
 
     return {
         "customer_id": current_user["user_id"],

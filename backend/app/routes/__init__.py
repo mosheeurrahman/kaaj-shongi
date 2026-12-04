@@ -6,6 +6,7 @@ from app.routes.booking_routes import router as booking_router
 from app.routes.service_routes import router as service_router
 from app.routes.customer_routes import router as customer_router
 from app.routes.portfolio_routes import router as portfolio_router
+from app.routes.provider_routes import router as provider_router
 # Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
 from app.routes.search_routes import router as search_router
 
@@ -17,4 +18,5 @@ router.include_router(booking_router)
 router.include_router(service_router)
 router.include_router(customer_router)
 router.include_router(portfolio_router)
+router.include_router(provider_router)
 router.include_router(search_router)

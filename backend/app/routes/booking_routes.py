@@ -1,32 +1,37 @@
 ﻿from decimal import Decimal
-from datetime import datetime
-from uuid import UUID
+from datetime import datetime, timezone
+import asyncio
+import hashlib
+import json
+import logging
+from typing import Annotated
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi.encoders import jsonable_encoder
+from httpx import HTTPError
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from storage3.exceptions import StorageException
 
 from app.database import get_db
+from app.core.booking_pricing import booking_totals, issue_quote, price_snapshot, quote_totals, verify_quote
 from app.core.dependencies import get_current_user
-from uuid import uuid4
-from fastapi import Request, UploadFile, File, Form
+from app.schemas.booking_schema import (
+    BookingAttachmentsResponse,
+    BookingQuoteRequest,
+    BookingQuoteResponse,
+    CreateBookingRequest,
+)
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
+logger = logging.getLogger(__name__)
+ATTACHMENT_URL_TTL_SECONDS = 60
 
 
 class BookingEstimateRequest(BaseModel):
     booking_id: UUID
-
-class BookingServiceInput(BaseModel):
-    service_id: UUID
-    problem_description: str
-
-
-class CreateBookingRequest(BaseModel):
-    appointment_at: datetime
-    service_address: str
-    services: list[BookingServiceInput] = Field(min_length=1)
 
 class BookingProblemUpdate(BaseModel):
     service_id: UUID
@@ -96,21 +101,72 @@ async def estimate_booking(
 
     platform_fee = Decimal(str(booking["platform_fee"]))
     tax_amount = Decimal(str(booking["tax_amount"]))
-    total_amount = subtotal + platform_fee + tax_amount
-
     return {
         "booking_id": request.booking_id,
         "services": services,
-        "subtotal": subtotal,
-        "platform_fee": platform_fee,
-        "tax_amount": tax_amount,
-        "total_amount": total_amount
+        **booking_totals(subtotal, platform_fee, tax_amount),
+    }
+
+
+async def selected_services(db: AsyncSession, service_ids: list[UUID], *, lock: bool = False):
+    if len(service_ids) != len(set(service_ids)):
+        raise HTTPException(400, "Duplicate services are not allowed")
+    lock_clause = "FOR UPDATE" if lock else ""
+    result = await db.execute(
+        text(f"""
+            SELECT service_id, provider_id, service_name, price
+            FROM services
+            WHERE service_id = ANY(:ids) AND active = TRUE
+            ORDER BY service_id
+            {lock_clause}
+        """),
+        {"ids": service_ids},
+    )
+    services = result.mappings().all()
+    if len(services) != len(service_ids):
+        raise HTTPException(
+            409 if lock else 404, "One or more services were not found or are inactive"
+        )
+    if len({row["provider_id"] for row in services}) != 1:
+        raise HTTPException(400, "All services must belong to the same provider")
+    return services
+
+
+@router.post("/quote", response_model=BookingQuoteResponse)
+async def quote_booking(
+    request: BookingQuoteRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] != "customer":
+        raise HTTPException(403, "Only customers can quote bookings")
+
+    services = await selected_services(db, request.service_ids)
+    totals = quote_totals([row["price"] for row in services])
+    snapshot = price_snapshot(services, totals)
+    token, expires_at = issue_quote(snapshot, current_user)
+    return {
+        "quote_token": token,
+        "expires_at": expires_at,
+        "provider_id": services[0]["provider_id"],
+        "services": [
+            {
+                "service_id": row["service_id"],
+                "service_name": row["service_name"],
+                "agreed_price": snapshot["service_prices"][str(row["service_id"])],
+            }
+            for row in services
+        ],
+        **{field: snapshot[field] for field in totals},
     }
 
 
 @router.post("")
 async def create_booking(
     request: CreateBookingRequest,
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._-]+$")
+    ],
     db: AsyncSession = Depends(get_db),
     current_user: dict = Depends(get_current_user)
 ):
@@ -119,33 +175,63 @@ async def create_booking(
 
     customer_id = current_user["user_id"]
     service_ids = [item.service_id for item in request.services]
+    appointment_at = request.appointment_at
+    if appointment_at.tzinfo is None:
+        appointment_at = appointment_at.replace(tzinfo=timezone.utc)
+    appointment_at = appointment_at.astimezone(timezone.utc)
 
-    if len(service_ids) != len(set(service_ids)):
-        raise HTTPException(400, "Duplicate services are not allowed")
+    payload = request.model_dump(mode="json")
+    payload["appointment_at"] = appointment_at.isoformat()
+    payload["services"].sort(key=lambda item: item["service_id"])
+    fingerprint = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).digest()
+    key = {"customer_id": customer_id, "idempotency_key": idempotency_key}
+
+    # Bind the key before attempting booking creation, even if creation later rolls back.
+    async with db.begin():
+        await db.execute(
+            text("""
+                INSERT INTO booking_idempotency (customer_id, idempotency_key, request_fingerprint)
+                VALUES (:customer_id, :idempotency_key, :fingerprint)
+                ON CONFLICT (customer_id, idempotency_key) DO NOTHING
+            """),
+            {**key, "fingerprint": fingerprint},
+        )
 
     async with db.begin():
         result = await db.execute(
             text("""
-                SELECT service_id, provider_id, service_name, price
-                FROM services
-                WHERE service_id = ANY(:ids) AND active = TRUE
+                SELECT request_fingerprint, response_body
+                FROM booking_idempotency
+                WHERE customer_id = :customer_id AND idempotency_key = :idempotency_key
+                FOR UPDATE
             """),
-            {"ids": service_ids}
+            key,
         )
-        services = result.mappings().all()
+        record = result.mappings().one()
+        if record["request_fingerprint"] != fingerprint:
+            raise HTTPException(409, "Idempotency key was already used for a different request")
+        if record["response_body"] is not None:
+            return record["response_body"]
 
-        if len(services) != len(service_ids):
-            raise HTTPException(404, "One or more services were not found or are inactive")
+        claims = verify_quote(request.quote_token, current_user)
+        if len(service_ids) != len(set(service_ids)):
+            raise HTTPException(400, "Duplicate services are not allowed")
+        pricing = claims["pricing"]
+        if set(pricing["service_prices"]) != {str(service_id) for service_id in service_ids}:
+            raise HTTPException(422, "Booking services do not match the quote")
 
-        provider_ids = {s["provider_id"] for s in services}
-
-        if len(provider_ids) != 1:
-            raise HTTPException(400, "All services must belong to the same provider")
-
+        services = await selected_services(db, service_ids, lock=True)
+        if datetime.now(timezone.utc).timestamp() >= claims["exp"]:
+            raise HTTPException(409, "Booking quote expired")
         provider_id = services[0]["provider_id"]
-        subtotal = sum((Decimal(str(s["price"])) for s in services), Decimal("0.00"))
-        platform_fee = subtotal * Decimal("0.05")
-        tax_amount = subtotal * Decimal("0.10")
+        current_prices = {str(row["service_id"]): format(row["price"], ".2f") for row in services}
+        if current_prices != pricing["service_prices"] or str(provider_id) != pricing["provider_id"]:
+            raise HTTPException(409, "Booking quote is stale")
+        totals = quote_totals([row["price"] for row in services])
+        if any(format(amount, ".2f") != pricing[field] for field, amount in totals.items()):
+            raise HTTPException(409, "Booking quote is stale")
 
         result = await db.execute(
             text("""
@@ -162,10 +248,10 @@ async def create_booking(
             {
                 "customer_id": customer_id,
                 "provider_id": provider_id,
-                "appointment_at": request.appointment_at,
+                "appointment_at": appointment_at,
                 "address": request.service_address,
-                "platform_fee": platform_fee,
-                "tax_amount": tax_amount
+                "platform_fee": totals["platform_fee"],
+                "tax_amount": totals["tax_amount"],
             }
         )
         booking_id = result.scalar_one()
@@ -198,24 +284,30 @@ async def create_booking(
             {"booking_id": booking_id}
         )
 
-    return {
-        "message": "Booking created successfully",
-        "booking_id": booking_id,
-        "provider_id": provider_id,
-        "services": [
-            {
-                "service_id": s["service_id"],
-                "service_name": s["service_name"],
-                "agreed_price": s["price"]
-            }
-            for s in services
-        ],
-        "subtotal": subtotal,
-        "platform_fee": platform_fee,
-        "tax_amount": tax_amount,
-        "total_amount": subtotal + platform_fee + tax_amount,
-        "status": "pending"
-    }
+        response_body = jsonable_encoder({
+            "message": "Booking created successfully",
+            "booking_id": booking_id,
+            "provider_id": provider_id,
+            "services": [
+                {
+                    "service_id": row["service_id"],
+                    "service_name": row["service_name"],
+                    "agreed_price": row["price"],
+                }
+                for row in services
+            ],
+            **totals,
+            "status": "pending",
+        })
+        await db.execute(
+            text("""
+                UPDATE booking_idempotency
+                SET booking_id = :booking_id, response_body = CAST(:response_body AS JSONB)
+                WHERE customer_id = :customer_id AND idempotency_key = :idempotency_key
+            """),
+            {**key, "booking_id": booking_id, "response_body": json.dumps(response_body)},
+        )
+    return response_body
 
 
 @router.get("/{booking_id}")
@@ -285,10 +377,7 @@ async def get_booking_details(booking_id: UUID,db: AsyncSession = Depends(get_db
     return {
         "booking": dict(booking),
         "services": [dict(item) for item in items],
-        "subtotal": subtotal,
-        "platform_fee": booking["platform_fee"],
-        "tax_amount": booking["tax_amount"],
-        "total_amount": subtotal + booking["platform_fee"] + booking["tax_amount"],
+        **booking_totals(subtotal, booking["platform_fee"], booking["tax_amount"]),
         "status_history": [dict(entry) for entry in history]
     }
 
@@ -456,31 +545,29 @@ async def add_booking_attachments(request: Request, booking_id: UUID,
                 }
             )
 
-            booking_item_id = result.scalar_one_or_none()
-
             booking_item = result.mappings().one_or_none()
 
             if booking_item is None:
-                 raise HTTPException(404, "Booking or service not found")
+                raise HTTPException(404, "Booking or service not found")
 
             if booking_item["status"] != "pending":
-                 raise HTTPException(409, "Images can only be uploaded to pending bookings")
+                raise HTTPException(409, "Images can only be uploaded to pending bookings")
 
             booking_item_id = booking_item["id"]
 
             for content, content_type, extension in validated_files:
                 path = f"{booking_id}/{service_id}/{uuid4().hex}.{extension}"
 
-                await bucket.upload(
-                    path,
-                    content,
-                    {
-                        "content-type": content_type,
-                        "upsert": "false"
-                    }
-                )
-
+                # A timed-out upload may still have written the object.
                 uploaded_paths.append(path)
+                try:
+                    await bucket.upload(
+                        path,
+                        content,
+                        {"content-type": content_type, "upsert": "false"},
+                    )
+                except (StorageException, HTTPError, ValueError):
+                    raise HTTPException(502, "Problem image upload failed") from None
 
             for path in uploaded_paths:
                 await db.execute(
@@ -495,13 +582,12 @@ async def add_booking_attachments(request: Request, booking_id: UUID,
                     }
                 )
 
-    except Exception:
+    except (Exception, asyncio.CancelledError):
         if uploaded_paths:
             try:
                 await bucket.remove(uploaded_paths)
             except Exception:
-                import logging
-                logging.exception("Failed to clean up uploaded images")
+                logger.warning("Failed to clean up booking images")
 
         raise
 
@@ -510,4 +596,67 @@ async def add_booking_attachments(request: Request, booking_id: UUID,
         "booking_id": booking_id,
         "service_id": service_id,
         "attachment_paths": uploaded_paths
+    }
+
+
+@router.get("/{booking_id}/attachments", response_model=BookingAttachmentsResponse)
+async def get_booking_attachments(
+    booking_id: UUID,
+    service_id: UUID,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if current_user["role"] not in ("customer", "provider"):
+        raise HTTPException(403, "Access denied")
+
+    result = await db.execute(
+        text("""
+            SELECT bi.attachment_paths
+            FROM booking_items bi
+            JOIN bookings b ON b.booking_id = bi.booking_id
+            WHERE bi.booking_id = :booking_id AND bi.service_id = :service_id
+              AND (
+                  (CAST(:role AS TEXT) = 'customer' AND b.customer_id = :user_id)
+                  OR
+                  (CAST(:role AS TEXT) = 'provider' AND b.provider_id = :user_id)
+              )
+        """),
+        {
+            "booking_id": booking_id,
+            "service_id": service_id,
+            "role": current_user["role"],
+            "user_id": current_user["user_id"],
+        },
+    )
+    paths = result.scalar_one_or_none()
+    if paths is None:
+        raise HTTPException(404, "Booking or service not found")
+    await db.rollback()
+
+    attachments = []
+    if paths:
+        bucket = request.app.state.supabase.storage.from_("problem_image")
+        try:
+            signed = await bucket.create_signed_urls(paths, ATTACHMENT_URL_TTL_SECONDS)
+        except (StorageException, HTTPError, ValueError):
+            raise HTTPException(502, "Could not sign problem images") from None
+        urls = {
+            item["path"]: item["signedURL"]
+            for item in signed
+            if not item["error"] and item["signedURL"]
+        }
+        if any(path not in urls for path in paths):
+            raise HTTPException(502, "Could not sign problem images")
+        attachments = [
+            {"attachment_path": path, "signed_url": urls[path]} for path in paths
+        ]
+
+    response.headers["Cache-Control"] = "no-store"
+    return {
+        "booking_id": booking_id,
+        "service_id": service_id,
+        "expires_in": ATTACHMENT_URL_TTL_SECONDS,
+        "attachments": attachments,
     }
