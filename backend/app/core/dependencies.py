@@ -1,12 +1,9 @@
-
 from datetime import datetime, timezone
+from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException
-from fastapi.security import (
-    HTTPAuthorizationCredentials,
-    HTTPBearer,
-)
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,52 +15,31 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(
-        bearer_scheme
-    ),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
 ):
-    # Check whether an Authorization header was provided.
     if credentials is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
 
-    # Decode and validate the JWT.
     try:
         payload = decode_access_token(credentials.credentials)
     except jwt.InvalidTokenError:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired access token.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"})
 
-    # Validate token claims.
     if not isinstance(payload, dict):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid access token.",
-        )
+        raise HTTPException(401, "Invalid access token.")
 
-    user_id = payload.get("sub")
-    session_id = payload.get("sid")
     role = payload.get("role")
 
-    if (
-        payload.get("type") != "access"
-        or role not in ("customer", "provider")
-        or not user_id
-        or not session_id
-    ):
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid access token claims.",
-        )
+    if payload.get("type") != "access" or role not in ("customer", "provider"):
+        raise HTTPException(401, "Invalid access token claims.")
 
-    # Verify that the session still exists and belongs to this user.
+    try:
+        user_id = UUID(payload["sub"])
+        session_id = UUID(payload["sid"])
+    except (ValueError, TypeError, KeyError):
+        raise HTTPException(401, "Invalid UUID claims in access token.")
+
     if role == "customer":
         account_condition = "customer_id = :user_id"
     else:
@@ -84,14 +60,9 @@ async def get_current_user(
         },
     )
 
-    active_session = result.scalar_one_or_none()
-
-    if active_session is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Session is invalid or has expired.",
-        )
-
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(401, "Session is invalid or has expired.")
+    await db.rollback()
     return {
         "user_id": user_id,
         "role": role,
