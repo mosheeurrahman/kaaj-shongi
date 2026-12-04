@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,8 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:5173"
 
     database_url: str
+    supabase_url: str
+    supabase_secret_key: SecretStr
 
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
