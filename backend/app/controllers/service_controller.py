@@ -337,3 +337,41 @@ async def delete_service(
     except HTTPException:
         await db.rollback()
         raise
+
+
+
+
+async def get_service_details(
+    db: AsyncSession,
+    service_id: UUID
+):
+    query = text("""
+        SELECT
+            s.service_id,
+            s.provider_id,
+            s.category_id,
+            s.service_name,
+            s.description,
+            s.price,
+            s.included_details,
+            s.excluded_details,
+            s.active,
+            p.name AS provider_name,
+            p.phone_no AS provider_phone,
+            p.address AS provider_address,
+            c.name AS category_name
+        FROM services s
+        JOIN providers p ON s.provider_id = p.id
+        JOIN categories c ON s.category_id = c.id
+        WHERE s.service_id = :service_id
+          AND s.active = TRUE
+    """)
+
+    result = await db.execute(
+        query,
+        {"service_id": str(service_id)}
+    )
+
+    service = result.mappings().one_or_none()
+
+    return dict(service) if service else None
