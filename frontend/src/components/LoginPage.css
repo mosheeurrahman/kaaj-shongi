@@ -1,0 +1,238 @@
+
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #f5f1ea;
+  font-family: Arial, sans-serif;
+}
+
+/* Left image section */
+
+
+.login-image {
+  position: relative;
+  min-height: 100vh;
+  background: url("/signin-image.webp") center / cover no-repeat;
+  display: flex;
+  align-items: flex-end;
+  padding: 55px;
+  color: white;
+}
+
+.login-brand {
+  position: absolute;
+  top: 30px;
+  left: 35px;
+  width: 155px;
+  height: auto;
+}
+
+.login-image-text {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 175px;
+}
+
+.login-image-text h1 {
+  font-family: Georgia, serif;
+  font-size: 42px;
+  line-height: 1.12;
+  font-weight: 500;
+}
+
+.login-image-text h1 span {
+  color: #d58a69;
+}
+
+.login-image-text p {
+  font-size: 20px;
+  line-height: 1.8;
+  font-weight: 400;
+}
+
+.image-underline {
+  display: block;
+  width: 55px;
+  height: 3px;
+  background: #d58a69;
+  margin-top: 15px;
+}
+/* Right form section */
+.login-form-section {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+}
+
+.login-form-container {
+  width: 100%;
+  max-width: 420px;
+}
+
+.login-form-container h2 {
+  font-size: 30px;
+  color: #292929;
+  margin-bottom: 55px;
+}
+
+.login-form-container h2 span {
+  color: #bd725a;
+}
+
+.login-form-container h3 {
+  font-size: 32px;
+  color: #292929;
+  margin-bottom: 10px;
+}
+
+.login-subtitle {
+  color: #777;
+  margin-bottom: 35px;
+}
+
+.login-form-container form {
+  display: flex;
+  flex-direction: column;
+}
+
+.login-form-container form > label {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 9px;
+  color: #292929;
+}
+
+.login-form-container form > input {
+  padding: 14px;
+  border: 1px solid #ddd5ca;
+  border-radius: 7px;
+  margin-bottom: 22px;
+  font-size: 15px;
+  background: white;
+  outline: none;
+}
+
+.login-form-container form > input:focus {
+  border-color: #bd725a;
+}
+
+.login-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  margin-bottom: 28px;
+}
+
+.remember-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #555;
+}
+
+.login-options a,
+.signup-link a {
+  color: #bd725a;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.login-form-container form > button {
+  padding: 15px;
+  background: #bd725a;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-form-container button:hover {
+  background: #a85f49;
+}
+
+.signup-link {
+  text-align: center;
+  margin-top: 28px;
+  color: #777;
+  font-size: 14px;
+}
+
+/* Mobile layout */
+@media (max-width: 768px) {
+  .login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .login-image {
+    min-height: 230px;
+    padding: 30px;
+  }
+
+  .login-image-content h1 {
+    font-size: 30px;
+  }
+
+  .login-form-section {
+    padding: 40px 25px;
+  }
+
+  .login-form-container h2 {
+    margin-bottom: 35px;
+  }
+}
+
+.user-type-toggle {
+  display: flex;
+  background: #eae4db;
+  padding: 5px;
+  border-radius: 8px;
+  margin-bottom: 25px;
+  gap: 5px;
+}
+
+.user-type-toggle button {
+  flex: 1;
+  padding: 11px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #555;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.user-type-toggle button.active {
+  background: #bd725a;
+  color: white;
+  font-weight: 600;
+}
+
+
+
+/* Sign Up page background image */
+.signup-image {
+  background-image:
+    linear-gradient(
+      rgba(35, 35, 35, 0.25),
+      rgba(35, 35, 35, 0.45)
+    ),
+    url("/signup-image.webp");
+}
+
+/* Signup success and error messages */
+.form-error {
+  color: #c0392b;
+  font-size: 14px;
+  margin-bottom: 15px;
+}
+
+.form-success {
+  color: #27834a;
+  font-size: 14px;
+  margin-bottom: 15px;
+}
