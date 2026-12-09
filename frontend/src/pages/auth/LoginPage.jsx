@@ -1,9 +1,10 @@
-
 import { useState } from "react";
-import { loginAccount } from "../services/api";
-import "./LoginPage.css";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../hooks/useAuth.js";
+import "./AuthPages.css";
 
 export default function LoginPage() {
+  const { login } = useAuth();
   const [userType, setUserType] = useState("customer");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,13 +24,7 @@ export default function LoginPage() {
     try {
       setLoading(true);
 
-      const result = await loginAccount(userType, data);
-
-      sessionStorage.setItem("access_token", result.access_token);
-      sessionStorage.setItem("refresh_token", result.refresh_token);
-
-      // Keep the next page blank for now.
-      window.location.href = "/dashboard";
+      await login(userType, data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -62,7 +57,7 @@ export default function LoginPage() {
       <section className="login-form-section">
         <div className="login-form-container">
           <p className="top-signup">
-            Don't have an account? <a href="/signup">Sign Up</a>
+            Don't have an account? <Link to="/signup">Sign Up</Link>
           </p>
 
           <h2>Welcome Back!</h2>
@@ -129,7 +124,7 @@ export default function LoginPage() {
           </form>
 
           <p className="signup-link">
-            Don't have an account? <a href="/signup">Sign Up</a>
+            Don't have an account? <Link to="/signup">Sign Up</Link>
           </p>
         </div>
       </section>

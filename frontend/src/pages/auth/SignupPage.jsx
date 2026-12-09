@@ -1,19 +1,18 @@
-
 import { useState } from "react";
-import { signupAccount } from "../services/api";
-import "./LoginPage.css";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../hooks/useAuth.js";
+import "./AuthPages.css";
 
 export default function SignupPage() {
+  const { signup } = useAuth();
   const [userType, setUserType] = useState("customer");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSignup(e) {
     e.preventDefault();
 
     setError("");
-    setSuccess("");
 
     const formData = new FormData(e.currentTarget);
 
@@ -40,13 +39,7 @@ export default function SignupPage() {
     try {
       setLoading(true);
 
-      const result = await signupAccount(userType, data);
-
-      sessionStorage.setItem("access_token", result.access_token);
-      sessionStorage.setItem("refresh_token", result.refresh_token);
-
-      setSuccess("Your account has been created successfully!");
-      e.currentTarget.reset();
+      await signup(userType, data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -79,7 +72,7 @@ export default function SignupPage() {
       <section className="login-form-section">
         <div className="login-form-container">
           <p className="top-signup">
-            Already have an account? <a href="/login">Sign In</a>
+            Already have an account? <Link to="/login">Sign In</Link>
           </p>
 
           <h2>Create Account</h2>
@@ -178,7 +171,6 @@ export default function SignupPage() {
             )}
 
             {error && <p className="form-error">{error}</p>}
-            {success && <p className="form-success">{success}</p>}
 
             <button type="submit" disabled={loading}>
               {loading ? "Creating Account..." : "Create Account →"}
@@ -186,7 +178,7 @@ export default function SignupPage() {
           </form>
 
           <p className="signup-link">
-            Already have an account? <a href="/login">Sign In</a>
+            Already have an account? <Link to="/login">Sign In</Link>
           </p>
         </div>
       </section>

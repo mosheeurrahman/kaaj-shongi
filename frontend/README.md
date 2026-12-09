@@ -1,16 +1,41 @@
-# React + Vite
+# KaajShongi frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The frontend uses React, Vite, and React Router.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From `frontend/`, run `npm run dev` with the project dependencies installed. Set
+`VITE_API_URL` in your local `.env` to your development backend. See
+`.env.example` for the variable name and example URL.
 
-## React Compiler
+Run `npm run lint` and `npm run build` before sharing a frontend change.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Where frontend code belongs
 
-## Expanding the Oxlint configuration
+| Location | Responsibility |
+| --- | --- |
+| `src/pages/` | Route-level screens with their page-specific styles. Login and signup share a stylesheet in `pages/auth/`. |
+| `src/components/` | Reusable UI, including the dashboard header and sidebar. |
+| `src/layouts/` | Shared page structures. `DashboardLayout` wraps authenticated pages. |
+| `src/routes/` | Route definitions and navigation guards. |
+| `src/context/` | Shared application state. `AuthProvider` restores the current tab's session and handles sign-in and signup. |
+| `src/hooks/` | Reusable React hooks, including `useAuth` for accessing authentication state. |
+| `src/services/` | Backend requests. `api.js` configures the API base URL and shared JSON handling. `authService.js` owns authentication requests. |
+| `src/styles/` | Global resets and theme variables. |
+| `public/` | Static files served by URL, including the auth images and brand assets. |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Add `src/utils/` for general helpers as needed. Use PascalCase for component
+and page filenames and descriptive camelCase for services and helpers.
+
+## Authentication and routing
+
+Visitors start at `/login` and can open `/signup`. Login and signup lead to
+`/dashboard`, which provides the shared dashboard layout with an empty main
+area. An authenticated visit to the root or an auth page also leads to the
+dashboard. Logout revokes the backend session before clearing the browser's
+tokens and returning to `/login`.
+
+The token pair stays in `sessionStorage`. The access token supplies the account
+ID, role, and expiry for frontend state. FastAPI verifies sessions and grants
+access to protected backend resources. The Vercel rewrites serve the Vite app
+when the existing client-side routes are opened directly.

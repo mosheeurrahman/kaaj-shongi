@@ -1,0 +1,44 @@
+.dashboard-header {
+  grid-area: header;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  block-size: var(--dashboard-header-height);
+  padding-inline: clamp(1rem, 3vw, 1.75rem);
+  border-block-end: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-primary);
+}
+
+.dashboard-header h1 {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+
+.dashboard-header__toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.dashboard-header__toggle:hover {
+  background: var(--color-secondary);
+  color: var(--color-background);
+}
+
+.dashboard-header__toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
