@@ -1,15 +1,13 @@
-import WelcomePage from "./components/WelcomePage.jsx";
-import "./App.css";
-
-const currentYear = new Date().getFullYear();
+import { BrowserRouter } from "react-router-dom";
+import AuthProvider from "./context/AuthProvider.jsx";
+import AppRoutes from "./routes/AppRoutes.jsx";
 
 export default function App() {
   return (
-    <div className="app">
-      <WelcomePage />
-      <footer className="site-footer">
-        © {currentYear} KaajShongi
-      </footer>
-    </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

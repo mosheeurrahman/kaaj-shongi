@@ -1,21 +1,21 @@
 :root {
   color-scheme: light;
-  --color-background: #ffffff;
-  --color-primary: #0066f5;
-  --color-navy: #051c46;
-  --color-light-blue: #eff6ff;
-  --color-text: var(--color-navy);
-  --color-muted: #64748b;
-  --color-border: #e2e8f0;
+  --color-primary: #533726;
+  --color-secondary: #926247;
+  --color-background: #FFFFFF;
+  --color-muted: #666666;
+  --color-muted-background: #f4f4f4;
+  --color-border: #d4d4d4;
+  --color-control-border: #8a8a8a;
   --color-success: #16a34a;
   --color-error: #dc2626;
   --color-warning: #a16207;
-  --shadow-card: 0 10px 32px rgb(5 28 70 / 7%), 0 1px 3px rgb(5 28 70 / 5%);
   --radius-card: 1.25rem;
   --radius-button: 0.625rem;
+  --font-brand: Arial, sans-serif;
 
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: var(--color-text);
+  color: var(--color-primary);
   background: var(--color-background);
   line-height: 1.5;
 }
