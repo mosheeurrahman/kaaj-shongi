@@ -1,0 +1,140 @@
+.service-details-page {
+  max-width: 1300px;
+  margin: 0 auto;
+  padding: 32px;
+  color: #34271f;
+}
+
+.service-details-back {
+  display: inline-block;
+  margin-bottom: 24px;
+  color: #533726;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.service-details-back:hover {
+  color: #926247;
+}
+
+.service-details-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  align-items: start;
+}
+
+.service-details-content,
+.service-details-price-card {
+  background: #ffffff;
+  border: 1px solid #eadfd8;
+  border-radius: 12px;
+  padding: 28px;
+}
+
+.service-details-category {
+  display: inline-block;
+  padding: 6px 12px;
+  background: #f3ebe6;
+  color: #533726;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.service-details-heading h1 {
+  margin: 16px 0 8px;
+  color: #533726;
+  font-size: 30px;
+}
+
+.service-details-provider {
+  color: #76685f;
+  margin: 0;
+}
+
+.service-details-section {
+  border-top: 1px solid #eee6e0;
+  margin-top: 28px;
+  padding-top: 22px;
+}
+
+.service-details-section h2 {
+  color: #533726;
+  font-size: 19px;
+  margin: 0 0 12px;
+}
+
+.service-details-section p {
+  color: #62574f;
+  line-height: 1.7;
+  white-space: pre-line;
+  margin: 0;
+}
+
+.service-details-price-card {
+  position: sticky;
+  top: 24px;
+}
+
+.service-details-price-label {
+  margin: 0 0 10px;
+  color: #76685f;
+  font-size: 14px;
+}
+
+.service-details-price-card h2 {
+  color: #533726;
+  font-size: 29px;
+  margin: 0 0 16px;
+}
+
+.service-details-price-card > p:last-child {
+  color: #76685f;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.service-details-error {
+  color: #b42318;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 768px) {
+  .service-details-page {
+    padding: 20px 16px;
+  }
+
+  .service-details-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .service-details-content,
+  .service-details-price-card {
+    padding: 22px;
+  }
+
+  .service-details-price-card {
+    position: static;
+  }
+
+  .service-details-heading h1 {
+    font-size: 25px;
+  }
+}
+
+.service-details-book-button {
+  display: block;
+  background: #533726;
+  color: #ffffff;
+  text-align: center;
+  padding: 14px;
+  margin-top: 22px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.service-details-book-button:hover {
+  background: #926247;
+}
