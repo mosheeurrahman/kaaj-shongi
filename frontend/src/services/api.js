@@ -61,6 +61,15 @@ export function patchJson(path, body, options = {}) {
   return request(path, { ...options, method: "PATCH", body });
 }
 
+export function putJson(path, body, options = {}) {
+  return request(path, { ...options, method: "PUT", body });
+
+}
+
+export function deleteJson(path, options = {}) {
+  return request(path, { ...options, method: "DELETE" });
+}
+
 export function postForm(path, formData, options = {}) {
   return request(path, { ...options, method: "POST", body: formData });
 }

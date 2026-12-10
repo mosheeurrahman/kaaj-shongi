@@ -1,7 +1,7 @@
 # Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
 
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -79,7 +79,12 @@ async def list_and_filter_providers(
 
 @router.get("/providers/{provider_id}", response_model=ProviderProfileResponse)
 async def provider_profile_detail(
+    request: Request,
     provider_id: UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    return await get_provider_profile(db=db, provider_id=provider_id)
+    return await get_provider_profile(
+        request=request,
+        db=db,
+        provider_id=provider_id,
+    )

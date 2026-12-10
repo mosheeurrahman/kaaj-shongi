@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJson } from "../../services/api.js";
@@ -20,6 +21,7 @@ export default function ServiceDetailsPage() {
   const { account } = useAuth();
 
   const [service, setService] = useState(null);
+  const [portfolio, setPortfolio] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -30,12 +32,17 @@ export default function ServiceDetailsPage() {
       setIsLoading(true);
       setError("");
       setService(null);
+      setPortfolio([]);
 
       try {
-        const data = await getJson(`/api/services/${serviceId}`);
+        const [serviceData, portfolioData] = await Promise.all([
+          getJson(`/api/services/${serviceId}`),
+          getJson(`/api/services/${serviceId}/portfolio`),
+        ]);
 
         if (isCurrent) {
-          setService(data);
+          setService(serviceData);
+          setPortfolio(Array.isArray(portfolioData) ? portfolioData : []);
         }
       } catch (err) {
         if (isCurrent) {
@@ -97,6 +104,32 @@ export default function ServiceDetailsPage() {
               Provided by <strong>{service.provider_name}</strong>
             </p>
           </div>
+
+          <section className="service-details-section service-details-portfolio">
+            <h2>Portfolio / Previous Work</h2>
+
+            {portfolio.length > 0 ? (
+              <div className="service-details-gallery">
+                {portfolio.map((image) => (
+                  <a
+                    key={image.id}
+                    href={image.file_location}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="service-details-gallery-item"
+                  >
+                    <img
+                      src={image.file_location}
+                      alt={`${service.service_name} portfolio`}
+                      loading="lazy"
+                    />
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p>No portfolio images available yet.</p>
+            )}
+          </section>
 
           <section className="service-details-section">
             <h2>About this service</h2>
