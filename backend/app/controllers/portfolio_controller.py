@@ -1,28 +1,83 @@
-from uuid import UUID
 
-from fastapi import HTTPException
+import logging
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException, Request, UploadFile
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.portfolio_schema import PortfolioCreate
+
+MAX_FILE_SIZE = 5 * 1024 * 1024
+MAX_IMAGES = 5
+BUCKET_NAME = "portfolio_image"
+
+
+async def get_public_image_url(bucket, file_location: str) -> str:
+    # Support existing URLs as well as new Supabase storage paths.
+    if file_location.startswith(("http://", "https://")):
+        return file_location
+
+    return await bucket.get_public_url(file_location)
+
 
 async def add_portfolio(
+    request: Request,
     service_id: UUID,
-    data: PortfolioCreate,
+    files: list[UploadFile],
     current_user: dict,
     db: AsyncSession,
 ):
-    # Only providers can add portfolio links.
     if current_user["role"] != "provider":
         raise HTTPException(
             status_code=403,
             detail="Only providers can manage portfolios.",
         )
 
+    if not 1 <= len(files) <= MAX_IMAGES:
+        raise HTTPException(
+            status_code=400,
+            detail="Upload minimum 1 and maximum 5 images.",
+        )
+
     provider_id = current_user["user_id"]
+    supabase = request.app.state.supabase
+    bucket = supabase.storage.from_(BUCKET_NAME)
+
+    validated_files = []
+    uploaded_paths = []
+
+    # Validate all files before uploading any of them.
+    for file in files:
+        content = await file.read(MAX_FILE_SIZE + 1)
+
+        if not content or len(content) > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail="Each image must be under 5 MB.",
+            )
+
+        if content.startswith(b"\xff\xd8\xff"):
+            content_type, extension = "image/jpeg", "jpg"
+        elif content.startswith(b"\x89PNG\r\n\x1a\n"):
+            content_type, extension = "image/png", "png"
+        elif content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+            content_type, extension = "image/webp", "webp"
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Only valid JPEG, PNG and WebP images are allowed.",
+            )
+
+        if file.content_type != content_type:
+            raise HTTPException(
+                status_code=400,
+                detail="Image content does not match its file type.",
+            )
+
+        validated_files.append((content, content_type, extension))
 
     try:
-        # Confirm that the service belongs to this provider.
+        # Verify that this service belongs to the logged-in provider.
         service_result = await db.execute(
             text("""
                 SELECT service_id
@@ -43,66 +98,79 @@ async def add_portfolio(
                 detail="Service not found.",
             )
 
-        # Check whether a portfolio link already exists.
-        existing_result = await db.execute(
-            text("""
-                SELECT id
-                FROM portfolio
-                WHERE service_id = :service_id
-            """),
-            {"service_id": str(service_id)},
-        )
+        saved_images = []
 
-        if existing_result.scalar_one_or_none() is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="A portfolio folder already exists for this service.",
+        for content, content_type, extension in validated_files:
+            path = (
+                f"{provider_id}/{service_id}/{uuid4().hex}.{extension}"
             )
 
-        # Save the Google Drive folder link.
-        result = await db.execute(
-            text("""
-                INSERT INTO portfolio (
-                    service_id,
-                    file_location
-                )
-                VALUES (
-                    :service_id,
-                    :file_location
-                )
-                RETURNING
-                    id,
-                    service_id,
-                    added_date,
-                    file_location
-            """),
-            {
-                "service_id": str(service_id),
-                "file_location": str(data.folder_url),
-            },
-        )
+            await bucket.upload(
+                path,
+                content,
+                {
+                    "content-type": content_type,
+                    "upsert": "false",
+                },
+            )
 
-        portfolio = result.mappings().one()
+            uploaded_paths.append(path)
+
+            result = await db.execute(
+                text("""
+                    INSERT INTO portfolio (
+                        service_id,
+                        file_location
+                    )
+                    VALUES (
+                        :service_id,
+                        :file_location
+                    )
+                    RETURNING id, service_id, added_date, file_location
+                """),
+                {
+                    "service_id": str(service_id),
+                    "file_location": path,
+                },
+            )
+
+            portfolio = result.mappings().one()
+
+            saved_images.append({
+                "id": portfolio["id"],
+                "service_id": portfolio["service_id"],
+                "added_date": portfolio["added_date"],
+                "file_location": await get_public_image_url(
+                    bucket, portfolio["file_location"]
+                ),
+            })
 
         await db.commit()
 
         return {
-            "id": portfolio["id"],
-            "service_id": portfolio["service_id"],
-            "added_date": portfolio["added_date"],
-            "folder_url": portfolio["file_location"],
+            "message": "Portfolio images uploaded successfully.",
+            "portfolio": saved_images,
         }
 
-    except HTTPException:
+    except Exception:
         await db.rollback()
+
+        if uploaded_paths:
+            try:
+                await bucket.remove(uploaded_paths)
+            except Exception:
+                logging.exception(
+                    "Failed to clean up uploaded portfolio images."
+                )
+
         raise
 
 
 async def get_portfolio(
+    request: Request,
     service_id: UUID,
     db: AsyncSession,
 ):
-    # Retrieve the portfolio folder for this service.
     result = await db.execute(
         text("""
             SELECT
@@ -115,32 +183,38 @@ async def get_portfolio(
                 ON s.service_id = p.service_id
             WHERE p.service_id = :service_id
               AND s.active = TRUE
+            ORDER BY p.added_date DESC
         """),
         {"service_id": str(service_id)},
     )
 
-    portfolio = result.mappings().one_or_none()
+    portfolios = result.mappings().all()
 
-    if portfolio is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Portfolio not found.",
-        )
+    if not portfolios:
+        return []
 
-    return {
-        "id": portfolio["id"],
-        "service_id": portfolio["service_id"],
-        "added_date": portfolio["added_date"],
-        "folder_url": portfolio["file_location"],
-    }
+    bucket = request.app.state.supabase.storage.from_(BUCKET_NAME)
+
+    return [
+        {
+            "id": portfolio["id"],
+            "service_id": portfolio["service_id"],
+            "added_date": portfolio["added_date"],
+            "file_location": await get_public_image_url(
+                bucket, portfolio["file_location"]
+            ),
+        }
+        for portfolio in portfolios
+    ]
 
 
 async def delete_portfolio(
+    request: Request,
     service_id: UUID,
+    portfolio_id: UUID,
     current_user: dict,
     db: AsyncSession,
 ):
-    # Only providers can delete portfolio links.
     if current_user["role"] != "provider":
         raise HTTPException(
             status_code=403,
@@ -148,38 +222,59 @@ async def delete_portfolio(
         )
 
     provider_id = current_user["user_id"]
+    bucket = request.app.state.supabase.storage.from_(BUCKET_NAME)
 
     try:
-        # Delete only if the service belongs to this provider.
         result = await db.execute(
             text("""
-                DELETE FROM portfolio p
-                USING services s
-                WHERE p.service_id = s.service_id
+                SELECT p.file_location
+                FROM portfolio p
+                JOIN services s
+                    ON s.service_id = p.service_id
+                WHERE p.id = :portfolio_id
                   AND p.service_id = :service_id
                   AND s.provider_id = :provider_id
-                RETURNING p.id
             """),
             {
+                "portfolio_id": str(portfolio_id),
                 "service_id": str(service_id),
                 "provider_id": provider_id,
             },
         )
 
-        deleted_portfolio = result.scalar_one_or_none()
+        portfolio = result.mappings().one_or_none()
 
-        if deleted_portfolio is None:
+        if portfolio is None:
             raise HTTPException(
                 status_code=404,
-                detail="Portfolio not found.",
+                detail="Portfolio image not found.",
             )
+
+        file_location = portfolio["file_location"]
+
+        await db.execute(
+            text("""
+                DELETE FROM portfolio
+                WHERE id = :portfolio_id
+            """),
+            {"portfolio_id": str(portfolio_id)},
+        )
 
         await db.commit()
 
+        # Remove the image from Supabase after deleting its DB record.
+        if not file_location.startswith(("http://", "https://")):
+            try:
+                await bucket.remove([file_location])
+            except Exception:
+                logging.exception(
+                    "Database record deleted, but Supabase image removal failed."
+                )
+
         return {
-            "message": "Portfolio successfully deleted."
+            "message": "Portfolio image successfully deleted."
         }
 
-    except HTTPException:
+    except Exception:
         await db.rollback()
         raise

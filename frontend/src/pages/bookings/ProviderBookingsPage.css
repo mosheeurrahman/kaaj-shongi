@@ -1,0 +1,89 @@
+
+.provider-bookings {
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 32px;
+  box-sizing: border-box;
+  color: #3d3029;
+}
+
+.provider-bookings__heading {
+  margin-bottom: 32px;
+}
+
+.provider-bookings__eyebrow {
+  color: #926247;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  margin-bottom: 10px;
+}
+
+.provider-bookings__heading h1 {
+  color: #533726;
+  font-size: 30px;
+  margin: 0 0 8px;
+}
+
+.provider-bookings__heading > p:last-child {
+  color: #81736b;
+  font-size: 15px;
+  margin: 0;
+}
+
+.provider-bookings__empty {
+  min-height: 320px;
+  padding: 40px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: #ffffff;
+  border: 1px solid #eadfd6;
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(83, 55, 38, 0.05);
+}
+
+.provider-bookings__icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3eae3;
+  color: #533726;
+  font-size: 32px;
+  margin-bottom: 20px;
+}
+
+.provider-bookings__empty h2 {
+  color: #533726;
+  font-size: 21px;
+  margin: 0 0 10px;
+}
+
+.provider-bookings__empty p {
+  max-width: 460px;
+  color: #81736b;
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 0;
+}
+
+@media (max-width: 650px) {
+  .provider-bookings {
+    padding: 20px 15px;
+  }
+
+  .provider-bookings__heading h1 {
+    font-size: 25px;
+  }
+
+  .provider-bookings__empty {
+    min-height: 280px;
+    padding: 28px 18px;
+  }
+}
