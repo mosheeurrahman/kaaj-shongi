@@ -1,8 +1,10 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 
 from app.controllers import booking_request_controller as controller
+from app.core.dependencies import get_current_user
 from app.schemas.booking_request_schema import (
     BookingAccount,
     BookingDetails,
@@ -20,7 +22,7 @@ from app.schemas.booking_request_schema import (
 )
 
 router = APIRouter(
-    prefix="/api/bookings",
+    prefix="/api/booking-requests",
     tags=["Booking Request & Cancellation Management"],
     responses={
         401: {"model": BookingError, "description": "Missing or invalid authentication"},
@@ -35,9 +37,7 @@ BOOKING_CONFLICT = {
     409: {"model": BookingError, "description": "Booking cannot make this transition"},
 }
 
-BookingId = Annotated[
-    int, Path(gt=0, le=2_147_483_647, description="Integer ID of the booking.")
-]
+BookingId = Annotated[UUID, Path(description="UUID of the booking.")]
 
 
 StatusFilter = Annotated[
@@ -47,9 +47,13 @@ PageNumber = Annotated[int, Query(ge=1, description="Page number, starting at 1.
 PageLimit = Annotated[int, Query(ge=1, le=100, description="Maximum bookings per page.")]
 
 
-async def require_booking_account() -> BookingAccount:
-    # Wire this dependency to the shared account validator when it is available.
-    raise HTTPException(401, "Authentication is required.")
+async def require_booking_account(
+    current_user: dict = Depends(get_current_user),
+) -> BookingAccount:
+    return BookingAccount(
+        account_type=current_user["role"],
+        account_id=current_user["user_id"],
+    )
 
 
 AuthenticatedAccount = Annotated[BookingAccount, Depends(require_booking_account)]
