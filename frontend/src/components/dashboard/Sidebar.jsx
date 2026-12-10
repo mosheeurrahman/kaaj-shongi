@@ -1,13 +1,48 @@
-import { useRef, useState } from "react";
+
+import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
+import { getJson } from "../../services/api.js";
 import "./Sidebar.css";
 
 export default function Sidebar({ isOpen }) {
   const { logout, account } = useAuth();
   const logoutPending = useRef(false);
+
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [error, setError] = useState("");
+  const [profile, setProfile] = useState(null);
+
+  useEffect(() => {
+    if (!account?.id || account.role !== "provider") {
+      setProfile(null);
+      return;
+    }
+
+    let isCurrent = true;
+
+    async function loadProfile() {
+      try {
+        const data = await getJson(
+          `/api/marketplace/providers/${account.id}`
+        );
+
+        if (isCurrent) {
+          setProfile(data);
+        }
+      } catch {
+        if (isCurrent) {
+          setProfile(null);
+        }
+      }
+    }
+
+    loadProfile();
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [account?.id, account?.role]);
 
   async function handleLogout() {
     if (logoutPending.current) return;
@@ -26,6 +61,25 @@ export default function Sidebar({ isOpen }) {
     }
   }
 
+  function navLinkClass({ isActive }) {
+    return isActive
+      ? "dashboard-sidebar__nav-link is-active"
+      : "dashboard-sidebar__nav-link";
+  }
+
+  const initials = profile?.name
+    ? profile.name
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0].toUpperCase())
+        .join("")
+    : "P";
+
+  const hasProfileImage =
+    profile?.profile_pic_path?.startsWith("https://") ||
+    profile?.profile_pic_path?.startsWith("http://");
+
   return (
     <aside
       id="dashboard-sidebar"
@@ -43,27 +97,24 @@ export default function Sidebar({ isOpen }) {
 
       {account?.role === "customer" && (
         <nav className="dashboard-sidebar__nav">
-          <NavLink
-            to="/dashboard"
-            end
-            className={({ isActive }) =>
-              isActive
-                ? "dashboard-sidebar__nav-link is-active"
-                : "dashboard-sidebar__nav-link"
-            }
-          >
+          <NavLink to="/dashboard" end className={navLinkClass}>
             Home
           </NavLink>
 
-          <NavLink
-            to="/my-bookings"
-            className={({ isActive }) =>
-              isActive
-                ? "dashboard-sidebar__nav-link is-active"
-                : "dashboard-sidebar__nav-link"
-            }
-          >
+          <NavLink to="/my-bookings" className={navLinkClass}>
             My Bookings
+          </NavLink>
+        </nav>
+      )}
+
+      {account?.role === "provider" && (
+        <nav className="dashboard-sidebar__nav">
+          <NavLink to="/dashboard" end className={navLinkClass}>
+            Dashboard
+          </NavLink>
+
+          <NavLink to="/provider/bookings" className={navLinkClass}>
+            Bookings
           </NavLink>
         </nav>
       )}
@@ -73,6 +124,29 @@ export default function Sidebar({ isOpen }) {
           <p className="dashboard-sidebar__error" role="alert">
             {error}
           </p>
+        )}
+
+        {account?.role === "provider" && (
+          <NavLink
+            to="/provider/profile"
+            className="dashboard-sidebar__profile"
+          >
+            {hasProfileImage ? (
+              <img
+                src={profile.profile_pic_path}
+                alt=""
+                className="dashboard-sidebar__profile-image"
+              />
+            ) : (
+              <span className="dashboard-sidebar__profile-placeholder">
+                {initials}
+              </span>
+            )}
+
+            <span className="dashboard-sidebar__profile-name">
+              {profile?.name || "Provider"}
+            </span>
+          </NavLink>
         )}
 
         <button

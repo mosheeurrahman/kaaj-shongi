@@ -1,7 +1,7 @@
 # Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
 
 from uuid import UUID
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -222,7 +222,11 @@ async def filter_providers(
     return {"count": len(providers), "providers": providers}
 
 
-async def get_provider_profile(db: AsyncSession, provider_id: UUID):
+async def get_provider_profile(
+    request: Request,
+    db: AsyncSession,
+    provider_id: UUID,
+):
     """Return a single provider's profile details along with all active services and portfolio items."""
     provider_result = await db.execute(
         text("""
@@ -268,6 +272,7 @@ async def get_provider_profile(db: AsyncSession, provider_id: UUID):
     portfolio_by_service: dict[UUID, list[dict]] = {}
     if service_rows:
         service_ids = [str(row["service_id"]) for row in service_rows]
+
         portfolio_result = await db.execute(
             text("""
                 SELECT id, service_id, file_location, added_date
@@ -277,11 +282,19 @@ async def get_provider_profile(db: AsyncSession, provider_id: UUID):
             """),
             {"service_ids": service_ids},
         )
+
+        bucket = request.app.state.supabase.storage.from_("portfolio_image")
+
         for item in portfolio_result.mappings().all():
+            file_location = item["file_location"]
+
+            if not file_location.startswith(("http://", "https://")):
+                file_location = await bucket.get_public_url(file_location)
+
             portfolio_by_service.setdefault(item["service_id"], []).append(
                 {
                     "id": item["id"],
-                    "file_location": item["file_location"],
+                    "file_location": file_location,
                     "added_date": item["added_date"],
                 }
             )
