@@ -52,6 +52,36 @@ def decode_access_token(token: str) -> dict:
         algorithms=[settings.jwt_algorithm],
     )
 
+def create_booking_quote_token(
+    claims: dict,
+    expires_in_minutes: int = 10,
+) -> tuple[str, datetime]:
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=expires_in_minutes)
+
+    payload = {
+        **claims,
+        "type": "booking_quote",
+        "iat": now,
+        "exp": expires_at,
+    }
+
+    token = jwt.encode(
+        payload,
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+
+    return token, expires_at
+
+
+def decode_booking_quote_token(token: str) -> dict:
+    return jwt.decode(
+        token,
+        settings.jwt_secret_key,
+        algorithms=[settings.jwt_algorithm],
+    )
+
 
 def create_refresh_token() -> str:
     return secrets.token_urlsafe(48)

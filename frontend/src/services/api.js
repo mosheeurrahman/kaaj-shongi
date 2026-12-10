@@ -1,12 +1,36 @@
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
-export async function postJson(path, body) {
+async function request(path, {
+  method = "GET",
+  body,
+  authenticated = false,
+  headers: additionalHeaders = {},
+} = {}) {
+  const headers = { ...additionalHeaders };
+
+  if (authenticated) {
+    const accessToken = sessionStorage.getItem("access_token");
+
+    if (!accessToken) {
+      throw new Error("Please log in to continue.");
+    }
+
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+
+  let requestBody;
+
+  if (body instanceof FormData) {
+    requestBody = body;
+  } else if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    requestBody = JSON.stringify(body);
+  }
+
   const response = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
+    method,
+    headers,
+    body: requestBody,
   });
 
   const data = await response.json().catch(() => null);
@@ -16,11 +40,27 @@ export async function postJson(path, body) {
       typeof data?.detail === "string"
         ? data.detail
         : Array.isArray(data?.detail)
-          ? data.detail.map((error) => error.msg).join(", ")
+          ? data.detail.map((error) => error.msg || "Invalid input").join(", ")
           : "Something went wrong. Please try again.";
 
     throw new Error(errorMessage);
   }
 
   return data;
+}
+
+export function getJson(path, options = {}) {
+  return request(path, { ...options, method: "GET" });
+}
+
+export function postJson(path, body, options = {}) {
+  return request(path, { ...options, method: "POST", body });
+}
+
+export function patchJson(path, body, options = {}) {
+  return request(path, { ...options, method: "PATCH", body });
+}
+
+export function postForm(path, formData, options = {}) {
+  return request(path, { ...options, method: "POST", body: formData });
 }

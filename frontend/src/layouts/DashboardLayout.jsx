@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import DashboardHeader from "../components/dashboard/DashboardHeader.jsx";
 import Sidebar from "../components/dashboard/Sidebar.jsx";
 import "./DashboardLayout.css";
@@ -10,7 +10,17 @@ export default function DashboardLayout({ title }) {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(mobileQuery).matches);
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => !isMobile);
   const toggleRef = useRef(null);
+  const location = useLocation();
+
   const isOverlayOpen = isMobile && isSidebarOpen;
+
+  const pageTitle = location.pathname === "/my-bookings"
+    ? "My Bookings"
+    : location.pathname.endsWith("/book")
+      ? "Book Service"
+      : location.pathname.startsWith("/services/")
+        ? "Service Details"
+        : title;
 
   useEffect(() => {
     const media = window.matchMedia(mobileQuery);
@@ -43,12 +53,14 @@ export default function DashboardLayout({ title }) {
   return (
     <div className="dashboard-layout" data-sidebar-open={isSidebarOpen}>
       <DashboardHeader
-        title={title}
+        title={pageTitle}
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
         toggleRef={toggleRef}
       />
+
       <Sidebar isOpen={isSidebarOpen} />
+
       {isOverlayOpen && (
         <button
           type="button"
@@ -58,6 +70,7 @@ export default function DashboardLayout({ title }) {
           onClick={closeSidebar}
         />
       )}
+
       <main className="dashboard-layout__main" inert={isOverlayOpen}>
         <Outlet />
       </main>

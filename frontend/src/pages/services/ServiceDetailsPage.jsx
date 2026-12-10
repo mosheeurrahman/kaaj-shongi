@@ -1,0 +1,149 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { getJson } from "../../services/api.js";
+import { useAuth } from "../../hooks/useAuth.js";
+import "./ServiceDetailsPage.css";
+
+function formatPrice(price) {
+  const amount = Number(price);
+
+  if (!Number.isFinite(amount)) return `৳${price}`;
+
+  return `৳${amount.toLocaleString("en-BD", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export default function ServiceDetailsPage() {
+  const { serviceId } = useParams();
+  const { account } = useAuth();
+
+  const [service, setService] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    async function loadService() {
+      setIsLoading(true);
+      setError("");
+      setService(null);
+
+      try {
+        const data = await getJson(`/api/services/${serviceId}`);
+
+        if (isCurrent) {
+          setService(data);
+        }
+      } catch (err) {
+        if (isCurrent) {
+          setError(err.message || "Unable to load service details.");
+        }
+      } finally {
+        if (isCurrent) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadService();
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [serviceId]);
+
+  if (isLoading) {
+    return (
+      <main className="service-details-page">
+        <p role="status">Loading service details...</p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="service-details-page">
+        <p className="service-details-error" role="alert">{error}</p>
+        <Link to="/dashboard" className="service-details-back">
+          Back to dashboard
+        </Link>
+      </main>
+    );
+  }
+
+  if (!service) return null;
+
+  return (
+    <main className="service-details-page">
+      <Link to="/dashboard" className="service-details-back">
+        ← Back to dashboard
+      </Link>
+
+      <div className="service-details-layout">
+        <section className="service-details-content">
+          <div className="service-details-heading">
+            {service.category_name && (
+              <span className="service-details-category">
+                {service.category_name}
+              </span>
+            )}
+
+            <h1>{service.service_name}</h1>
+
+            <p className="service-details-provider">
+              Provided by <strong>{service.provider_name}</strong>
+            </p>
+          </div>
+
+          <section className="service-details-section">
+            <h2>About this service</h2>
+            <p>{service.description || "No description provided."}</p>
+          </section>
+
+          {service.included_details && (
+            <section className="service-details-section">
+              <h2>What's included</h2>
+              <p>{service.included_details}</p>
+            </section>
+          )}
+
+          {service.excluded_details && (
+            <section className="service-details-section">
+              <h2>What's not included</h2>
+              <p>{service.excluded_details}</p>
+            </section>
+          )}
+
+          {service.provider_address && (
+            <section className="service-details-section">
+              <h2>Provider location</h2>
+              <p>{service.provider_address}</p>
+            </section>
+          )}
+        </section>
+
+        <aside className="service-details-price-card">
+          <p className="service-details-price-label">Service fee</p>
+          <h2>{formatPrice(service.price)}</h2>
+
+          <p>
+            Platform fee and applicable taxes will be included in
+            your estimated total before booking confirmation.
+          </p>
+
+          {account?.role === "customer" && (
+            <Link
+              to={`/services/${service.service_id}/book`}
+              className="service-details-book-button"
+            >
+              Book This Service →
+            </Link>
+          )}
+        </aside>
+      </div>
+    </main>
+  );
+}
