@@ -1,9 +1,8 @@
-
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
-import "./DashboardPage.css";
+import "./ProviderDashboardPage.css";
 
 function formatPrice(price) {
   const amount = Number(price);
@@ -15,7 +14,7 @@ function formatPrice(price) {
   })}`;
 }
 
-export default function DashboardPage() {
+export default function ProviderDashboardPage() {
   const { account } = useAuth();
 
   const [profile, setProfile] = useState(null);

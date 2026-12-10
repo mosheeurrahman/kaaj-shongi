@@ -3,11 +3,12 @@
   --dashboard-header-height: 4rem;
 
   display: grid;
-  grid-template: "sidebar header" auto "sidebar main" 1fr / var(--dashboard-sidebar-width) minmax(0, 1fr);
-  min-block-size: 100vh;
-  min-block-size: 100dvh;
+  grid-template: "sidebar header" auto "sidebar main" minmax(0, 1fr) / var(--dashboard-sidebar-width) minmax(0, 1fr);
+  block-size: 100vh;
+  block-size: 100dvh;
+  overflow: clip;
   background: var(--color-background);
-  color: var(--color-primary);
+  color: var(--color-text-primary);
   font-family: var(--font-brand);
   transition: grid-template-columns 180ms ease;
 }
@@ -19,6 +20,8 @@
 .dashboard-layout__main {
   grid-area: main;
   min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
   background: var(--color-background);
 }
 
@@ -29,7 +32,7 @@
 @media (max-width: 768px) {
   .dashboard-layout,
   .dashboard-layout[data-sidebar-open="false"] {
-    grid-template: "header" auto "main" 1fr / minmax(0, 1fr);
+    grid-template: "header" auto "main" minmax(0, 1fr) / minmax(0, 1fr);
   }
 
   .dashboard-layout__backdrop {
@@ -39,7 +42,7 @@
     display: block;
     padding: 0;
     border: 0;
-    background: color-mix(in srgb, var(--color-primary) 25%, transparent);
+    background: var(--color-backdrop);
     touch-action: none;
   }
 }

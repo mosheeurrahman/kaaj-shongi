@@ -29,11 +29,16 @@ and page filenames and descriptive camelCase for services and helpers.
 
 ## Authentication and routing
 
-Visitors start at `/login` and can open `/signup`. Login and signup lead to
-`/dashboard`, which provides the shared dashboard layout with an empty main
-area. An authenticated visit to the root or an auth page also leads to the
-dashboard. Logout revokes the backend session before clearing the browser's
-tokens and returning to `/login`.
+Visitors start at `/login` and can open `/signup`. Login, signup, and authenticated
+visits to the root or an auth page lead customers to `/home` and providers
+to `/dashboard`. Both landing pages use the shared layout. Opening the other
+role's landing page displays Page Not Found at the requested URL. Logout revokes
+the backend session before clearing the browser's tokens and returning to
+`/login`.
+
+- `src/pages/home/ClientHomePage.jsx` is the empty customer Home page.
+- `src/pages/dashboard/ProviderDashboardPage.jsx` is the provider workspace.
+- `src/pages/profile/ProviderProfilePage.jsx` serves the existing `/provider/profile` route.
 
 The token pair stays in `sessionStorage`. The access token supplies the account
 ID, role, and expiry for frontend state. FastAPI verifies sessions and grants

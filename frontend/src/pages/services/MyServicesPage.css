@@ -17,7 +17,7 @@
 
 .my-services__eyebrow {
   margin: 0 0 8px;
-  color: #926247;
+  color: var(--color-text-accent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -25,13 +25,13 @@
 
 .my-services__heading h1 {
   margin: 0 0 8px;
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 30px;
 }
 
 .my-services__heading p:last-child {
   margin: 0;
-  color: #777;
+  color: var(--color-text-subtle);
 }
 
 .my-services__create-button {
@@ -40,8 +40,8 @@
   justify-content: center;
   padding: 12px 20px;
   border-radius: 8px;
-  background: #533726;
-  color: #fff;
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
   text-decoration: none;
   font-size: 14px;
   font-weight: 600;
@@ -50,12 +50,12 @@
 }
 
 .my-services__create-button:hover {
-  background: #926247;
+  background: var(--color-button-primary-hover);
 }
 
 .my-services__count {
   margin: 0 0 18px;
-  color: #666;
+  color: var(--color-text-secondary);
   font-size: 14px;
 }
 
@@ -67,16 +67,16 @@
 
 .my-services__card {
   overflow: hidden;
-  border: 1px solid #eadfd6;
+  border: 1px solid var(--color-border-provider);
   border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 3px 12px rgba(83, 55, 38, 0.06);
+  background: var(--color-surface);
+  box-shadow: 0 3px 12px var(--color-shadow-brand-card);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .my-services__card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 20px rgba(83, 55, 38, 0.12);
+  box-shadow: 0 8px 20px var(--color-shadow-brand-hover);
 }
 
 .my-services__image,
@@ -91,8 +91,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f5eee8;
-  color: #926247;
+  background: var(--color-surface-service-placeholder);
+  color: var(--color-text-accent);
   font-size: 14px;
 }
 
@@ -103,7 +103,7 @@
 .my-services__category {
   display: inline-block;
   margin-bottom: 10px;
-  color: #926247;
+  color: var(--color-text-accent);
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -112,14 +112,14 @@
 
 .my-services__content h2 {
   margin: 0 0 10px;
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 19px;
 }
 
 .my-services__description {
   min-height: 42px;
   margin: 0 0 16px;
-  color: #666;
+  color: var(--color-text-secondary);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -127,13 +127,13 @@
 .my-services__price {
   display: block;
   margin-bottom: 12px;
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 20px;
 }
 
 .my-services__portfolio-count {
   margin: 0 0 16px;
-  color: #888;
+  color: var(--color-text-portfolio-count);
   font-size: 12px;
 }
 
@@ -142,7 +142,7 @@
   display: block;
   width: fit-content;
   margin-top: 10px;
-  color: #926247;
+  color: var(--color-link-accent);
   font-size: 14px;
   font-weight: 700;
   text-decoration: none;
@@ -150,25 +150,25 @@
 
 .my-services__view-link:hover,
 .my-services__edit-link:hover {
-  color: #533726;
+  color: var(--color-link-accent-hover);
   text-decoration: underline;
 }
 .my-services__empty {
   padding: 60px 24px;
-  border: 1px dashed #cbb5a5;
+  border: 1px dashed var(--color-border-service-empty);
   border-radius: 12px;
-  background: #fcf9f6;
+  background: var(--color-surface-upload);
   text-align: center;
 }
 
 .my-services__empty h2 {
   margin: 0 0 10px;
-  color: #533726;
+  color: var(--color-text-primary);
 }
 
 .my-services__empty p {
   margin: 0 0 20px;
-  color: #777;
+  color: var(--color-text-subtle);
   line-height: 1.6;
 }
 
@@ -176,8 +176,8 @@
   display: inline-block;
   padding: 11px 18px;
   border-radius: 8px;
-  background: #533726;
-  color: #fff;
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
   text-decoration: none;
   font-weight: 600;
 }
@@ -185,8 +185,8 @@
 .my-services__error {
   padding: 14px;
   border-radius: 8px;
-  background: #fff0ed;
-  color: #a52b1c;
+  background: var(--color-error-service-list-background);
+  color: var(--color-error-service-list);
 }
 
 @media (max-width: 650px) {

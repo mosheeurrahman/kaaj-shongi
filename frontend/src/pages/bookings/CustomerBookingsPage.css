@@ -2,7 +2,7 @@
   max-width: 1300px;
   margin: 0 auto;
   padding: 32px;
-  color: #34271f;
+  color: var(--color-text-booking);
 }
 
 .customer-bookings-heading {
@@ -10,13 +10,13 @@
 }
 
 .customer-bookings-heading h1 {
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 29px;
   margin: 0 0 8px;
 }
 
 .customer-bookings-heading p {
-  color: #76685f;
+  color: var(--color-text-booking-muted);
   margin: 0;
 }
 
@@ -32,14 +32,14 @@
 }
 
 .customer-bookings-section__heading h2 {
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 21px;
   margin: 0;
 }
 
 .customer-bookings-section__heading span {
-  background: #f3ebe6;
-  color: #533726;
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
   border-radius: 20px;
   padding: 4px 11px;
   font-size: 13px;
@@ -52,8 +52,8 @@
 }
 
 .customer-booking-card {
-  background: #ffffff;
-  border: 1px solid #eadfd8;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-booking);
   border-radius: 12px;
   padding: 22px;
 }
@@ -68,14 +68,14 @@
 }
 
 .customer-booking-card__label {
-  color: #76685f;
+  color: var(--color-text-booking-muted);
   font-size: 12px;
   display: block;
   margin-bottom: 5px;
 }
 
 .customer-booking-card__header h3 {
-  color: #533726;
+  color: var(--color-text-primary);
   margin: 0;
   font-size: 18px;
 }
@@ -86,24 +86,24 @@
   font-size: 12px;
   font-weight: 600;
   text-transform: capitalize;
-  background: #f3ebe6;
-  color: #533726;
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
 }
 
 .booking-status--pending {
-  background: #fff3d6;
-  color: #875b00;
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
 }
 
 .booking-status--accepted {
-  background: #e5f4e9;
-  color: #267443;
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
 }
 
 .booking-status--declined,
 .booking-status--cancelled {
-  background: #fcebea;
-  color: #a32d26;
+  background: var(--color-booking-closed-background);
+  color: var(--color-booking-closed-text);
 }
 
 .customer-booking-card__appointment {
@@ -112,54 +112,54 @@
   gap: 16px;
   padding: 17px 0;
   margin-top: 15px;
-  border-top: 1px solid #eee6e0;
-  color: #62574f;
+  border-top: 1px solid var(--color-border-booking-divider);
+  color: var(--color-text-booking-detail);
   font-size: 14px;
 }
 
 .customer-booking-card__appointment strong {
-  color: #533726;
+  color: var(--color-text-primary);
 }
 
 .customer-booking-card__services {
   padding: 12px 0;
-  border-top: 1px solid #eee6e0;
+  border-top: 1px solid var(--color-border-booking-divider);
 }
 
 .customer-booking-card__services h4 {
-  color: #533726;
+  color: var(--color-text-primary);
   margin: 0 0 12px;
   font-size: 14px;
 }
 
 .customer-booking-card__service {
-  color: #62574f;
+  color: var(--color-text-booking-detail);
   padding: 6px 0;
   font-size: 14px;
 }
 
 .customer-booking-card__service strong {
-  color: #533726;
+  color: var(--color-text-primary);
 }
 
 .customer-booking-card__footer {
   padding-top: 16px;
-  border-top: 1px solid #eee6e0;
+  border-top: 1px solid var(--color-border-booking-divider);
 }
 
 .customer-booking-card__total {
   display: block;
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 20px;
 }
 
 .customer-booking-card__date {
-  color: #76685f;
+  color: var(--color-text-booking-muted);
   font-size: 12px;
 }
 
 .customer-booking-card__id {
-  color: #94847a;
+  color: var(--color-text-booking-reference);
   font-size: 11px;
   margin-top: 17px;
   overflow-wrap: anywhere;
@@ -168,29 +168,29 @@
 .customer-bookings-empty {
   padding: 28px;
   text-align: center;
-  border: 1px dashed #d9cbc2;
+  border: 1px dashed var(--color-border-booking-control);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .customer-bookings-empty h3 {
-  color: #533726;
+  color: var(--color-text-primary);
   margin: 0 0 8px;
 }
 
 .customer-bookings-empty p {
-  color: #76685f;
+  color: var(--color-text-booking-muted);
   margin: 0;
   font-size: 14px;
 }
 
 .customer-bookings-error {
-  color: #b42318;
+  color: var(--color-error-booking);
 }
 
 .customer-bookings-button {
-  background: #533726;
-  color: #ffffff;
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
   border: none;
   border-radius: 8px;
   padding: 12px 20px;
@@ -219,14 +219,14 @@
 .customer-booking-card__details-link {
   display: inline-block;
   margin-top: 14px;
-  color: #533726;
+  color: var(--color-link);
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
 }
 
 .customer-booking-card__details-link:hover {
-  color: #926247;
+  color: var(--color-link-hover);
 }
 
 .customer-booking-card__actions {
@@ -234,7 +234,7 @@
   justify-content: flex-end;
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px solid #eee6e0;
+  border-top: 1px solid var(--color-border-booking-divider);
 }
 
 .customer-booking-card__details-button {
@@ -243,8 +243,8 @@
   justify-content: center;
   padding: 10px 22px;
   border-radius: 7px;
-  background: #533726;
-  color: #ffffff;
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
@@ -252,5 +252,5 @@
 }
 
 .customer-booking-card__details-button:hover {
-  background: #926247;
+  background: var(--color-button-primary-hover);
 }

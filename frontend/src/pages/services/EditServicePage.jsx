@@ -9,6 +9,7 @@ import {
   deleteJson,
 } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
+import { landingPaths } from "../../routes/landingPath.js";
 
 const MAX_IMAGES = 5;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -237,7 +238,7 @@ export default function EditServicePage() {
         );
       }
 
-      navigate("/dashboard");
+      navigate(landingPaths.provider);
     } catch (err) {
       setError(
         err.message || "Unable to save service changes."

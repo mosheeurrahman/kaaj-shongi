@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useMatch } from "react-router-dom";
 import DashboardHeader from "../components/dashboard/DashboardHeader.jsx";
 import Sidebar from "../components/dashboard/Sidebar.jsx";
+import { landingPaths } from "../routes/landingPath.js";
 import "./DashboardLayout.css";
 
 const mobileQuery = "(max-width: 768px)";
@@ -11,6 +12,7 @@ export default function DashboardLayout({ title }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => !isMobile);
   const toggleRef = useRef(null);
   const location = useLocation();
+  const isClientHome = useMatch(landingPaths.customer);
 
   const isOverlayOpen = isMobile && isSidebarOpen;
 
@@ -20,7 +22,7 @@ export default function DashboardLayout({ title }) {
       ? "Book Service"
       : location.pathname.startsWith("/services/")
         ? "Service Details"
-        : title;
+        : isClientHome ? "Home" : title;
 
   useEffect(() => {
     const media = window.matchMedia(mobileQuery);

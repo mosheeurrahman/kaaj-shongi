@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
+import { landingPaths } from "../../routes/landingPath.js";
 import { getJson } from "../../services/api.js";
 import "./Sidebar.css";
 
@@ -97,7 +98,7 @@ export default function Sidebar({ isOpen }) {
 
       {account?.role === "customer" && (
         <nav className="dashboard-sidebar__nav">
-          <NavLink to="/dashboard" end className={navLinkClass}>
+          <NavLink to={landingPaths.customer} end className={navLinkClass}>
             Home
           </NavLink>
 
@@ -109,7 +110,7 @@ export default function Sidebar({ isOpen }) {
 
       {account?.role === "provider" && (
         <nav className="dashboard-sidebar__nav">
-          <NavLink to="/dashboard" end className={navLinkClass}>
+          <NavLink to={landingPaths.provider} end className={navLinkClass}>
             Dashboard
           </NavLink>
 

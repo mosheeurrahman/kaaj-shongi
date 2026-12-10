@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJson, postJson, postForm } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
+import { landingPaths } from "../../routes/landingPath.js";
 import "./BookingPage.css";
 
 const MAX_FILES = 5;
@@ -299,7 +300,7 @@ export default function BookingPage() {
     return (
       <main className="booking-page">
         <p role="alert">{quoteError || "Service not found."}</p>
-        <Link to="/dashboard">Back to dashboard</Link>
+        <Link to={landingPaths.customer}>Back to Home</Link>
       </main>
     );
   }
@@ -340,8 +341,8 @@ export default function BookingPage() {
             </section>
           )}
 
-          <Link to="/dashboard" className="booking-primary-button">
-            Back to dashboard
+          <Link to={landingPaths.customer} className="booking-primary-button">
+            Back to Home
           </Link>
         </section>
       </main>
