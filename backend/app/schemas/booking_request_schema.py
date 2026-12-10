@@ -1,6 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -13,7 +14,7 @@ Reason = Annotated[
 
 class BookingAccount(BaseModel):
     account_type: AccountType
-    account_id: int = Field(gt=0)
+    account_id: UUID
 
 
 class DeclineBookingRequest(BaseModel):
@@ -33,8 +34,8 @@ class CancelBookingRequest(BaseModel):
 
 
 class BookingSummary(BaseModel):
-    booking_id: int
-    customer_id: int
+    booking_id: UUID
+    customer_id: UUID
     customer_name: str
     appointment_at: datetime
     service_address: str
@@ -59,15 +60,15 @@ class BookingRequestsResponse(BookingPage):
 
 
 class BookingContact(BaseModel):
-    id: int
+    id: UUID
     name: str
     email: str
     phone_no: str | None
 
 
 class BookedService(BaseModel):
-    id: int
-    service_id: int
+    id: UUID
+    service_id: UUID
     service_name: str
     agreed_price: Decimal
     problem_description: str
@@ -75,7 +76,7 @@ class BookedService(BaseModel):
 
 
 class BookingDetails(BaseModel):
-    booking_id: int
+    booking_id: UUID
     customer: BookingContact
     provider: BookingContact
     appointment_at: datetime
@@ -90,7 +91,7 @@ class BookingDetails(BaseModel):
 
 
 class BookingStatusUpdate(BaseModel):
-    booking_id: int
+    booking_id: UUID
     status: BookingStatus
 
 
@@ -99,7 +100,7 @@ class BookingStatusUpdateWithReason(BookingStatusUpdate):
 
 
 class BookingHistoryRecord(BaseModel):
-    id: int
+    id: UUID
     status: BookingStatus
     changed_by: Literal["customer", "provider"]
     changed_at: datetime
@@ -123,14 +124,14 @@ class ProviderBookingSummary(BaseModel):
 
 
 class CustomerBookedService(BaseModel):
-    service_id: int
+    service_id: UUID
     service_name: str
     agreed_price: Decimal
 
 
 class CustomerBooking(BaseModel):
-    booking_id: int
-    provider_id: int
+    booking_id: UUID
+    provider_id: UUID
     provider_name: str
     appointment_at: datetime
     service_address: str
@@ -148,7 +149,7 @@ class CustomerBookingsResponse(BookingPage):
 
 
 class CancellationEligibility(BaseModel):
-    booking_id: int
+    booking_id: UUID
     status: BookingStatus
     appointment_at: datetime
     can_cancel: bool

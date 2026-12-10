@@ -2,6 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from decimal import Decimal
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -104,7 +105,7 @@ MINIMUM_NOTICE_MINUTES = 120
 
 
 async def booking_page(
-    query: TextClause, account_id: int, status: BookingStatus | None, page: int, limit: int
+    query: TextClause, account_id: UUID, status: BookingStatus | None, page: int, limit: int
 ) -> dict:
     # Count and page share one PostgreSQL snapshot, including when a page is empty.
     async with booking_transaction() as connection:
@@ -162,7 +163,7 @@ async def get_booking_summary(account: BookingAccount) -> dict:
         return dict(result.mappings().one())
 
 
-async def get_booking_details(booking_id: int, account: BookingAccount) -> dict:
+async def get_booking_details(booking_id: UUID, account: BookingAccount) -> dict:
     async with booking_transaction() as connection:
         result = await connection.execute(
             text("""
@@ -217,7 +218,7 @@ async def get_booking_details(booking_id: int, account: BookingAccount) -> dict:
     }
 
 
-async def get_booking_history(booking_id: int, account: BookingAccount) -> dict:
+async def get_booking_history(booking_id: UUID, account: BookingAccount) -> dict:
     async with booking_transaction() as connection:
         result = await connection.execute(
             text("""
@@ -245,7 +246,7 @@ async def get_booking_history(booking_id: int, account: BookingAccount) -> dict:
 
 
 async def lock_booking(
-    connection: AsyncConnection, booking_id: int, account: BookingAccount
+    connection: AsyncConnection, booking_id: UUID, account: BookingAccount
 ):
     result = await connection.execute(
         text("""
@@ -268,7 +269,7 @@ async def database_now(connection: AsyncConnection):
 
 async def save_status(
     connection: AsyncConnection,
-    booking_id: int,
+    booking_id: UUID,
     status: BookingStatus,
     account: BookingAccount,
     reason: str | None = None,
@@ -298,7 +299,7 @@ async def save_status(
     return response
 
 
-async def accept_booking(booking_id: int, account: BookingAccount) -> dict:
+async def accept_booking(booking_id: UUID, account: BookingAccount) -> dict:
     require_provider(account)
     async with booking_transaction() as connection:
         # Under READ COMMITTED, the conflict check sees any acceptance that
@@ -336,7 +337,7 @@ async def accept_booking(booking_id: int, account: BookingAccount) -> dict:
         return await save_status(connection, booking_id, "accepted", account)
 
 
-async def decline_booking(booking_id: int, account: BookingAccount, reason: str) -> dict:
+async def decline_booking(booking_id: UUID, account: BookingAccount, reason: str) -> dict:
     require_provider(account)
     async with booking_transaction() as connection:
         booking = await lock_booking(connection, booking_id, account)
@@ -354,7 +355,7 @@ def cancellation_restriction(status: BookingStatus, remaining: timedelta) -> str
     return None
 
 
-async def get_cancellation_eligibility(booking_id: int, account: BookingAccount) -> dict:
+async def get_cancellation_eligibility(booking_id: UUID, account: BookingAccount) -> dict:
     async with booking_transaction() as connection:
         result = await connection.execute(
             text("""
@@ -380,7 +381,7 @@ async def get_cancellation_eligibility(booking_id: int, account: BookingAccount)
     }
 
 
-async def cancel_booking(booking_id: int, account: BookingAccount, reason: str) -> dict:
+async def cancel_booking(booking_id: UUID, account: BookingAccount, reason: str) -> dict:
     async with booking_transaction() as connection:
         booking = await lock_booking(connection, booking_id, account)
         remaining = booking["appointment_at"] - await database_now(connection)

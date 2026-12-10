@@ -473,6 +473,9 @@ async def create_booking(
 
         provider_id = quoted_provider_id
 
+        if request.appointment_at <= datetime.now(timezone.utc):
+            raise HTTPException(422, "Appointment time must be in the future")
+
         # 7. Create the booking.
         result = await db.execute(
             text("""
