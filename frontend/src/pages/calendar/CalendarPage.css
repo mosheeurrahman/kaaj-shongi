@@ -1,0 +1,351 @@
+/* Feature 2.1: Calendar Synchronization — Member 4 (Fuad) */
+
+.cal-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.cal-header h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2.125rem);
+  color: var(--color-text-primary);
+}
+
+.cal-header p {
+  margin: 0.375rem 0 0;
+  color: var(--color-text-secondary);
+}
+
+.cal-sync-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--color-border-provider);
+  border-inline-start: 4px solid var(--color-primary);
+  border-radius: 0.875rem;
+  background: var(--color-surface-secondary);
+}
+
+.cal-sync-card__info {
+  flex: 1 1 20rem;
+}
+
+.cal-sync-card__info h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+  color: var(--color-text-primary);
+}
+
+.cal-sync-status {
+  margin: 0;
+  color: var(--color-text-booking-detail);
+  font-size: 0.9375rem;
+}
+
+.cal-sync-status--connected {
+  color: var(--color-success);
+}
+
+.cal-sync-hint {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-booking-muted);
+}
+
+.cal-sync-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.cal-alert {
+  padding: 0.75rem 1rem;
+  border-radius: 0.625rem;
+  font-weight: 500;
+}
+
+.cal-alert--success {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.cal-alert--error {
+  background: var(--color-error-booking-background);
+  color: var(--color-error-booking);
+}
+
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .cal-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cal-grid-card,
+.cal-list-card {
+  padding: 1.25rem;
+  border: 1px solid var(--color-border-provider);
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+  box-shadow: 0 2px 8px var(--color-shadow-brand-soft);
+}
+
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.cal-toolbar h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--color-text-primary);
+}
+
+.cal-toolbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cal-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--color-text-booking-detail);
+  margin-inline-end: 0.5rem;
+  cursor: pointer;
+}
+
+.cal-toggle input {
+  accent-color: var(--color-input-accent);
+}
+
+.cal-weekdays,
+.cal-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.375rem;
+}
+
+.cal-weekday {
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--color-text-provider-muted);
+  padding-block: 0.35rem;
+}
+
+.cal-day {
+  min-block-size: 4.5rem;
+  padding: 0.45rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: 0.5rem;
+  background: var(--color-background);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+}
+
+.cal-day--empty {
+  border-color: transparent;
+  background: transparent;
+  cursor: default;
+}
+
+.cal-day:not(.cal-day--empty):hover {
+  border-color: var(--color-secondary);
+  background: var(--color-surface-booking-note);
+}
+
+.cal-day.is-today {
+  border-color: var(--color-primary);
+  border-width: 2px;
+}
+
+.cal-day.is-selected {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+
+.cal-day__num {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.cal-day__badge {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
+}
+
+.cal-day.is-selected .cal-day__badge {
+  background: var(--color-secondary);
+  color: var(--color-text-inverse);
+}
+
+.cal-list-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 1rem;
+}
+
+.cal-list-card__head h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--color-text-primary);
+}
+
+.cal-appt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.cal-appt-item {
+  padding: 1rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: 0.75rem;
+  background: var(--color-surface-upload);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.cal-appt-item h3 {
+  margin: 0.2rem 0;
+  font-size: 1rem;
+  color: var(--color-text-primary);
+}
+
+.cal-appt-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cal-status-pill {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.cal-status-pill--accepted {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.cal-status-pill--pending {
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
+}
+
+.cal-sync-pill {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--color-surface-service-detail);
+  color: var(--color-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.cal-appt-meta {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-booking-detail);
+}
+
+.cal-appt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+.cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.375rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cal-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cal-btn--primary {
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
+}
+
+.cal-btn--primary:hover:not(:disabled) {
+  background: var(--color-button-primary-hover);
+}
+
+.cal-btn--outline {
+  background: var(--color-background);
+  border-color: var(--color-border-booking-control);
+  color: var(--color-text-primary);
+}
+
+.cal-btn--outline:hover:not(:disabled) {
+  background: var(--color-surface-secondary);
+}
+
+.cal-btn--link {
+  background: transparent;
+  color: var(--color-link-accent);
+  padding-inline: 0.25rem;
+}
+
+.cal-muted {
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.cal-page :focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
