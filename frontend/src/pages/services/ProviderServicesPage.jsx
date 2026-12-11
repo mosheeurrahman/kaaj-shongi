@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
-import "./MyServicesPage.css";
+import "./ProviderServicesPage.css";
 
 function formatPrice(price) {
   const amount = Number(price);
@@ -15,7 +15,7 @@ function formatPrice(price) {
   })}`;
 }
 
-export default function MyServicesPage() {
+export default function ProviderServicesPage() {
   const { account } = useAuth();
 
   const [services, setServices] = useState([]);

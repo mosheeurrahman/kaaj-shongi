@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { getJson, postJson, postForm } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { landingPaths } from "../../routes/landingPath.js";
-import "./BookingPage.css";
+import "./CreateBookingPage.css";
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -22,7 +22,7 @@ function getMinimumDateTime() {
   return now.toISOString().slice(0, 16);
 }
 
-export default function BookingPage() {
+export default function CreateBookingPage() {
   const { serviceId } = useParams();
   const { account } = useAuth();
 
@@ -311,7 +311,7 @@ export default function BookingPage() {
         <section className="booking-success">
           <h1>Booking submitted successfully!</h1>
           <p>Your booking has been created with Pending status.</p>
-          <p>Booking ID: {booking.booking_id}</p>
+          <p>Service: {service.service_name || "Booked service"}</p>
           <p>Total: {formatPrice(booking.total_amount)}</p>
 
           {files.length > 0 && (

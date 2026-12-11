@@ -1,8 +1,14 @@
 
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
+import BookingHistoryTimeline from "../../components/bookings/BookingHistoryTimeline.jsx";
+import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
+import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { bookingPaths } from "../../routes/bookingPaths.js";
 import { getJson, patchJson } from "../../services/api.js";
-import "./BookingDetailsPage.css";
+import { getBookingHistory } from "../../services/bookingRequestService.js";
+import "./CustomerBookingDetailsPage.css";
 
 function formatPrice(value) {
   return `৳${Number(value).toLocaleString("en-BD", {
@@ -26,26 +32,35 @@ function toLocalDateTime(value) {
     .slice(0, 16);
 }
 
-export default function BookingDetailsPage() {
+export default function CustomerBookingDetailsPage() {
   const { bookingId } = useParams();
+  const { search } = useLocation();
+  const bookingsLocation = { pathname: bookingPaths.customer, search };
 
   const [details, setDetails] = useState(null);
   const [images, setImages] = useState({});
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [appointmentAt, setAppointmentAt] = useState("");
   const [serviceAddress, setServiceAddress] = useState("");
   const [problemDescriptions, setProblemDescriptions] = useState({});
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState(null);
+  const bookingHeading = useRef(null);
+  const hasCurrentBooking = details?.booking.booking_id?.toLowerCase() === bookingId.toLowerCase();
+  const loadHistory = useCallback((signal) => getBookingHistory(bookingId, signal), [bookingId]);
+  const history = useBookingRequest(hasCurrentBooking ? loadHistory : null);
+  const actionNotice = notice?.bookingId === bookingId ? notice : null;
 
   useEffect(() => {
     let isCurrent = true;
 
     async function loadBooking() {
       setIsLoading(true);
-      setError("");
+      setError(null);
 
       try {
         const [data, attachmentData] = await Promise.all([
@@ -78,7 +93,7 @@ export default function BookingDetailsPage() {
         setImages(imageMap);
       } catch (err) {
         if (isCurrent) {
-          setError(err.message || "Unable to load booking details.");
+          setError({ bookingId, message: err.message || "Unable to load booking details." });
         }
       } finally {
         if (isCurrent) setIsLoading(false);
@@ -90,7 +105,7 @@ export default function BookingDetailsPage() {
     return () => {
       isCurrent = false;
     };
-  }, [bookingId]);
+  }, [bookingId, attempt]);
 
   async function handleSave(event) {
     event.preventDefault();
@@ -148,7 +163,16 @@ export default function BookingDetailsPage() {
     }
   }
 
-  if (isLoading) {
+  function handleBookingResult(result) {
+    setNotice({ ...result, bookingId });
+    setIsLoading(true);
+    setAttempt((previous) => previous + 1);
+    history.retry();
+  }
+
+  const bookingError = error?.bookingId === bookingId ? error.message : "";
+
+  if (!hasCurrentBooking && !bookingError) {
     return (
       <main className="booking-details-page">
         <p role="status">Loading booking details...</p>
@@ -156,13 +180,14 @@ export default function BookingDetailsPage() {
     );
   }
 
-  if (error || !details) {
+  if (bookingError) {
     return (
       <main className="booking-details-page">
+        <BookingActionNotice notice={actionNotice} />
         <p className="booking-details-error" role="alert">
-          {error || "Booking not found."}
+          {bookingError}
         </p>
-        <Link to="/my-bookings">Back to My Bookings</Link>
+        <Link to={bookingsLocation}>Back to My Bookings</Link>
       </main>
     );
   }
@@ -173,19 +198,27 @@ export default function BookingDetailsPage() {
 
   return (
     <main className="booking-details-page">
-      <Link to="/my-bookings" className="booking-details-back">
+      <Link to={bookingsLocation} className="booking-details-back">
         ← Back to My Bookings
       </Link>
+      <BookingActionNotice notice={actionNotice} />
 
       <div className="booking-details-heading">
-        <div>
-          <h1>Booking Details</h1>
-          <p>Booking ID: {booking.booking_id}</p>
-        </div>
+        <h1 ref={bookingHeading} tabIndex={-1}>Booking Details</h1>
 
-        <span className={`booking-details-status booking-details-status--${status}`}>
-          {status}
-        </span>
+        <div className="booking-details-heading-actions">
+          <span className={`booking-details-status booking-details-status--${status}`}>
+            {status}
+          </span>
+          <CustomerBookingActions
+            key={booking.booking_id}
+            bookingId={booking.booking_id}
+            status={status}
+            disabled={isLoading || isEditing || isSaving}
+            returnFocusRef={bookingHeading}
+            onResult={handleBookingResult}
+          />
+        </div>
       </div>
 
       <div className="booking-details-grid">
@@ -222,7 +255,7 @@ export default function BookingDetailsPage() {
               {details.services.map((service) => (
                 <div className="booking-details-field" key={service.service_id}>
                   <label htmlFor={`problem-${service.service_id}`}>
-                    {service.service_name}
+                    {service.service_name || "Service"}
                   </label>
                   <textarea
                     id={`problem-${service.service_id}`}
@@ -275,7 +308,7 @@ export default function BookingDetailsPage() {
             <>
               <div className="booking-details-info">
                 <span>Provider</span>
-                <strong>{booking.provider_name}</strong>
+                <strong>{booking.provider_name || "Service provider"}</strong>
               </div>
 
               <div className="booking-details-info">
@@ -302,7 +335,7 @@ export default function BookingDetailsPage() {
           {details.services.map((service) => (
             <div className="booking-details-service" key={service.service_id}>
               <div className="booking-details-service-heading">
-                <h3>{service.service_name}</h3>
+                <h3>{service.service_name || "Service"}</h3>
                 <strong>{formatPrice(service.agreed_price)}</strong>
               </div>
 
@@ -320,7 +353,7 @@ export default function BookingDetailsPage() {
                     >
                       <img
                         src={image.url}
-                        alt={`Problem image for ${service.service_name}`}
+                        alt={`Problem image for ${service.service_name || "booked service"}`}
                         loading="lazy"
                       />
                     </a>
@@ -338,6 +371,7 @@ export default function BookingDetailsPage() {
             <button
               type="button"
               className="booking-details-primary"
+              disabled={isLoading}
               onClick={() => {
                 setSaveError("");
                 setIsEditing(true);
@@ -378,20 +412,7 @@ export default function BookingDetailsPage() {
           </div>
         </section>
 
-        <section className="booking-details-card">
-          <h2>Status History</h2>
-
-          {details.status_history.map((entry, index) => (
-            <div
-              className="booking-details-history"
-              key={`${entry.changed_at}-${index}`}
-            >
-              <strong>{entry.status}</strong>
-              <span>{formatDate(entry.changed_at)}</span>
-              {entry.reason && <p>{entry.reason}</p>}
-            </div>
-          ))}
-        </section>
+        <BookingHistoryTimeline request={history} className="booking-details-card" heading="Status History" />
       </div>
     </main>
   );

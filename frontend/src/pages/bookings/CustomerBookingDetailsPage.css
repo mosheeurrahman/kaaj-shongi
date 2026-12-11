@@ -15,21 +15,23 @@
 
 .booking-details-heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
   margin-bottom: 24px;
 }
 
-.booking-details-heading h1 {
-  color: var(--color-text-primary);
-  margin: 0 0 8px;
+.booking-details-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-.booking-details-heading p {
-  color: var(--color-text-booking-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
+.booking-details-heading h1 {
+  color: var(--color-text-primary);
+  margin: 0;
 }
 
 .booking-details-status {
@@ -202,26 +204,6 @@
   color: var(--color-text-booking-muted);
   font-size: 13px;
   margin-top: 18px;
-}
-
-.booking-details-history {
-  padding: 13px 0;
-  border-bottom: 1px solid var(--color-border-booking-divider);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.booking-details-history strong {
-  color: var(--color-text-primary);
-  text-transform: capitalize;
-}
-
-.booking-details-history span,
-.booking-details-history p {
-  color: var(--color-text-booking-muted);
-  font-size: 13px;
-  margin: 0;
 }
 
 @media (max-width: 768px) {

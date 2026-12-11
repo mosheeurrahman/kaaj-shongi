@@ -4,20 +4,22 @@ import DashboardLayout from "../layouts/DashboardLayout.jsx";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
 import LoginPage from "../pages/auth/LoginPage.jsx";
 import SignupPage from "../pages/auth/SignupPage.jsx";
-import BookingDetailsPage from "../pages/bookings/BookingDetailsPage.jsx";
-import BookingPage from "../pages/bookings/BookingPage.jsx";
+import CustomerBookingDetailsPage from "../pages/bookings/CustomerBookingDetailsPage.jsx";
+import CreateBookingPage from "../pages/bookings/CreateBookingPage.jsx";
 import CustomerBookingsPage from "../pages/bookings/CustomerBookingsPage.jsx";
+import ProviderBookingDetailsPage from "../pages/bookings/ProviderBookingDetailsPage.jsx";
 import ProviderBookingsPage from "../pages/bookings/ProviderBookingsPage.jsx";
 import ProviderDashboardPage from "../pages/dashboard/ProviderDashboardPage.jsx";
-import ClientHomePage from "../pages/home/ClientHomePage.jsx";
+import CustomerHomePage from "../pages/home/CustomerHomePage.jsx";
 import ProviderProfilePage from "../pages/profile/ProviderProfilePage.jsx";
-import CreateServicePage from "../pages/services/CreateServicePage.jsx";
-import EditServicePage from "../pages/services/EditServicePage.jsx";
-import MyServicesPage from "../pages/services/MyServicesPage.jsx";
+import ProviderCreateServicePage from "../pages/services/ProviderCreateServicePage.jsx";
+import ProviderEditServicePage from "../pages/services/ProviderEditServicePage.jsx";
+import ProviderServicesPage from "../pages/services/ProviderServicesPage.jsx";
 import ServiceDetailsPage from "../pages/services/ServiceDetailsPage.jsx";
 import ProtectedRoute from "./ProtectedRoute.jsx";
 import PublicRoute from "./PublicRoute.jsx";
 import RoleRoute from "./RoleRoute.jsx";
+import { bookingPaths } from "./bookingPaths.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
 
 function HomeRedirect() {
@@ -40,17 +42,18 @@ export default function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<RoleRoute />}>
           <Route element={<DashboardLayout title="Dashboard" />}>
-            <Route path={landingPaths.customer} element={<ClientHomePage />} />
+            <Route path={landingPaths.customer} element={<CustomerHomePage />} />
             <Route path={landingPaths.provider} element={<ProviderDashboardPage />} />
-            <Route path="/provider/services" element={<MyServicesPage />} />
-            <Route path="/provider/services/:serviceId/edit" element={<EditServicePage />} />
-            <Route path="/services/create" element={<CreateServicePage />} />
+            <Route path="/provider/services" element={<ProviderServicesPage />} />
+            <Route path="/provider/services/:serviceId/edit" element={<ProviderEditServicePage />} />
+            <Route path="/services/create" element={<ProviderCreateServicePage />} />
             <Route path="/services/:serviceId" element={<ServiceDetailsPage />} />
-            <Route path="/services/:serviceId/book" element={<BookingPage />} />
-            <Route path="/my-bookings" element={<CustomerBookingsPage />} />
-            <Route path="/my-bookings/:bookingId" element={<BookingDetailsPage />} />
+            <Route path="/services/:serviceId/book" element={<CreateBookingPage />} />
+            <Route path={bookingPaths.customer} element={<CustomerBookingsPage />} />
+            <Route path={`${bookingPaths.customer}/:bookingId`} element={<CustomerBookingDetailsPage />} />
             <Route path="/provider/profile" element={<ProviderProfilePage />} />
-            <Route path="/provider/bookings" element={<ProviderBookingsPage />} />
+            <Route path={bookingPaths.provider} element={<ProviderBookingsPage />} />
+            <Route path={`${bookingPaths.provider}/:bookingId`} element={<ProviderBookingDetailsPage />} />
           </Route>
         </Route>
       </Route>

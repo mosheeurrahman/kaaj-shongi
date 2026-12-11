@@ -5,6 +5,7 @@ async function request(path, {
   body,
   authenticated = false,
   headers: additionalHeaders = {},
+  signal,
 } = {}) {
   const headers = { ...additionalHeaders };
 
@@ -12,7 +13,7 @@ async function request(path, {
     const accessToken = sessionStorage.getItem("access_token");
 
     if (!accessToken) {
-      throw new Error("Please log in to continue.");
+      throw Object.assign(new Error("Please log in to continue."), { status: 401 });
     }
 
     headers.Authorization = `Bearer ${accessToken}`;
@@ -31,6 +32,7 @@ async function request(path, {
     method,
     headers,
     body: requestBody,
+    signal,
   });
 
   const data = await response.json().catch(() => null);
@@ -43,7 +45,7 @@ async function request(path, {
           ? data.detail.map((error) => error.msg || "Invalid input").join(", ")
           : "Something went wrong. Please try again.";
 
-    throw new Error(errorMessage);
+    throw Object.assign(new Error(errorMessage), { status: response.status });
   }
 
   return data;

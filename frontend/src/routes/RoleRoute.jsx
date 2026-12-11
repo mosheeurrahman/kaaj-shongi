@@ -1,11 +1,15 @@
 import { matchRoutes, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
+import { bookingPaths } from "./bookingPaths.js";
 import { landingPaths } from "./landingPath.js";
 
 const roleRestrictedRoutes = [
   ...Object.entries(landingPaths).map(([role, path]) => ({ path, role })),
-  { path: "/provider/bookings", role: "provider" },
+  ...Object.entries(bookingPaths).flatMap(([role, path]) => [
+    { path, role },
+    { path: `${path}/:bookingId`, role },
+  ]),
 ];
 
 export default function RoleRoute() {

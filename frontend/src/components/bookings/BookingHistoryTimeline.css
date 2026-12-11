@@ -1,0 +1,46 @@
+.booking-management__timeline .booking-management__section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.booking-management__timeline {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0 0 0 1rem;
+  border-inline-start: 2px solid var(--color-border-booking);
+  list-style: none;
+}
+
+.booking-management__timeline > li {
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.booking-management__timeline > li::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: -1rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  transform: translateX(-60%);
+  border-radius: 50%;
+  background: var(--color-text-accent);
+}
+
+.booking-management__timeline time {
+  color: var(--color-text-booking-muted);
+}
+
+.booking-management__history-reason {
+  white-space: pre-wrap;
+}
+
+.booking-management__timeline p {
+  margin: 0;
+}

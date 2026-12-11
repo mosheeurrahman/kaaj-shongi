@@ -1,5 +1,5 @@
 
-import "./CreateServicePage.css";
+import "./ProviderServiceForm.css";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -15,7 +15,7 @@ const MAX_IMAGES = 5;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-export default function EditServicePage() {
+export default function ProviderEditServicePage() {
   const { account } = useAuth();
   const { serviceId } = useParams();
   const navigate = useNavigate();
