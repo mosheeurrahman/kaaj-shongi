@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
+import { getLandingPath, landingPaths } from "../../routes/landingPath.js";
 import "./ServiceDetailsPage.css";
 
 function formatPrice(price) {
@@ -19,6 +20,12 @@ function formatPrice(price) {
 export default function ServiceDetailsPage() {
   const { serviceId } = useParams();
   const { account } = useAuth();
+  const landingPath = getLandingPath(account?.role) ?? "/";
+  const backLabel = landingPath === landingPaths.customer
+    ? "Back to Home"
+    : landingPath === landingPaths.provider
+      ? "Back to Dashboard"
+      : "Back";
 
   const [service, setService] = useState(null);
   const [portfolio, setPortfolio] = useState([]);
@@ -74,8 +81,8 @@ export default function ServiceDetailsPage() {
     return (
       <main className="service-details-page">
         <p className="service-details-error" role="alert">{error}</p>
-        <Link to="/dashboard" className="service-details-back">
-          Back to dashboard
+        <Link to={landingPath} className="service-details-back">
+          {backLabel}
         </Link>
       </main>
     );
@@ -85,8 +92,8 @@ export default function ServiceDetailsPage() {
 
   return (
     <main className="service-details-page">
-      <Link to="/dashboard" className="service-details-back">
-        ← Back to dashboard
+      <Link to={landingPath} className="service-details-back">
+        ← {backLabel}
       </Link>
 
       <div className="service-details-layout">

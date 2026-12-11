@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
+import { bookingPaths } from "../../routes/bookingPaths.js";
+import { landingPaths } from "../../routes/landingPath.js";
 import { getJson } from "../../services/api.js";
 import "./Sidebar.css";
 
-export default function Sidebar({ isOpen }) {
+export default function Sidebar({ isOpen, onNavigate }) {
   const { logout, account } = useAuth();
   const logoutPending = useRef(false);
 
@@ -97,11 +99,11 @@ export default function Sidebar({ isOpen }) {
 
       {account?.role === "customer" && (
         <nav className="dashboard-sidebar__nav">
-          <NavLink to="/dashboard" end className={navLinkClass}>
+          <NavLink to={landingPaths.customer} end className={navLinkClass} onClick={onNavigate}>
             Home
           </NavLink>
 
-          <NavLink to="/my-bookings" className={navLinkClass}>
+          <NavLink to={bookingPaths.customer} className={navLinkClass} onClick={onNavigate}>
             My Bookings
           </NavLink>
         </nav>
@@ -109,11 +111,11 @@ export default function Sidebar({ isOpen }) {
 
       {account?.role === "provider" && (
         <nav className="dashboard-sidebar__nav">
-          <NavLink to="/dashboard" end className={navLinkClass}>
+          <NavLink to={landingPaths.provider} end className={navLinkClass} onClick={onNavigate}>
             Dashboard
           </NavLink>
 
-          <NavLink to="/provider/bookings" className={navLinkClass}>
+          <NavLink to={bookingPaths.provider} className={navLinkClass} onClick={onNavigate}>
             Bookings
           </NavLink>
         </nav>
@@ -130,6 +132,7 @@ export default function Sidebar({ isOpen }) {
           <NavLink
             to="/provider/profile"
             className="dashboard-sidebar__profile"
+            onClick={onNavigate}
           >
             {hasProfileImage ? (
               <img

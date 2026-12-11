@@ -3,7 +3,7 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 32px;
-  color: #3d3029;
+  color: var(--color-text-provider);
   box-sizing: border-box;
 }
 
@@ -12,7 +12,7 @@
 }
 
 .provider-profile__eyebrow {
-  color: #926247;
+  color: var(--color-text-accent);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -22,21 +22,21 @@
 .provider-profile__heading h1 {
   font-size: 30px;
   margin: 0 0 8px;
-  color: #533726;
+  color: var(--color-text-primary);
 }
 
 .provider-profile__heading > p:last-child {
-  color: #81736b;
+  color: var(--color-text-provider-muted);
   margin: 0;
   font-size: 15px;
 }
 
 .provider-profile__card {
-  background: #ffffff;
-  border: 1px solid #eadfd6;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-provider);
   border-radius: 14px;
   padding: 30px;
-  box-shadow: 0 4px 16px rgba(83, 55, 38, 0.05);
+  box-shadow: 0 4px 16px var(--color-shadow-brand-soft);
 }
 
 .provider-profile__identity {
@@ -44,7 +44,7 @@
   align-items: center;
   gap: 20px;
   padding-bottom: 26px;
-  border-bottom: 1px solid #eee5df;
+  border-bottom: 1px solid var(--color-border-profile-divider);
 }
 
 .provider-profile__avatar {
@@ -59,21 +59,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f1e7df;
-  color: #533726;
+  background: var(--color-surface-provider-avatar);
+  color: var(--color-text-primary);
   font-size: 28px;
   font-weight: 700;
 }
 
 .provider-profile__identity h2 {
   margin: 0 0 7px;
-  color: #533726;
+  color: var(--color-text-primary);
   font-size: 22px;
 }
 
 .provider-profile__identity p {
   margin: 0;
-  color: #926247;
+  color: var(--color-text-accent);
   font-size: 14px;
 }
 
@@ -92,12 +92,12 @@
 }
 
 .provider-profile__field span {
-  color: #8b7d74;
+  color: var(--color-text-profile-label);
   font-size: 13px;
 }
 
 .provider-profile__field strong {
-  color: #44352c;
+  color: var(--color-text-profile-value);
   font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -109,10 +109,10 @@
 
 .provider-profile__error {
   padding: 16px;
-  background: #fff1ef;
-  border: 1px solid #f0c9c3;
+  background: var(--color-error-profile-background);
+  border: 1px solid var(--color-error-profile-border);
   border-radius: 8px;
-  color: #a33b30;
+  color: var(--color-error-profile);
 }
 
 @media (max-width: 650px) {

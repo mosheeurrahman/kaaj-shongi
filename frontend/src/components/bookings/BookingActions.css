@@ -1,0 +1,115 @@
+.booking-management__button {
+  min-block-size: 2.5rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.booking-management__button:not(:disabled):hover {
+  background: var(--color-surface-secondary);
+}
+
+.booking-management__button:disabled {
+  background: var(--color-button-disabled-background);
+  color: var(--color-button-disabled-text);
+  cursor: default;
+}
+
+.booking-management__button:focus-visible,
+.booking-management__dialog textarea:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.booking-management__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.booking-management__action {
+  min-inline-size: 5.5rem;
+  font-weight: 600;
+}
+
+.booking-management__action[data-action="accept"]:not(:disabled) {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.booking-management__action:is([data-action="decline"], [data-action="cancel"]):not(:disabled) {
+  background: var(--color-booking-closed-background);
+  color: var(--color-booking-closed-text);
+}
+
+.booking-management__action:not(:disabled):hover {
+  border-color: currentColor;
+}
+
+.booking-management__dialog {
+  box-sizing: border-box;
+  inline-size: min(30rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  overflow: auto;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.booking-management__dialog::backdrop {
+  background: var(--color-backdrop);
+}
+
+.booking-management__dialog h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.booking-management__dialog form,
+.booking-management__reason {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.booking-management__dialog form > p {
+  margin: 0;
+}
+
+.booking-management__dialog .booking-management__actions {
+  justify-content: flex-end;
+}
+
+.booking-management__reason textarea {
+  min-inline-size: 0;
+  padding: 0.5rem;
+  resize: vertical;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+  font: inherit;
+}
+
+.booking-management__notice {
+  position: sticky;
+  inset-block-start: 0;
+  padding: 0.75rem;
+  border-radius: var(--radius-button);
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.booking-management__notice[role="alert"] {
+  background: var(--color-error-booking-background);
+  color: var(--color-error-booking);
+}

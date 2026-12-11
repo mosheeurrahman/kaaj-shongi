@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getJson, postJson, postForm } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
-import "./BookingPage.css";
+import { landingPaths } from "../../routes/landingPath.js";
+import "./CreateBookingPage.css";
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -21,7 +22,7 @@ function getMinimumDateTime() {
   return now.toISOString().slice(0, 16);
 }
 
-export default function BookingPage() {
+export default function CreateBookingPage() {
   const { serviceId } = useParams();
   const { account } = useAuth();
 
@@ -299,7 +300,7 @@ export default function BookingPage() {
     return (
       <main className="booking-page">
         <p role="alert">{quoteError || "Service not found."}</p>
-        <Link to="/dashboard">Back to dashboard</Link>
+        <Link to={landingPaths.customer}>Back to Home</Link>
       </main>
     );
   }
@@ -310,7 +311,7 @@ export default function BookingPage() {
         <section className="booking-success">
           <h1>Booking submitted successfully!</h1>
           <p>Your booking has been created with Pending status.</p>
-          <p>Booking ID: {booking.booking_id}</p>
+          <p>Service: {service.service_name || "Booked service"}</p>
           <p>Total: {formatPrice(booking.total_amount)}</p>
 
           {files.length > 0 && (
@@ -340,8 +341,8 @@ export default function BookingPage() {
             </section>
           )}
 
-          <Link to="/dashboard" className="booking-primary-button">
-            Back to dashboard
+          <Link to={landingPaths.customer} className="booking-primary-button">
+            Back to Home
           </Link>
         </section>
       </main>

@@ -10,13 +10,13 @@
 .service-details-back {
   display: inline-block;
   margin-bottom: 1.5rem;
-  color: var(--color-secondary);
+  color: var(--color-link-accent);
   font-weight: 600;
   text-decoration: none;
 }
 
 .service-details-back:hover {
-  color: var(--color-primary);
+  color: var(--color-link-accent-hover);
   text-decoration: underline;
 }
 
@@ -40,20 +40,20 @@
   margin-bottom: 0.75rem;
   padding: 0.4rem 0.8rem;
   border-radius: 20px;
-  background: #f3eee8;
-  color: var(--color-secondary);
+  background: var(--color-surface-service-detail);
+  color: var(--color-text-accent);
   font-size: 0.85rem;
   font-weight: 600;
 }
 
 .service-details-heading h1 {
   margin: 0 0 0.75rem;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
   font-size: 2rem;
 }
 
 .service-details-provider {
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
 }
 
 .service-details-section {
@@ -61,18 +61,18 @@
   padding: 1.5rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .service-details-section h2 {
   margin: 0 0 1rem;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
   font-size: 1.25rem;
 }
 
 .service-details-section p {
   margin: 0;
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -89,7 +89,7 @@
   height: 180px;
   overflow: hidden;
   border-radius: 10px;
-  background: #f3ebe6;
+  background: var(--color-surface-secondary);
 }
 
 .service-details-gallery-item img {
@@ -110,24 +110,24 @@
   padding: 1.75rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: #ffffff;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px var(--color-shadow-card);
 }
 
 .service-details-price-label {
   margin: 0 0 0.5rem;
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   font-weight: 600;
 }
 
 .service-details-price-card h2 {
   margin: 0 0 1rem;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
   font-size: 1.8rem;
 }
 
 .service-details-price-card > p:not(.service-details-price-label) {
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   font-size: 0.9rem;
   line-height: 1.6;
 }
@@ -137,15 +137,15 @@
   margin-top: 1.5rem;
   padding: 0.9rem 1rem;
   border-radius: var(--radius-button);
-  background: var(--color-primary);
-  color: #ffffff;
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
   font-weight: 600;
   text-align: center;
   text-decoration: none;
 }
 
 .service-details-book-button:hover {
-  background: var(--color-secondary);
+  background: var(--color-button-primary-hover);
 }
 
 .service-details-error {

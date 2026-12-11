@@ -1,0 +1,22 @@
+.booking-management__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.booking-management__summary > div {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-button);
+  background: var(--color-surface-booking-note);
+}
+
+.booking-management__summary dd {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.booking-management__summary dt {
+  color: var(--color-text-booking-muted);
+}

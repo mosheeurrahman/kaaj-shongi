@@ -1,33 +1,92 @@
-
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
+import BookingRequestError from "../../components/bookings/BookingRequestError.jsx";
+import BookingSummaryCards from "../../components/bookings/BookingSummaryCards.jsx";
+import ProviderBookingList from "../../components/bookings/ProviderBookingList.jsx";
+import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { BOOKING_STATUSES, getBookingSummary, getProviderBookingRequests } from "../../services/bookingRequestService.js";
+import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
 import "./ProviderBookingsPage.css";
 
+function listingParams(status, page) {
+  const params = new URLSearchParams();
+  if (status !== "all") params.set("status", status);
+  if (page !== 1) params.set("page", page);
+  return params;
+}
+
 export default function ProviderBookingsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [notice, setNotice] = useState(null);
+  const bookingsHeading = useRef(null);
+  const selectedStatus = searchParams.get("status");
+  const status = BOOKING_STATUSES.includes(selectedStatus) ? selectedStatus : "all";
+  const selectedPage = Number(searchParams.get("page"));
+  const page = Number.isSafeInteger(selectedPage) && selectedPage > 0 ? selectedPage : 1;
+
+  const summary = useBookingRequest(getBookingSummary, { keepData: true });
+  const loadList = useCallback((signal) => getProviderBookingRequests({ status, page }, signal), [status, page]);
+  const list = useBookingRequest(loadList);
+  const lastPage = list.data ? Math.max(1, list.data.total_pages) : null;
+  const needsPageCorrection = lastPage !== null && page > lastPage;
+
+  useEffect(() => {
+    if (needsPageCorrection) {
+      setSearchParams(listingParams(status, lastPage), { replace: true, preventScrollReset: true });
+    }
+  }, [lastPage, needsPageCorrection, setSearchParams, status]);
+
+  function goToPage(nextPage) {
+    if (lastPage !== null && nextPage >= 1 && nextPage <= lastPage && nextPage !== page) {
+      setSearchParams(listingParams(status, nextPage), { preventScrollReset: true });
+    }
+  }
+
+  function handleBookingResult(result) {
+    setNotice(result);
+    list.retry();
+    summary.retry();
+  }
+
   return (
-    <main className="provider-bookings">
-      <section className="provider-bookings__heading">
-        <p className="provider-bookings__eyebrow">
-          PROVIDER WORKSPACE
-        </p>
-        <h1>My Bookings</h1>
-        <p>
-          Manage your service booking requests and keep track
-          of your work.
-        </p>
-      </section>
+    <div className="provider-bookings-page booking-management">
+      <BookingActionNotice notice={notice} />
+      <BookingSummaryCards request={summary} />
 
-      <section className="provider-bookings__empty">
-        <div className="provider-bookings__icon">
-          <span>▤</span>
+      <section className="booking-management__panel" aria-labelledby="bookings-heading">
+        <div className="booking-management__section-heading">
+          <h2 id="bookings-heading" ref={bookingsHeading} tabIndex={-1}>Bookings</h2>
+          <label className="booking-management__filter">
+            Status
+            <select
+              value={status}
+              onChange={(event) => {
+                setSearchParams(listingParams(event.target.value, 1), { preventScrollReset: true });
+              }}
+            >
+              <option value="all">All</option>
+              {BOOKING_STATUSES.map((option) => (
+                <option key={option} value={option}>{bookingStatusLabel(option)}</option>
+              ))}
+            </select>
+          </label>
         </div>
-
-        <h2>Booking Management</h2>
-
-        <p>
-          Your booking requests will appear here. Booking
-          management will be connected once the backend
-          integration is ready.
-        </p>
+        {(list.isLoading || needsPageCorrection) && <p role="status">Loading bookings…</p>}
+        {list.error && (
+          <BookingRequestError error={list.error} fallback="Could not load your booking requests." onRetry={list.retry} />
+        )}
+        {list.data && !needsPageCorrection && (
+          <ProviderBookingList
+            data={list.data}
+            status={status}
+            search={searchParams.toString()}
+            onPageChange={goToPage}
+            onBookingResult={handleBookingResult}
+            returnFocusRef={bookingsHeading}
+          />
+        )}
       </section>
-    </main>
+    </div>
   );
 }

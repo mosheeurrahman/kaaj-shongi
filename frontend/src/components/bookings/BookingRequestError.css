@@ -1,0 +1,9 @@
+.booking-management__error {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-button);
+  background: var(--color-error-booking-background);
+  color: var(--color-error-booking);
+}

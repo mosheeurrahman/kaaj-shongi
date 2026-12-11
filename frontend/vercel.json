@@ -2,6 +2,11 @@
   "rewrites": [
     { "source": "/login", "destination": "/index.html" },
     { "source": "/signup", "destination": "/index.html" },
-    { "source": "/dashboard", "destination": "/index.html" }
+    { "source": "/dashboard", "destination": "/index.html" },
+    { "source": "/home", "destination": "/index.html" },
+    { "source": "/customer/bookings", "destination": "/index.html" },
+    { "source": "/customer/bookings/:bookingId", "destination": "/index.html" },
+    { "source": "/provider/bookings", "destination": "/index.html" },
+    { "source": "/provider/bookings/:bookingId", "destination": "/index.html" }
   ]
 }
