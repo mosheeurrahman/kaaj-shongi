@@ -1,12 +1,18 @@
 {
   "rewrites": [
-    { "source": "/login", "destination": "/index.html" },
-    { "source": "/signup", "destination": "/index.html" },
-    { "source": "/dashboard", "destination": "/index.html" },
-    { "source": "/home", "destination": "/index.html" },
-    { "source": "/customer/bookings", "destination": "/index.html" },
-    { "source": "/customer/bookings/:bookingId", "destination": "/index.html" },
-    { "source": "/provider/bookings", "destination": "/index.html" },
-    { "source": "/provider/bookings/:bookingId", "destination": "/index.html" }
+    { "source": "/login{/}?", "destination": "/index.html" },
+    { "source": "/signup{/}?", "destination": "/index.html" },
+    { "source": "/dashboard{/}?", "destination": "/index.html" },
+    { "source": "/home{/}?", "destination": "/index.html" },
+    { "source": "/services/create{/}?", "destination": "/index.html" },
+    { "source": "/services/:serviceId/book{/}?", "destination": "/index.html" },
+    { "source": "/services/:serviceId{/}?", "destination": "/index.html" },
+    { "source": "/customer/bookings{/}?", "destination": "/index.html" },
+    { "source": "/customer/bookings/:bookingId{/}?", "destination": "/index.html" },
+    { "source": "/provider/profile{/}?", "destination": "/index.html" },
+    { "source": "/provider/services{/}?", "destination": "/index.html" },
+    { "source": "/provider/services/:serviceId/edit{/}?", "destination": "/index.html" },
+    { "source": "/provider/bookings{/}?", "destination": "/index.html" },
+    { "source": "/provider/bookings/:bookingId{/}?", "destination": "/index.html" }
   ]
 }

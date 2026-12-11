@@ -38,14 +38,13 @@ async function request(path, {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const errorMessage =
-      typeof data?.detail === "string"
-        ? data.detail
-        : Array.isArray(data?.detail)
-          ? data.detail.map((error) => error.msg || "Invalid input").join(", ")
-          : "Something went wrong. Please try again.";
+    const detail = data?.detail;
+    const errorMessage = typeof detail === "string" ? detail
+      : Array.isArray(detail) ? detail.map((error) => error?.msg || "Invalid input").join(", ")
+      : typeof detail?.message === "string" ? detail.message
+      : "Something went wrong. Please try again.";
 
-    throw Object.assign(new Error(errorMessage), { status: response.status });
+    throw Object.assign(new Error(errorMessage), { status: response.status, detail });
   }
 
   return data;
