@@ -1,36 +1,38 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getJson, postJson, postForm } from "../../services/api.js";
-import { useAuth } from "../../hooks/useAuth.js";
+import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
+import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
+import CustomerSlotPicker from "../../components/bookings/CustomerSlotPicker.jsx";
+import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { useProviderAvailability } from "../../hooks/useProviderAvailability.js";
+import { getJson } from "../../services/api.js";
+import { createCustomerBooking, getBookingQuote, uploadCustomerBookingAttachments } from "../../services/schedulingService.js";
 import { landingPaths } from "../../routes/landingPath.js";
+import { formatBookingAmount as formatPrice } from "../../utils/bookingFormatting.js";
+import { isQuoteExpired } from "../../utils/bookingSchedule.js";
 import "./CreateBookingPage.css";
 
 const MAX_FILES = 5;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-function formatPrice(value) {
-  return `৳${Number(value).toLocaleString("en-BD", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function getMinimumDateTime() {
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  return now.toISOString().slice(0, 16);
-}
-
 export default function CreateBookingPage() {
   const { serviceId } = useParams();
-  const { account } = useAuth();
+  return <BookingCreation key={serviceId} serviceId={serviceId} />;
+}
 
-  const [service, setService] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+function BookingCreation({ serviceId }) {
+  const loadService = useCallback((signal) => getJson(`/api/services/${serviceId}`, { signal }), [serviceId]);
+  const { data: service, isLoading, error: serviceError, retry: retryService } = useBookingRequest(loadService);
+  const availability = useProviderAvailability({ providerId: service?.provider_id });
+  const slotKey = JSON.stringify(availability.selectedSlots);
+  const loadQuote = useCallback((signal) => getBookingQuote(serviceId, JSON.parse(slotKey), signal), [serviceId, slotKey]);
+  const quoteRequest = useBookingRequest(service && !availability.isLoading ? loadQuote : null);
+  const quote = quoteRequest.data;
+  const hasSchedule = availability.validDate && availability.selectedSlots.length > 0;
+  const hasMatchingQuote = hasSchedule && quote?.slot_count === availability.selectedSlots.length && Boolean(quote.quote_token);
 
   const [form, setForm] = useState({
-    appointmentAt: "",
     serviceAddress: "",
     problemDescription: "",
   });
@@ -39,8 +41,7 @@ export default function CreateBookingPage() {
   const [previews, setPreviews] = useState([]);
   const [fileError, setFileError] = useState("");
 
-  const [quote, setQuote] = useState(null);
-  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [review, setReview] = useState(null);
   const [quoteError, setQuoteError] = useState("");
 
   const [booking, setBooking] = useState(null);
@@ -51,32 +52,18 @@ export default function CreateBookingPage() {
   const [uploadError, setUploadError] = useState("");
   const [attachmentsUploaded, setAttachmentsUploaded] = useState(false);
 
-  const idempotencyKeyRef = useRef(null);
-  const requestPayloadRef = useRef(null);
+  const submission = useRef(null);
+  const submitting = useRef(false);
+  const uploading = useRef(false);
   const previewUrlsRef = useRef([]);
-
-  useEffect(() => {
-    let isCurrent = true;
-
-    async function loadService() {
-      setIsLoading(true);
-
-      try {
-        const data = await getJson(`/api/services/${serviceId}`);
-        if (isCurrent) setService(data);
-      } catch (error) {
-        if (isCurrent) setQuoteError(error.message);
-      } finally {
-        if (isCurrent) setIsLoading(false);
-      }
-    }
-
-    loadService();
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [serviceId]);
+  const payload = hasMatchingQuote ? {
+    appointment_date: availability.date,
+    slot_numbers: availability.selectedSlots,
+    service_address: form.serviceAddress.trim(),
+    services: [{ service_id: serviceId, problem_description: form.problemDescription.trim() }],
+    quote_token: quote.quote_token,
+  } : null;
+  const signature = JSON.stringify(payload);
 
   useEffect(() => {
     return () => {
@@ -93,11 +80,9 @@ export default function CreateBookingPage() {
       [name]: value,
     }));
 
-    setQuote(null);
+    setReview(null);
     setQuoteError("");
     setBookingError("");
-    idempotencyKeyRef.current = null;
-    requestPayloadRef.current = null;
   }
 
   function handleFileChange(event) {
@@ -162,134 +147,94 @@ export default function CreateBookingPage() {
     setFileError("");
   }
 
-  async function handleGetQuote(event) {
+  function handleReviewPrice(event) {
     event.preventDefault();
 
     setQuoteError("");
     setBookingError("");
 
-    if (new Date(form.appointmentAt).getTime() <= Date.now()) {
-      setQuoteError("Please select a future appointment date and time.");
+    if (!hasSchedule) {
+      setQuoteError("Select an appointment date and at least one available slot.");
       return;
     }
-
-    setQuoteLoading(true);
-
-    try {
-      const data = await postJson(
-        "/api/bookings/quote",
-        { service_ids: [serviceId] },
-        { authenticated: true },
-      );
-
-      setQuote(data);
-      idempotencyKeyRef.current = null;
-      requestPayloadRef.current = null;
-    } catch (error) {
-      setQuoteError(error.message);
-    } finally {
-      setQuoteLoading(false);
+    if (!form.serviceAddress.trim() || !form.problemDescription.trim()) {
+      setQuoteError("Enter a service address and a problem description.");
+      return;
     }
+    if (!hasMatchingQuote) return;
+    const isUncertainRetry = submission.current?.signature === signature && submission.current.uncertain;
+    if (!isUncertainRetry && isQuoteExpired(quote.expires_at)) {
+      refreshQuote("The quote expired. Review the updated price before confirming.");
+      return;
+    }
+    setReview({ token: quote.quote_token, date: availability.date, slotKey });
   }
 
   async function uploadBookingImages(bookingId) {
-    if (!files.length || uploadLoading || attachmentsUploaded) return;
+    if (!files.length || uploading.current || attachmentsUploaded) return;
 
+    uploading.current = true;
     setUploadLoading(true);
     setUploadError("");
 
-    const formData = new FormData();
-    formData.append("service_id", serviceId);
-
-    files.forEach((file) => {
-      formData.append("files", file);
-    });
-
     try {
-      await postForm(
-        `/api/bookings/${bookingId}/attachments`,
-        formData,
-        { authenticated: true },
-      );
+      await uploadCustomerBookingAttachments(bookingId, serviceId, files);
 
       setAttachmentsUploaded(true);
     } catch (error) {
       setUploadError(error.message || "Unable to upload images.");
     } finally {
+      uploading.current = false;
       setUploadLoading(false);
     }
   }
 
-  async function handleConfirmBooking() {
-    if (!quote || bookingLoading) return;
+  const ready = hasMatchingQuote && review?.token === quote.quote_token
+    && review.date === availability.date && review.slotKey === slotKey && !fileError;
 
-    if (new Date(quote.expires_at).getTime() <= Date.now()) {
-      setQuoteError("Your price estimate has expired. Please review the price again.");
-      setQuote(null);
-      idempotencyKeyRef.current = null;
-      requestPayloadRef.current = null;
+  async function handleConfirmBooking() {
+    if (!ready || submitting.current) return;
+    const previous = submission.current?.signature === signature ? submission.current : null;
+    if (!previous?.uncertain && isQuoteExpired(quote.expires_at)) {
+      refreshQuote("The quote expired. Review the updated price before confirming.");
       return;
     }
-
-    if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current = crypto.randomUUID();
-    }
-
-    if (!requestPayloadRef.current) {
-      requestPayloadRef.current = {
-        appointment_at: new Date(form.appointmentAt).toISOString(),
-        service_address: form.serviceAddress.trim(),
-        services: [
-          {
-            service_id: serviceId,
-            problem_description: form.problemDescription.trim(),
-          },
-        ],
-        quote_token: quote.quote_token,
-      };
-    }
-
+    const attempt = previous ?? { signature, key: crypto.randomUUID(), uncertain: false };
+    submission.current = attempt;
+    submitting.current = true;
     setBookingLoading(true);
     setBookingError("");
 
     try {
-      const result = await postJson(
-        "/api/bookings",
-        requestPayloadRef.current,
-        {
-          authenticated: true,
-          headers: {
-            "Idempotency-Key": idempotencyKeyRef.current,
-          },
-        },
-      );
-
+      const result = await createCustomerBooking(payload, attempt.key);
       setBooking(result);
 
       if (files.length) {
         await uploadBookingImages(result.booking_id);
       }
     } catch (error) {
-      setBookingError(error.message);
+      attempt.uncertain = !error.status || error.status >= 500;
+      const unavailable = error.detail?.unavailable_slots;
+      if (error.status === 409 && Array.isArray(unavailable)) {
+        availability.refresh(unavailable);
+        setReview(null);
+        setBookingError(`${error.message} Review the refreshed slots before confirming again.`);
+      } else if ([400, 409].includes(error.status) && /quote|quotation|price/i.test(error.message)) {
+        refreshQuote(`${error.message} Review the updated price before confirming.`);
+      } else {
+        setBookingError(error.message);
+      }
     } finally {
+      submitting.current = false;
       setBookingLoading(false);
     }
   }
 
-  function refreshQuote() {
-    setQuote(null);
-    setQuoteError("");
+  function refreshQuote(message) {
+    setReview(null);
+    setQuoteError(message);
     setBookingError("");
-    idempotencyKeyRef.current = null;
-    requestPayloadRef.current = null;
-  }
-
-  if (account?.role !== "customer") {
-    return (
-      <main className="booking-page">
-        <p>Only customer accounts can create bookings.</p>
-      </main>
-    );
+    quoteRequest.retry();
   }
 
   if (isLoading) {
@@ -299,7 +244,8 @@ export default function CreateBookingPage() {
   if (!service) {
     return (
       <main className="booking-page">
-        <p role="alert">{quoteError || "Service not found."}</p>
+        <p role="alert">{serviceError?.message || "Service not found."}</p>
+        {serviceError && <button type="button" className="booking-secondary-button" onClick={retryService}>Retry service</button>}
         <Link to={landingPaths.customer}>Back to Home</Link>
       </main>
     );
@@ -312,7 +258,8 @@ export default function CreateBookingPage() {
           <h1>Booking submitted successfully!</h1>
           <p>Your booking has been created with Pending status.</p>
           <p>Service: {service.service_name || "Booked service"}</p>
-          <p>Total: {formatPrice(booking.total_amount)}</p>
+          <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
+          <p>Total: {formatPrice(booking.final_total ?? booking.total_amount)}</p>
 
           {files.length > 0 && (
             <section className="booking-upload-result">
@@ -365,24 +312,12 @@ export default function CreateBookingPage() {
           <div className="booking-service-summary">
             <h2>{service.service_name}</h2>
             <p>Provider: {service.provider_name || "Service provider"}</p>
-            <strong>{formatPrice(service.price)}</strong>
+            <strong>{formatPrice(service.price)} per slot</strong>
           </div>
 
-          <form onSubmit={handleGetQuote}>
-            <div className="booking-field">
-              <label htmlFor="appointmentAt">
-                Preferred appointment date and time
-              </label>
-              <input
-                id="appointmentAt"
-                name="appointmentAt"
-                type="datetime-local"
-                min={getMinimumDateTime()}
-                value={form.appointmentAt}
-                onChange={handleChange}
-                required
-              />
-            </div>
+          <form onSubmit={handleReviewPrice}>
+            <fieldset className="booking-form-fields" disabled={bookingLoading}>
+            <CustomerSlotPicker availability={availability} />
 
             <div className="booking-field">
               <label htmlFor="serviceAddress">Service address</label>
@@ -459,33 +394,36 @@ export default function CreateBookingPage() {
               )}
             </div>
 
-            {quoteError && (
-              <p className="booking-error" role="alert">{quoteError}</p>
-            )}
-
             <button
               type="submit"
               className="booking-primary-button"
-              disabled={quoteLoading || bookingLoading || Boolean(fileError)}
+              disabled={!hasMatchingQuote || bookingLoading || Boolean(fileError)}
             >
-              {quoteLoading ? "Calculating..." : "Review Price"}
+              {quoteRequest.isLoading ? "Calculating..." : "Review Price"}
             </button>
+            </fieldset>
           </form>
         </section>
 
         <aside className="booking-price-card">
           <h2>Price Breakdown</h2>
 
-          {!quote ? (
-            <p className="booking-muted">
-              Complete the booking details and select Review Price to see your estimated total.
-            </p>
-          ) : (
+          {quoteError && <p className="booking-error" role="alert">{quoteError}</p>}
+          {bookingError && <p className="booking-error" role="alert">{bookingError}</p>}
+          {quoteRequest.isLoading && <p role="status">Getting a quote…</p>}
+          {quoteRequest.error && (
             <>
+              <p className="booking-error" role="alert">{quoteRequest.error.message}</p>
+              <button type="button" className="booking-secondary-button" onClick={quoteRequest.retry}>Retry price</button>
+            </>
+          )}
+          {quote && (
+            <>
+              {!hasSchedule && <p className="booking-muted">Preliminary price for one slot.</p>}
               {quote.services.map((item) => (
                 <div className="booking-price-row" key={item.service_id}>
                   <span>{item.service_name}</span>
-                  <strong>{formatPrice(item.price)}</strong>
+                  <BookingServicePrice perSlot={item.price} slotCount={quote.slot_count} total={item.service_total} />
                 </div>
               ))}
 
@@ -506,18 +444,16 @@ export default function CreateBookingPage() {
 
               <div className="booking-total-row">
                 <span>Estimated total</span>
-                <strong>{formatPrice(quote.total_amount)}</strong>
+                <strong>{formatPrice(quote.final_total ?? quote.total_amount)}</strong>
               </div>
 
-              {bookingError && (
-                <p className="booking-error" role="alert">{bookingError}</p>
-              )}
+              {hasSchedule && <BookingSlotDisplay date={availability.date} slots={availability.selectedSlots} />}
 
               <button
                 type="button"
                 className="booking-primary-button"
                 onClick={handleConfirmBooking}
-                disabled={bookingLoading}
+                disabled={!ready || bookingLoading}
               >
                 {bookingLoading ? "Submitting..." : "Confirm Booking"}
               </button>
@@ -525,7 +461,7 @@ export default function CreateBookingPage() {
               <button
                 type="button"
                 className="booking-secondary-button"
-                onClick={refreshQuote}
+                onClick={() => setReview(null)}
                 disabled={bookingLoading}
               >
                 Edit details

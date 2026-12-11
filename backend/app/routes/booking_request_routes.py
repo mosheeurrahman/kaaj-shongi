@@ -2,11 +2,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers import booking_request_controller as controller
+from app.controllers import scheduling_controller
 from app.core.dependencies import get_current_user
+from app.database import get_db
 from app.schemas.booking_request_schema import (
     BookingAccount,
+    BookingConflict,
     BookingDetails,
     BookingError,
     BookingHistoryResponse,
@@ -20,6 +24,7 @@ from app.schemas.booking_request_schema import (
     DeclineBookingRequest,
     ProviderBookingSummary,
 )
+from app.schemas.booking_schedule_schema import CalendarDate, ProviderSchedule
 
 router = APIRouter(
     prefix="/api/booking-requests",
@@ -103,6 +108,19 @@ async def get_my_bookings(
 
 
 @router.get(
+    "/schedule",
+    response_model=ProviderSchedule,
+    summary="Get the authenticated provider's daily schedule",
+)
+async def get_provider_schedule(
+    account: AuthenticatedAccount,
+    day: Annotated[CalendarDate | None, Query(alias="date")] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    return await scheduling_controller.provider_schedule(db, account, day)
+
+
+@router.get(
     "/{booking_id}",
     response_model=BookingDetails,
     responses=BOOKING_NOT_FOUND,
@@ -116,11 +134,14 @@ async def get_booking_details(booking_id: BookingId, account: AuthenticatedAccou
 @router.patch(
     "/{booking_id}/accept",
     response_model=BookingStatusUpdate,
-    responses=BOOKING_CONFLICT,
+    responses={
+        **BOOKING_NOT_FOUND,
+        409: {"model": BookingConflict, "description": "Invalid booking state or overlapping slots"},
+    },
     summary="Accept a pending booking",
     description=(
-        "Requires the assigned provider. Accepts a future appointment if the provider "
-        "has no other accepted booking at the same time."
+        "Requires the assigned provider. Accepts a future booking whose reserved slots "
+        "do not overlap another active booking."
     ),
 )
 async def accept_booking(booking_id: BookingId, account: AuthenticatedAccount):

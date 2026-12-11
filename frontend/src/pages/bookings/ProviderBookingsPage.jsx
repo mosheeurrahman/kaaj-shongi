@@ -4,15 +4,19 @@ import BookingActionNotice from "../../components/bookings/BookingActionNotice.j
 import BookingRequestError from "../../components/bookings/BookingRequestError.jsx";
 import BookingSummaryCards from "../../components/bookings/BookingSummaryCards.jsx";
 import ProviderBookingList from "../../components/bookings/ProviderBookingList.jsx";
+import ProviderDailySchedule from "../../components/bookings/ProviderDailySchedule.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { BOOKING_STATUSES, getBookingSummary, getProviderBookingRequests } from "../../services/bookingRequestService.js";
+import { getProviderDailySchedule } from "../../services/schedulingService.js";
 import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
+import { bookingDateRange, isCalendarDate } from "../../utils/bookingSchedule.js";
 import "./ProviderBookingsPage.css";
 
-function listingParams(status, page) {
+function listingParams(status, page, scheduleDate) {
   const params = new URLSearchParams();
   if (status !== "all") params.set("status", status);
   if (page !== 1) params.set("page", page);
+  if (scheduleDate) params.set("scheduleDate", scheduleDate);
   return params;
 }
 
@@ -24,6 +28,10 @@ export default function ProviderBookingsPage() {
   const status = BOOKING_STATUSES.includes(selectedStatus) ? selectedStatus : "all";
   const selectedPage = Number(searchParams.get("page"));
   const page = Number.isSafeInteger(selectedPage) && selectedPage > 0 ? selectedPage : 1;
+  const storedScheduleDate = searchParams.get("scheduleDate");
+  const scheduleDate = isCalendarDate(storedScheduleDate) ? storedScheduleDate : bookingDateRange().first;
+  const loadSchedule = useCallback((signal) => getProviderDailySchedule(scheduleDate, signal), [scheduleDate]);
+  const schedule = useBookingRequest(loadSchedule);
 
   const summary = useBookingRequest(getBookingSummary, { keepData: true });
   const loadList = useCallback((signal) => getProviderBookingRequests({ status, page }, signal), [status, page]);
@@ -33,13 +41,13 @@ export default function ProviderBookingsPage() {
 
   useEffect(() => {
     if (needsPageCorrection) {
-      setSearchParams(listingParams(status, lastPage), { replace: true, preventScrollReset: true });
+      setSearchParams(listingParams(status, lastPage, storedScheduleDate), { replace: true, preventScrollReset: true });
     }
-  }, [lastPage, needsPageCorrection, setSearchParams, status]);
+  }, [lastPage, needsPageCorrection, setSearchParams, status, storedScheduleDate]);
 
   function goToPage(nextPage) {
     if (lastPage !== null && nextPage >= 1 && nextPage <= lastPage && nextPage !== page) {
-      setSearchParams(listingParams(status, nextPage), { preventScrollReset: true });
+      setSearchParams(listingParams(status, nextPage, storedScheduleDate), { preventScrollReset: true });
     }
   }
 
@@ -47,12 +55,15 @@ export default function ProviderBookingsPage() {
     setNotice(result);
     list.retry();
     summary.retry();
+    schedule.retry();
   }
 
   return (
     <div className="provider-bookings-page booking-management">
       <BookingActionNotice notice={notice} />
       <BookingSummaryCards request={summary} />
+      <ProviderDailySchedule date={scheduleDate} request={schedule} search={searchParams.toString()}
+        onDateChange={(value) => setSearchParams(listingParams(status, page, value), { preventScrollReset: true })} />
 
       <section className="booking-management__panel" aria-labelledby="bookings-heading">
         <div className="booking-management__section-heading">
@@ -62,7 +73,7 @@ export default function ProviderBookingsPage() {
             <select
               value={status}
               onChange={(event) => {
-                setSearchParams(listingParams(event.target.value, 1), { preventScrollReset: true });
+                setSearchParams(listingParams(event.target.value, 1, storedScheduleDate), { preventScrollReset: true });
               }}
             >
               <option value="all">All</option>

@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.booking_schedule_schema import BookingScheduleResponse, ScheduleChange
+
 BookingStatus = Literal["pending", "accepted", "declined", "cancelled"]
 AccountType = Literal["customer", "provider", "admin"]
 Reason = Annotated[
@@ -33,11 +35,10 @@ class CancelBookingRequest(BaseModel):
     reason: Reason = Field(description="Reason for cancelling the booking.")
 
 
-class BookingSummary(BaseModel):
+class BookingSummary(BookingScheduleResponse):
     booking_id: UUID
     customer_id: UUID
     customer_name: str
-    appointment_at: datetime
     service_address: str
     status: BookingStatus
     service_count: int
@@ -71,19 +72,20 @@ class BookedService(BaseModel):
     service_id: UUID
     service_name: str
     agreed_price: Decimal
+    service_total: Decimal
     problem_description: str
     attachment_paths: list[str]
 
 
-class BookingDetails(BaseModel):
+class BookingDetails(BookingScheduleResponse):
     booking_id: UUID
     customer: BookingContact
     provider: BookingContact
-    appointment_at: datetime
     service_address: str
     status: BookingStatus
     created_at: datetime
     services: list[BookedService]
+    schedule_history: list[ScheduleChange]
     subtotal: Decimal
     platform_fee: Decimal
     tax_amount: Decimal
@@ -115,6 +117,15 @@ class BookingError(BaseModel):
     detail: str
 
 
+class UnavailableSlots(BaseModel):
+    message: str
+    unavailable_slots: list[int]
+
+
+class BookingConflict(BaseModel):
+    detail: str | UnavailableSlots
+
+
 class ProviderBookingSummary(BaseModel):
     total: int
     pending: int
@@ -127,13 +138,13 @@ class CustomerBookedService(BaseModel):
     service_id: UUID
     service_name: str
     agreed_price: Decimal
+    service_total: Decimal
 
 
-class CustomerBooking(BaseModel):
+class CustomerBooking(BookingScheduleResponse):
     booking_id: UUID
     provider_id: UUID
     provider_name: str
-    appointment_at: datetime
     service_address: str
     services: list[CustomerBookedService]
     subtotal: Decimal
@@ -148,10 +159,9 @@ class CustomerBookingsResponse(BookingPage):
     bookings: list[CustomerBooking]
 
 
-class CancellationEligibility(BaseModel):
+class CancellationEligibility(BookingScheduleResponse):
     booking_id: UUID
     status: BookingStatus
-    appointment_at: datetime
     can_cancel: bool
     minutes_remaining: int = Field(description="Whole minutes remaining, rounded down.")
     minimum_notice_minutes: int

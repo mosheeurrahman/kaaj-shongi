@@ -3,37 +3,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
 import BookingHistoryTimeline from "../../components/bookings/BookingHistoryTimeline.jsx";
+import BookingScheduleHistory from "../../components/bookings/BookingScheduleHistory.jsx";
+import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
+import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
+import CustomerRescheduleModal from "../../components/bookings/CustomerRescheduleModal.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
-import { getJson, patchJson } from "../../services/api.js";
-import { getBookingHistory } from "../../services/bookingRequestService.js";
+import { getBookingAttachments, getBookingHistory } from "../../services/bookingRequestService.js";
+import { getCustomerBookingDetails, updateCustomerBooking } from "../../services/schedulingService.js";
+import { formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
+import { canRescheduleBooking } from "../../utils/bookingSchedule.js";
 import "./CustomerBookingDetailsPage.css";
-
-function formatPrice(value) {
-  return `৳${Number(value).toLocaleString("en-BD", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Not available"
-    : date.toLocaleString("en-BD", { dateStyle: "medium", timeStyle: "short" });
-}
-
-function toLocalDateTime(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 16);
-}
 
 export default function CustomerBookingDetailsPage() {
   const { bookingId } = useParams();
+  return <CustomerBookingDetails key={bookingId} bookingId={bookingId} />;
+}
+
+function CustomerBookingDetails({ bookingId }) {
   const { search } = useLocation();
   const bookingsLocation = { pathname: bookingPaths.customer, search };
 
@@ -44,11 +32,14 @@ export default function CustomerBookingDetailsPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [appointmentAt, setAppointmentAt] = useState("");
   const [serviceAddress, setServiceAddress] = useState("");
   const [problemDescriptions, setProblemDescriptions] = useState({});
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState(null);
+  const [isRescheduling, setIsRescheduling] = useState(false);
+  const rescheduleTrigger = useRef(null);
+  const focusAfterReschedule = useRef(false);
+  const saving = useRef(false);
   const bookingHeading = useRef(null);
   const hasCurrentBooking = details?.booking.booking_id?.toLowerCase() === bookingId.toLowerCase();
   const loadHistory = useCallback((signal) => getBookingHistory(bookingId, signal), [bookingId]);
@@ -56,7 +47,7 @@ export default function CustomerBookingDetailsPage() {
   const actionNotice = notice?.bookingId === bookingId ? notice : null;
 
   useEffect(() => {
-    let isCurrent = true;
+    const controller = new AbortController();
 
     async function loadBooking() {
       setIsLoading(true);
@@ -64,15 +55,14 @@ export default function CustomerBookingDetailsPage() {
 
       try {
         const [data, attachmentData] = await Promise.all([
-          getJson(`/api/bookings/${bookingId}`, { authenticated: true }),
-          getJson(`/api/bookings/${bookingId}/attachments`, { authenticated: true }),
+          getCustomerBookingDetails(bookingId, controller.signal),
+          getBookingAttachments(bookingId, controller.signal),
         ]);
 
-        if (!isCurrent) return;
+        if (controller.signal.aborted) return;
 
         setDetails(data);
 
-        setAppointmentAt(toLocalDateTime(data.booking.appointment_at));
         setServiceAddress(data.booking.service_address || "");
 
         setProblemDescriptions(
@@ -92,29 +82,30 @@ export default function CustomerBookingDetailsPage() {
 
         setImages(imageMap);
       } catch (err) {
-        if (isCurrent) {
+        if (!controller.signal.aborted) {
           setError({ bookingId, message: err.message || "Unable to load booking details." });
         }
       } finally {
-        if (isCurrent) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }
 
     loadBooking();
 
-    return () => {
-      isCurrent = false;
-    };
+    return () => controller.abort();
   }, [bookingId, attempt]);
+
+  useEffect(() => {
+    if (hasCurrentBooking && !isLoading && focusAfterReschedule.current) {
+      bookingHeading.current?.focus();
+      focusAfterReschedule.current = false;
+    }
+  }, [hasCurrentBooking, isLoading]);
 
   async function handleSave(event) {
     event.preventDefault();
+    if (saving.current) return;
     setSaveError("");
-
-    if (!appointmentAt || new Date(appointmentAt).getTime() <= Date.now()) {
-      setSaveError("Please select a future appointment date and time.");
-      return;
-    }
 
     if (!serviceAddress.trim()) {
       setSaveError("Service address cannot be empty.");
@@ -129,7 +120,6 @@ export default function CustomerBookingDetailsPage() {
     }
 
     const payload = {
-      appointment_at: new Date(appointmentAt).toISOString(),
       service_address: serviceAddress.trim(),
       problem_descriptions: details.services.map((service) => ({
         service_id: service.service_id,
@@ -137,14 +127,11 @@ export default function CustomerBookingDetailsPage() {
       })),
     };
 
+    saving.current = true;
     setIsSaving(true);
 
     try {
-      const updated = await patchJson(
-        `/api/bookings/${bookingId}`,
-        payload,
-        { authenticated: true },
-      );
+      const updated = await updateCustomerBooking(bookingId, payload);
 
       setDetails((current) => ({
         ...current,
@@ -159,6 +146,7 @@ export default function CustomerBookingDetailsPage() {
     } catch (err) {
       setSaveError(err.message || "Unable to update booking.");
     } finally {
+      saving.current = false;
       setIsSaving(false);
     }
   }
@@ -170,11 +158,23 @@ export default function CustomerBookingDetailsPage() {
     history.retry();
   }
 
+  function handleRescheduleSuccess(updated) {
+    focusAfterReschedule.current = true;
+    setIsRescheduling(false);
+    setDetails(null);
+    handleBookingResult({
+      message: updated.status === "pending" && details.booking.status === "accepted"
+        ? "Appointment rescheduled. The booking is pending provider approval."
+        : "Appointment rescheduled.",
+    });
+  }
+
   const bookingError = error?.bookingId === bookingId ? error.message : "";
 
   if (!hasCurrentBooking && !bookingError) {
     return (
       <main className="booking-details-page">
+        <BookingActionNotice notice={actionNotice} />
         <p role="status">Loading booking details...</p>
       </main>
     );
@@ -187,6 +187,7 @@ export default function CustomerBookingDetailsPage() {
         <p className="booking-details-error" role="alert">
           {bookingError}
         </p>
+        <button type="button" className="booking-details-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry booking details</button>
         <Link to={bookingsLocation}>Back to My Bookings</Link>
       </main>
     );
@@ -210,6 +211,10 @@ export default function CustomerBookingDetailsPage() {
           <span className={`booking-details-status booking-details-status--${status}`}>
             {status}
           </span>
+          {canRescheduleBooking(booking) && (
+            <button type="button" ref={rescheduleTrigger} className="booking-management__button"
+              disabled={isLoading || isEditing || isSaving} onClick={() => setIsRescheduling(true)}>Reschedule</button>
+          )}
           <CustomerBookingActions
             key={booking.booking_id}
             bookingId={booking.booking_id}
@@ -224,21 +229,10 @@ export default function CustomerBookingDetailsPage() {
       <div className="booking-details-grid">
         <section className="booking-details-card">
           <h2>Appointment Information</h2>
+          <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} detailed />
 
           {isEditing ? (
             <form onSubmit={handleSave}>
-              <div className="booking-details-field">
-                <label htmlFor="editAppointmentAt">Appointment date and time</label>
-                <input
-                  id="editAppointmentAt"
-                  type="datetime-local"
-                  min={toLocalDateTime(new Date().toISOString())}
-                  value={appointmentAt}
-                  onChange={(event) => setAppointmentAt(event.target.value)}
-                  required
-                />
-              </div>
-
               <div className="booking-details-field">
                 <label htmlFor="editServiceAddress">Service address</label>
                 <textarea
@@ -285,7 +279,6 @@ export default function CustomerBookingDetailsPage() {
                   type="button"
                   className="booking-details-secondary"
                   onClick={() => {
-                    setAppointmentAt(toLocalDateTime(booking.appointment_at));
                     setServiceAddress(booking.service_address || "");
                     setProblemDescriptions(
                       Object.fromEntries(
@@ -312,18 +305,13 @@ export default function CustomerBookingDetailsPage() {
               </div>
 
               <div className="booking-details-info">
-                <span>Appointment</span>
-                <strong>{formatDate(booking.appointment_at)}</strong>
-              </div>
-
-              <div className="booking-details-info">
                 <span>Service address</span>
                 <strong>{booking.service_address}</strong>
               </div>
 
               <div className="booking-details-info">
                 <span>Booking requested</span>
-                <strong>{formatDate(booking.created_at)}</strong>
+                <strong>{formatBookingTime(booking.created_at)}</strong>
               </div>
             </>
           )}
@@ -336,7 +324,7 @@ export default function CustomerBookingDetailsPage() {
             <div className="booking-details-service" key={service.service_id}>
               <div className="booking-details-service-heading">
                 <h3>{service.service_name || "Service"}</h3>
-                <strong>{formatPrice(service.agreed_price)}</strong>
+                <BookingServicePrice perSlot={service.agreed_price} slotCount={booking.slot_count} total={service.service_total} />
               </div>
 
               <p>{service.problem_description}</p>
@@ -408,12 +396,15 @@ export default function CustomerBookingDetailsPage() {
 
           <div className="booking-details-total">
             <span>Total</span>
-            <strong>{formatPrice(details.total_amount)}</strong>
+            <strong>{formatPrice(details.final_total ?? details.total_amount)}</strong>
           </div>
         </section>
 
+        <BookingScheduleHistory entries={booking.schedule_history} className="booking-details-card" />
         <BookingHistoryTimeline request={history} className="booking-details-card" heading="Status History" />
       </div>
+      {isRescheduling && <CustomerRescheduleModal details={details} triggerRef={rescheduleTrigger}
+        onClose={() => setIsRescheduling(false)} onSuccess={handleRescheduleSuccess} />}
     </main>
   );
 }

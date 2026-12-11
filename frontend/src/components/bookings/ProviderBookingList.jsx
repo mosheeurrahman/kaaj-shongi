@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
-import { formatBookingAmount, formatBookingTime } from "../../utils/bookingFormatting.js";
+import { formatBookingAmount } from "../../utils/bookingFormatting.js";
+import BookingSlotDisplay from "./BookingSlotDisplay.jsx";
 import BookingStatus from "./BookingStatus.jsx";
 import ProviderBookingActions from "./ProviderBookingActions.jsx";
 
@@ -54,7 +55,7 @@ export default function ProviderBookingList({ data, status, search, onPageChange
                   <p>{booking.service_count} {booking.service_count === 1 ? "service" : "services"}</p>
                 </div>
                 <div>
-                  <time dateTime={booking.appointment_at}>{formatBookingTime(booking.appointment_at)}</time>
+                  <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
                   <p>{booking.service_address}</p>
                 </div>
                 <div className="booking-management__row-end">

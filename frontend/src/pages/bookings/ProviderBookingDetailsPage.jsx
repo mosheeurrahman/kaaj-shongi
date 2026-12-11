@@ -3,6 +3,9 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
 import BookingRequestError from "../../components/bookings/BookingRequestError.jsx";
 import BookingHistoryTimeline from "../../components/bookings/BookingHistoryTimeline.jsx";
+import BookingScheduleHistory from "../../components/bookings/BookingScheduleHistory.jsx";
+import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
+import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import BookingStatus from "../../components/bookings/BookingStatus.jsx";
 import ProviderBookingActions from "../../components/bookings/ProviderBookingActions.jsx";
 import ServiceAttachmentCarousel from "../../components/bookings/ServiceAttachmentCarousel.jsx";
@@ -38,7 +41,7 @@ function ProviderBookedServices({ details }) {
           <article className="booking-management__service" key={service.id}>
             <div className="booking-management__section-heading">
               <h3>{serviceName}</h3>
-              <strong>{formatBookingAmount(service.agreed_price)}</strong>
+              <BookingServicePrice perSlot={service.agreed_price} slotCount={details.slot_count} total={service.service_total} />
             </div>
             <p>{service.problem_description || "No problem description provided."}</p>
             {hasMissingImages && (
@@ -95,7 +98,7 @@ export default function ProviderBookingDetailsPage() {
             </div>
             <dl className="booking-management__facts">
               <div><dt>Created</dt><dd><time dateTime={details.created_at}>{formatBookingTime(details.created_at)}</time></dd></div>
-              <div><dt>Appointment</dt><dd><time dateTime={details.appointment_at}>{formatBookingTime(details.appointment_at)}</time></dd></div>
+              <div><dt>Appointment</dt><dd><BookingSlotDisplay date={details.appointment_date} slots={details.slot_numbers} detailed /></dd></div>
               <div><dt>Service address</dt><dd>{details.service_address}</dd></div>
             </dl>
             <ProviderBookingActions
@@ -125,6 +128,7 @@ export default function ProviderBookingDetailsPage() {
               <div><dt>Final total</dt><dd>{formatBookingAmount(details.final_total)}</dd></div>
             </dl>
           </section>
+          <BookingScheduleHistory entries={details.schedule_history} className="booking-management__panel" />
           <BookingHistoryTimeline request={history} className="booking-management__panel" />
         </>
       )}

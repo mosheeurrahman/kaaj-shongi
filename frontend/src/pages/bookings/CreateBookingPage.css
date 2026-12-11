@@ -281,3 +281,9 @@
   color: var(--color-text-booking-muted);
   overflow-wrap: anywhere;
 }
+.booking-form-fields {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}

@@ -6,7 +6,7 @@ import {
   declineBooking,
   getCancellationEligibility,
 } from "../../services/bookingRequestService.js";
-import { formatBookingTime } from "../../utils/bookingFormatting.js";
+import BookingSlotDisplay from "./BookingSlotDisplay.jsx";
 import "./BookingActions.css";
 
 const actions = {
@@ -119,9 +119,10 @@ function BookingActionDialog({ action, bookingId, trigger, returnFocusRef, onClo
           <>
             <p>{message}</p>
             {action === "cancel" && (
-              <p>Appointment <time dateTime={eligibility.data.appointment_at}>
-                {formatBookingTime(eligibility.data.appointment_at)}
-              </time></p>
+              <>
+                <BookingSlotDisplay date={eligibility.data.appointment_date} slots={eligibility.data.slot_numbers} />
+                <p>{eligibility.data.minutes_remaining} minutes remaining · {eligibility.data.minimum_notice_minutes} minutes' minimum notice</p>
+              </>
             )}
             {reasonLabel && (
               <label className="booking-management__reason">

@@ -1,0 +1,25 @@
+.booking-management__dialog.customer-reschedule-modal {
+  inline-size: min(40rem, calc(100% - 2rem));
+}
+
+.customer-reschedule-modal h3,
+.customer-reschedule-modal p {
+  margin: 0;
+}
+
+.customer-reschedule-modal .customer-slot-picker {
+  margin: 0;
+}
+
+.customer-reschedule-modal__prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-button);
+  background: var(--color-surface-booking-note);
+}
+
+.customer-reschedule-modal__prices strong {
+  display: block;
+}

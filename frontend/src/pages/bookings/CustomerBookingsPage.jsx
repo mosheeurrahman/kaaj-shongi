@@ -1,30 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
+import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
+import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
 import { bookingPaths } from "../../routes/bookingPaths.js";
-import { getJson } from "../../services/api.js";
+import { getCustomerBookings } from "../../services/schedulingService.js";
+import { formatBookingAmount, formatBookingTime } from "../../utils/bookingFormatting.js";
 import "./CustomerBookingsPage.css";
-
-function formatPrice(value) {
-  return `৳${Number(value).toLocaleString("en-BD", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function formatDate(value) {
-  if (!value) return "Not specified";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "Invalid date";
-
-  return date.toLocaleString("en-BD", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
 
 function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, onBookingResult }) {
   const status = booking.status?.toLowerCase() || "unknown";
@@ -46,7 +29,7 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
 
       <div className="customer-booking-card__appointment">
         <span>Appointment</span>
-        <strong>{formatDate(booking.appointment_at)}</strong>
+        <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
       </div>
 
       <div className="customer-booking-card__services">
@@ -58,7 +41,7 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
             key={service.service_id}
           >
             <span>{service.service_name || "Service"}</span>
-            <strong>{formatPrice(service.agreed_price)}</strong>
+            <BookingServicePrice perSlot={service.agreed_price} slotCount={booking.slot_count} total={service.service_total} />
           </div>
         ))}
       </div>
@@ -69,12 +52,12 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
             Booking total
           </span>
           <strong className="customer-booking-card__total">
-            {formatPrice(booking.total_amount)}
+            {formatBookingAmount(booking.final_total ?? booking.total_amount)}
           </strong>
         </div>
 
         <span className="customer-booking-card__date">
-          Requested {formatDate(booking.created_at)}
+          Requested {formatBookingTime(booking.created_at)}
         </span>
       </div>
 
@@ -107,37 +90,32 @@ export default function CustomerBookingsPage() {
   const bookingsHeading = useRef(null);
 
   useEffect(() => {
-    let isCurrent = true;
+    const controller = new AbortController();
 
     async function loadBookings() {
       setIsLoading(true);
       setError("");
 
       try {
-        const data = await getJson(
-          "/api/customers/me/bookings",
-          { authenticated: true },
-        );
+        const data = await getCustomerBookings(controller.signal);
 
-        if (isCurrent) {
+        if (!controller.signal.aborted) {
           setBookings(
             Array.isArray(data?.bookings) ? data.bookings : [],
           );
         }
       } catch (err) {
-        if (isCurrent) {
+        if (!controller.signal.aborted) {
           setError(err.message || "Unable to load your bookings.");
         }
       } finally {
-        if (isCurrent) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }
 
     loadBookings();
 
-    return () => {
-      isCurrent = false;
-    };
+    return () => controller.abort();
   }, [attempt]);
 
   const currentBookings = bookings.filter((booking) =>

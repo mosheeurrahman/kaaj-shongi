@@ -5,6 +5,7 @@ import { bookingPaths } from "./bookingPaths.js";
 import { landingPaths } from "./landingPath.js";
 
 const roleRestrictedRoutes = [
+  { path: "/services/:serviceId/book", role: "customer" },
   ...Object.entries(landingPaths).map(([role, path]) => ({ path, role })),
   ...Object.entries(bookingPaths).flatMap(([role, path]) => [
     { path, role },

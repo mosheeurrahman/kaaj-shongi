@@ -1,0 +1,192 @@
+.customer-slot-picker,
+.customer-slot-picker__slots {
+  display: grid;
+  gap: 0.65rem;
+  min-inline-size: 0;
+}
+
+.customer-slot-picker {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.customer-slot-picker legend {
+  padding: 0;
+  margin-block-end: 0.65rem;
+  font-weight: 700;
+}
+
+.schedule-date-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.schedule-date-input {
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+  font: inherit;
+}
+
+.schedule-caption {
+  color: var(--color-text-booking-muted);
+  font-size: 0.875rem;
+}
+
+.schedule-error {
+  color: var(--color-error-booking);
+}
+
+.schedule-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-block-size: 3.25rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+.schedule-slot small {
+  display: block;
+  margin-block-start: 0.2rem;
+}
+
+.schedule-slot--free {
+  background: var(--color-surface);
+  color: var(--color-primary);
+}
+
+.schedule-slot--pending {
+  background: var(--color-secondary);
+  color: var(--color-white);
+}
+
+.schedule-slot--occupied {
+  background: var(--color-primary);
+  color: var(--color-white);
+}
+
+.schedule-slot:is(button:not(:disabled), a) {
+  cursor: pointer;
+}
+
+.schedule-slot:is(button:not(:disabled), a):hover {
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
+
+.schedule-slot[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--color-primary);
+  font-weight: 700;
+}
+
+.schedule-slot:disabled {
+  cursor: not-allowed;
+}
+
+.schedule-slot--free:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-text-booking-muted);
+}
+
+.schedule-date-input:focus-visible,
+.schedule-slot:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.schedule-legend,
+.provider-schedule-slots,
+.booking-slot-display ul,
+.schedule-history {
+  list-style: none;
+  padding: 0;
+}
+
+.schedule-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-block: 0.5rem;
+}
+
+.schedule-legend li {
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+}
+
+.provider-schedule-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.75rem), 1fr));
+  gap: 0.65rem;
+  margin-block: 0.85rem;
+}
+
+.provider-schedule-slots .schedule-slot {
+  flex-direction: column;
+  align-items: start;
+  justify-content: start;
+  height: 100%;
+  min-block-size: 5.5rem;
+}
+
+.booking-slot-display {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.booking-slot-display time {
+  font-weight: 600;
+}
+
+.booking-slot-display ul {
+  display: grid;
+  gap: 0.12rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.booking-service-price {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.schedule-history {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.65rem 0;
+}
+
+.schedule-history li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.65rem;
+  border-block-start: 1px solid var(--color-border-booking-divider);
+  padding-block: 0.75rem;
+}
+
+.schedule-history h3, .schedule-history p {
+  margin: 0;
+}
+
+.schedule-history li > p {
+  grid-column: 1 / -1;
+  color: var(--color-text-booking-muted);
+}
