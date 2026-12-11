@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
 
+    # Feature 2.1: Google Calendar OAuth settings (optional until configured)
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:5000/api/calendar/google/callback"
+
     @property
     def frontend_urls(self) -> list[str]:
         return [u.strip() for u in self.frontend_url.split(",") if u.strip()]

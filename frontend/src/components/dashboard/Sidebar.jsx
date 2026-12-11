@@ -103,6 +103,14 @@ export default function Sidebar({ isOpen, onNavigate }) {
             Home
           </NavLink>
 
+          <NavLink to="/search" className={navLinkClass} onClick={onNavigate}>
+            Search
+          </NavLink>
+
+          <NavLink to="/calendar" className={navLinkClass} onClick={onNavigate}>
+            Calendar
+          </NavLink>
+
           <NavLink to={bookingPaths.customer} className={navLinkClass} onClick={onNavigate}>
             My Bookings
           </NavLink>
@@ -113,6 +121,10 @@ export default function Sidebar({ isOpen, onNavigate }) {
         <nav className="dashboard-sidebar__nav">
           <NavLink to={landingPaths.provider} end className={navLinkClass} onClick={onNavigate}>
             Dashboard
+          </NavLink>
+
+          <NavLink to="/calendar" className={navLinkClass} onClick={onNavigate}>
+            Calendar
           </NavLink>
 
           <NavLink to={bookingPaths.provider} className={navLinkClass} onClick={onNavigate}>

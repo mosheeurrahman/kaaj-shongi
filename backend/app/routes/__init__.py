@@ -10,6 +10,8 @@ from app.routes.portfolio_routes import router as portfolio_router
 # Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
 from app.routes.search_routes import router as search_router
 from app.routes.scheduling_routes import router as scheduling_router
+# Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
+from app.routes.calendar_routes import router as calendar_router
 
 router = APIRouter()
 
@@ -22,3 +24,4 @@ router.include_router(customer_router)
 router.include_router(portfolio_router)
 router.include_router(search_router)
 router.include_router(scheduling_router)
+router.include_router(calendar_router)

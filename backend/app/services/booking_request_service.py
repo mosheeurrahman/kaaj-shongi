@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.core.booking_schedule import MINIMUM_NOTICE_MINUTES, appointment_start_sql
 from app.database import engine
 from app.services.booking_pricing_service import booked_prices, pricing
+from app.services.calendar_sync_service import remove_booking_from_calendars, sync_booking_accepted
 from app.services.scheduling_service import (
     cancellation_restriction,
     clock,
@@ -186,7 +187,9 @@ async def accept_booking(booking_id, account):
         validate_slot_numbers(booking["slot_numbers"])
         await require_free_slots(connection, account.account_id, booking["appointment_date"],
                                  booking["slot_numbers"], exclude_booking_id=booking_id)
-        return await save_status(connection, booking_id, "accepted", account, instant)
+        updated = await save_status(connection, booking_id, "accepted", account, instant)
+    await sync_booking_accepted(booking_id)
+    return updated
 
 
 async def decline_booking(booking_id, account, reason):
@@ -206,7 +209,9 @@ async def cancel_booking(booking_id, account, reason):
         restriction = cancellation_restriction(booking["status"], booking["appointment_at"] - instant)
         if restriction:
             raise HTTPException(409, restriction)
-        return await save_status(connection, booking_id, "cancelled", account, instant, reason)
+        updated = await save_status(connection, booking_id, "cancelled", account, instant, reason)
+    await remove_booking_from_calendars(booking_id)
+    return updated
 
 
 async def get_cancellation_eligibility(booking_id, account):

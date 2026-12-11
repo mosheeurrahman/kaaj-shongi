@@ -13,6 +13,7 @@ from app.core.security import create_booking_quote_token, decode_booking_quote_t
 from app.schemas.booking_request_schema import BookingAccount
 from app.services.booking_pricing_service import booked_prices, money, pricing
 from app.services.booking_request_service import record_status
+from app.services.calendar_sync_service import sync_booking_rescheduled
 from app.services.scheduling_service import (
     clock,
     lock_booking,
@@ -397,4 +398,7 @@ async def update_booking(booking_id, request, db, user):
         updated = dict(result.mappings().one())
         amounts = pricing(updated.pop("base_subtotal"), updated["slot_count"], platform_fee=updated["platform_fee"],
                           tax_amount=updated["tax_amount"])
-        return {"message": "Booking updated successfully", **updated, **quote_amounts(amounts)}
+        response_data = {"message": "Booking updated successfully", **updated, **quote_amounts(amounts)}
+    if changed:
+        await sync_booking_rescheduled(booking_id)
+    return response_data
