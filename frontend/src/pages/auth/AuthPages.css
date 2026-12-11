@@ -15,7 +15,7 @@
   display: flex;
   align-items: flex-end;
   padding: 55px;
-  color: var(--color-background);
+  color: var(--color-text-inverse);
 }
 
 .login-image-text {
@@ -59,12 +59,12 @@
 
 .login-form-container h2 {
   font-size: 30px;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
   margin-bottom: 55px;
 }
 
 .login-subtitle {
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   margin-bottom: 35px;
 }
 
@@ -77,7 +77,7 @@
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 9px;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
 }
 
 .login-form-container form > :is(input, textarea) {
@@ -87,8 +87,8 @@
   margin-bottom: 22px;
   font: inherit;
   font-size: 15px;
-  background: var(--color-background);
-  color: var(--color-primary);
+  background: var(--color-input-background);
+  color: var(--color-input-text);
 }
 
 .login-form-container form > textarea {
@@ -96,15 +96,15 @@
 }
 
 .login-form-container :is(input, textarea)::placeholder {
-  color: var(--color-muted);
+  color: var(--color-text-placeholder);
 }
 
 .login-form-container form > :is(input, textarea):focus {
-  border-color: var(--color-primary);
+  border-color: var(--color-focus);
 }
 
 .login-form-container :is(a, button, input, textarea):focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -120,27 +120,27 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
 }
 
 .remember-option input {
-  accent-color: var(--color-primary);
+  accent-color: var(--color-input-accent);
 }
 
 .login-form-container a {
-  color: var(--color-primary);
+  color: var(--color-link);
   font-weight: 600;
   text-underline-offset: 0.15em;
 }
 
 .login-form-container a:hover {
-  color: var(--color-secondary);
+  color: var(--color-link-hover);
 }
 
 .login-form-container form > button {
   padding: 15px;
-  background: var(--color-primary);
-  color: var(--color-background);
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
   border: none;
   border-radius: 7px;
   font-size: 16px;
@@ -149,19 +149,19 @@
 }
 
 .login-form-container form > button:enabled:hover {
-  background: var(--color-secondary);
+  background: var(--color-button-primary-hover);
 }
 
 .login-form-container form > button:disabled {
-  background: var(--color-muted-background);
-  color: var(--color-muted);
+  background: var(--color-button-disabled-background);
+  color: var(--color-button-disabled-text);
   cursor: wait;
 }
 
 .signup-link {
   text-align: center;
   margin-top: 28px;
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   font-size: 14px;
 }
 
@@ -179,7 +179,7 @@
   .signup-image::before {
     position: absolute;
     inset: 0;
-    background: rgb(0 0 0 / 42%);
+    background: var(--color-signup-photo-overlay);
     content: "";
   }
 
@@ -208,20 +208,20 @@
   border: 1px solid var(--color-control-border);
   border-radius: 6px;
   background: transparent;
-  color: var(--color-primary);
+  color: var(--color-text-primary);
   font-size: 14px;
   cursor: pointer;
 }
 
 .user-type-toggle button:hover {
   border-color: var(--color-secondary);
-  color: var(--color-secondary);
+  color: var(--color-text-accent);
 }
 
 .user-type-toggle button.active {
-  border-color: var(--color-secondary);
-  background: var(--color-secondary);
-  color: var(--color-background);
+  border-color: var(--color-selected-background);
+  background: var(--color-selected-background);
+  color: var(--color-text-inverse);
   font-weight: 600;
 }
 
@@ -229,8 +229,8 @@
 .signup-image {
   background-image:
     linear-gradient(
-      rgba(35, 35, 35, 0.25),
-      rgba(35, 35, 35, 0.45)
+      var(--color-signup-photo-gradient-start),
+      var(--color-signup-photo-gradient-end)
     ),
     url("/signup-image.webp");
 }

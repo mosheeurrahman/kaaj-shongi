@@ -1,0 +1,109 @@
+:root {
+  /* Brand */
+  --color-primary: #533726;
+  --color-secondary: #926247;
+  --color-white: #FFFFFF;
+
+  /* Page and component surfaces */
+  --color-background: var(--color-white);
+  --color-surface: var(--color-white);
+  --color-surface-muted: #f4f4f4;
+  --color-surface-secondary: #f3ebe6;
+  --color-surface-booking-note: #f7f3f0;
+  --color-surface-service-detail: #f3eee8;
+  --color-surface-service-placeholder: #f5eee8;
+  --color-surface-upload: #fcf9f6;
+  --color-surface-provider-avatar: #f1e7df;
+  --color-surface-provider-booking-icon: #f3eae3;
+
+  /* Text, links and placeholders */
+  --color-text-primary: var(--color-primary);
+  --color-text-secondary: #666666;
+  --color-text-inverse: var(--color-white);
+  --color-text-accent: var(--color-secondary);
+  --color-text-placeholder: var(--color-text-secondary);
+  --color-text-subtle: #777777;
+  --color-text-portfolio-count: #888888;
+  --color-text-booking: #34271f;
+  --color-text-booking-detail: #62574f;
+  --color-text-booking-muted: #76685f;
+  --color-text-booking-reference: #94847a;
+  --color-text-provider: #3d3029;
+  --color-text-provider-muted: #81736b;
+  --color-text-profile-label: #8b7d74;
+  --color-text-profile-value: #44352c;
+  --color-link: var(--color-text-primary);
+  --color-link-hover: var(--color-text-accent);
+  --color-link-accent: var(--color-text-accent);
+  --color-link-accent-hover: var(--color-text-primary);
+
+  /* Header, sidebar and icons */
+  --color-header-background: var(--color-background);
+  --color-header-icon: var(--color-text-primary);
+  --color-sidebar-background: var(--color-primary);
+  --color-sidebar-text: var(--color-text-inverse);
+  --color-sidebar-link-hover: rgba(255, 255, 255, 0.12);
+  --color-sidebar-profile-hover: rgba(255, 255, 255, 0.14);
+  --color-sidebar-error-background: rgba(180, 35, 24, 0.35);
+  --color-sidebar-selected: var(--color-secondary);
+
+  /* Buttons, form controls and focus */
+  --color-button-primary: var(--color-primary);
+  --color-button-primary-hover: var(--color-secondary);
+  --color-button-secondary: var(--color-secondary);
+  --color-button-secondary-hover: #a87557;
+  --color-button-text: var(--color-text-inverse);
+  --color-button-disabled-background: var(--color-surface-muted);
+  --color-button-disabled-text: var(--color-text-secondary);
+  --color-button-remove: #f5e9e3;
+  --color-button-remove-hover: #ead7ca;
+  --color-input-background: var(--color-surface);
+  --color-input-text: var(--color-text-primary);
+  --color-input-booking-text: var(--color-text-booking);
+  --color-input-accent: var(--color-primary);
+  --color-selected-background: var(--color-secondary);
+  --color-focus: var(--color-primary);
+  --color-focus-accent: var(--color-secondary);
+  --color-focus-inverse: var(--color-text-inverse);
+
+  /* Borders and dividers */
+  --color-border: #d4d4d4;
+  --color-control-border: #8a8a8a;
+  --color-border-provider: #eadfd6;
+  --color-border-booking: #eadfd8;
+  --color-border-booking-divider: #eee6e0;
+  --color-border-booking-control: #d9cbc2;
+  --color-border-profile-divider: #eee5df;
+  --color-border-upload: #c9ad9a;
+  --color-border-service-empty: #cbb5a5;
+
+  /* Feedback and booking statuses */
+  --color-success: #237a43;
+  --color-error: #dc2626;
+  --color-error-background: #fef2f2;
+  --color-error-booking: #b42318;
+  --color-error-booking-background: #fef3f2;
+  --color-error-profile: #a33b30;
+  --color-error-profile-background: #fff1ef;
+  --color-error-profile-border: #f0c9c3;
+  --color-error-service-list: #a52b1c;
+  --color-error-service-list-background: #fff0ed;
+  --color-info-background: var(--color-surface-service-detail);
+  --color-booking-pending-text: #875b00;
+  --color-booking-pending-background: #fff3d6;
+  --color-booking-accepted-text: #267443;
+  --color-booking-accepted-background: #e5f4e9;
+  --color-booking-closed-text: #a32d26;
+  --color-booking-closed-background: #fcebea;
+
+  /* Overlays and shadows */
+  --color-backdrop: color-mix(in srgb, var(--color-primary) 25%, transparent);
+  --color-signup-photo-overlay: rgb(0 0 0 / 42%);
+  --color-signup-photo-gradient-start: rgba(35, 35, 35, 0.25);
+  --color-signup-photo-gradient-end: rgba(35, 35, 35, 0.45);
+  --color-shadow-drawer: rgba(0, 0, 0, 0.12);
+  --color-shadow-card: rgba(0, 0, 0, 0.05);
+  --color-shadow-brand-soft: rgba(83, 55, 38, 0.05);
+  --color-shadow-brand-card: rgba(83, 55, 38, 0.06);
+  --color-shadow-brand-hover: rgba(83, 55, 38, 0.12);
+}

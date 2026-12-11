@@ -1,24 +1,37 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import DashboardLayout from "../layouts/DashboardLayout.jsx";
+import NotFoundPage from "../pages/NotFoundPage.jsx";
 import LoginPage from "../pages/auth/LoginPage.jsx";
 import SignupPage from "../pages/auth/SignupPage.jsx";
-import DashboardPage from "../pages/dashboard/DashboardPage.jsx";
+import CustomerBookingDetailsPage from "../pages/bookings/CustomerBookingDetailsPage.jsx";
+import CreateBookingPage from "../pages/bookings/CreateBookingPage.jsx";
+import CustomerBookingsPage from "../pages/bookings/CustomerBookingsPage.jsx";
+import ProviderBookingDetailsPage from "../pages/bookings/ProviderBookingDetailsPage.jsx";
+import ProviderBookingsPage from "../pages/bookings/ProviderBookingsPage.jsx";
+import ProviderDashboardPage from "../pages/dashboard/ProviderDashboardPage.jsx";
+import CustomerHomePage from "../pages/home/CustomerHomePage.jsx";
+import ProviderProfilePage from "../pages/profile/ProviderProfilePage.jsx";
+import PublicProviderProfilePage from "../pages/profile/PublicProviderProfilePage.jsx";
+import MarketplaceSearchPage from "../pages/search/MarketplaceSearchPage.jsx";
+import CalendarPage from "../pages/calendar/CalendarPage.jsx";
+import ProviderCreateServicePage from "../pages/services/ProviderCreateServicePage.jsx";
+import ProviderEditServicePage from "../pages/services/ProviderEditServicePage.jsx";
+import ProviderServicesPage from "../pages/services/ProviderServicesPage.jsx";
+import ServiceDetailsPage from "../pages/services/ServiceDetailsPage.jsx";
 import ProtectedRoute from "./ProtectedRoute.jsx";
 import PublicRoute from "./PublicRoute.jsx";
-import ServiceDetailsPage from "../pages/services/ServiceDetailsPage.jsx";
-import BookingPage from "../pages/bookings/BookingPage.jsx";
-import CustomerBookingsPage from "../pages/bookings/CustomerBookingsPage.jsx";
-import BookingDetailsPage from "../pages/bookings/BookingDetailsPage.jsx";
-import CreateServicePage from "../pages/services/CreateServicePage.jsx";
-import EditServicePage from "../pages/services/EditServicePage.jsx";
-import MyServicesPage from "../pages/services/MyServicesPage.jsx";
-import ProviderBookingsPage from "../pages/bookings/ProviderBookingsPage.jsx";
-import ProviderProfilePage from "../pages/dashboard/ProviderProfilePage.jsx";
+import RoleRoute from "./RoleRoute.jsx";
+import { bookingPaths } from "./bookingPaths.js";
+import { getLandingPath, landingPaths } from "./landingPath.js";
+
 function HomeRedirect() {
-  const { status } = useAuth();
+  const { status, account } = useAuth();
   if (status === "initializing") return null;
-  return <Navigate to={status === "authenticated" ? "/dashboard" : "/login"} replace />;
+  if (status !== "authenticated") return <Navigate to="/login" replace />;
+
+  const destination = getLandingPath(account?.role);
+  return destination ? <Navigate to={destination} replace /> : <NotFoundPage />;
 }
 
 export default function AppRoutes() {
@@ -30,30 +43,25 @@ export default function AppRoutes() {
         <Route path="/signup" element={<SignupPage />} />
       </Route>
       <Route element={<ProtectedRoute />}>
-       <Route element={<DashboardLayout title="Dashboard" />}>
-        <Route
-          path="/provider/services"
-          element={<MyServicesPage />}
-        />
-	 <Route
-  	   path="/provider/services/:serviceId/edit"
-           element={<EditServicePage />}
-         />
-         <Route path="/dashboard" element={<DashboardPage />} />
-         <Route path="/services/create" element={<CreateServicePage />} />
-         <Route path="/services/:serviceId" element={<ServiceDetailsPage />} />
-         <Route path="/services/:serviceId/book" element={<BookingPage />} />
-         <Route path="/my-bookings" element={<CustomerBookingsPage />} />
-         <Route path="/my-bookings/:bookingId" element={<BookingDetailsPage />}/>
-         <Route
-          path="/provider/profile"
-          element={<ProviderProfilePage />}
-        />
-        <Route
-          path="/provider/bookings"
-          element={<ProviderBookingsPage />}
-        />
-       </Route>
+        <Route element={<RoleRoute />}>
+          <Route element={<DashboardLayout title="Dashboard" />}>
+            <Route path={landingPaths.customer} element={<CustomerHomePage />} />
+            <Route path="/search" element={<MarketplaceSearchPage />} />
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/providers/:providerId" element={<PublicProviderProfilePage />} />
+            <Route path={landingPaths.provider} element={<ProviderDashboardPage />} />
+            <Route path="/provider/services" element={<ProviderServicesPage />} />
+            <Route path="/provider/services/:serviceId/edit" element={<ProviderEditServicePage />} />
+            <Route path="/services/create" element={<ProviderCreateServicePage />} />
+            <Route path="/services/:serviceId" element={<ServiceDetailsPage />} />
+            <Route path="/services/:serviceId/book" element={<CreateBookingPage />} />
+            <Route path={bookingPaths.customer} element={<CustomerBookingsPage />} />
+            <Route path={`${bookingPaths.customer}/:bookingId`} element={<CustomerBookingDetailsPage />} />
+            <Route path="/provider/profile" element={<ProviderProfilePage />} />
+            <Route path={bookingPaths.provider} element={<ProviderBookingsPage />} />
+            <Route path={`${bookingPaths.provider}/:bookingId`} element={<ProviderBookingDetailsPage />} />
+          </Route>
+        </Route>
       </Route>
     </Routes>
   );

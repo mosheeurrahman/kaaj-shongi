@@ -1,29 +1,15 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { getJson } from "../../services/api.js";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
+import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
+import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
+import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
+import { bookingPaths } from "../../routes/bookingPaths.js";
+import { getCustomerBookings } from "../../services/schedulingService.js";
+import { formatBookingAmount, formatBookingTime } from "../../utils/bookingFormatting.js";
 import "./CustomerBookingsPage.css";
 
-function formatPrice(value) {
-  return `৳${Number(value).toLocaleString("en-BD", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function formatDate(value) {
-  if (!value) return "Not specified";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "Invalid date";
-
-  return date.toLocaleString("en-BD", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-}
-
-function BookingCard({ booking }) {
+function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, onBookingResult }) {
   const status = booking.status?.toLowerCase() || "unknown";
 
   return (
@@ -43,7 +29,7 @@ function BookingCard({ booking }) {
 
       <div className="customer-booking-card__appointment">
         <span>Appointment</span>
-        <strong>{formatDate(booking.appointment_at)}</strong>
+        <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
       </div>
 
       <div className="customer-booking-card__services">
@@ -54,8 +40,8 @@ function BookingCard({ booking }) {
             className="customer-booking-card__service"
             key={service.service_id}
           >
-            <span>{service.service_name}</span>
-            <strong>{formatPrice(service.agreed_price)}</strong>
+            <span>{service.service_name || "Service"}</span>
+            <BookingServicePrice perSlot={service.agreed_price} slotCount={booking.slot_count} total={service.service_total} />
           </div>
         ))}
       </div>
@@ -66,69 +52,71 @@ function BookingCard({ booking }) {
             Booking total
           </span>
           <strong className="customer-booking-card__total">
-            {formatPrice(booking.total_amount)}
+            {formatBookingAmount(booking.final_total ?? booking.total_amount)}
           </strong>
         </div>
 
         <span className="customer-booking-card__date">
-          Requested {formatDate(booking.created_at)}
+          Requested {formatBookingTime(booking.created_at)}
         </span>
-      </div>
-
-      <div className="customer-booking-card__id">
-        Booking ID: {booking.booking_id}
       </div>
 
       <div className="customer-booking-card__actions">
         <Link
-          to={`/my-bookings/${booking.booking_id}`}
+          to={{ pathname: `${bookingPaths.customer}/${booking.booking_id}`, search }}
           className="customer-booking-card__details-button"
         >
           View Details →
         </Link>
+        <CustomerBookingActions
+          bookingId={booking.booking_id}
+          status={status}
+          disabled={isRefreshing}
+          returnFocusRef={returnFocusRef}
+          onResult={onBookingResult}
+        />
       </div>
     </article>
   );
 }
 
 export default function CustomerBookingsPage() {
+  const { search } = useLocation();
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState(null);
+  const bookingsHeading = useRef(null);
 
   useEffect(() => {
-    let isCurrent = true;
+    const controller = new AbortController();
 
     async function loadBookings() {
       setIsLoading(true);
       setError("");
 
       try {
-        const data = await getJson(
-          "/api/customers/me/bookings",
-          { authenticated: true },
-        );
+        const data = await getCustomerBookings(controller.signal);
 
-        if (isCurrent) {
+        if (!controller.signal.aborted) {
           setBookings(
             Array.isArray(data?.bookings) ? data.bookings : [],
           );
         }
       } catch (err) {
-        if (isCurrent) {
+        if (!controller.signal.aborted) {
           setError(err.message || "Unable to load your bookings.");
         }
       } finally {
-        if (isCurrent) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     }
 
     loadBookings();
 
-    return () => {
-      isCurrent = false;
-    };
-  }, []);
+    return () => controller.abort();
+  }, [attempt]);
 
   const currentBookings = bookings.filter((booking) =>
     ["pending", "accepted"].includes(booking.status?.toLowerCase()),
@@ -138,7 +126,13 @@ export default function CustomerBookingsPage() {
     ["declined", "cancelled"].includes(booking.status?.toLowerCase()),
   );
 
-  if (isLoading) {
+  function handleBookingResult(result) {
+    setNotice(result);
+    setIsLoading(true);
+    setAttempt((previous) => previous + 1);
+  }
+
+  if (isLoading && bookings.length === 0) {
     return (
       <main className="customer-bookings-page">
         <p role="status">Loading your bookings...</p>
@@ -150,6 +144,7 @@ export default function CustomerBookingsPage() {
     return (
       <main className="customer-bookings-page">
         <h1>My Bookings</h1>
+        <BookingActionNotice notice={notice} />
 
         <p className="customer-bookings-error" role="alert">
           {error}
@@ -158,7 +153,7 @@ export default function CustomerBookingsPage() {
         <button
           type="button"
           className="customer-bookings-button"
-          onClick={() => window.location.reload()}
+          onClick={() => setAttempt((previous) => previous + 1)}
         >
           Try Again
         </button>
@@ -169,9 +164,10 @@ export default function CustomerBookingsPage() {
   return (
     <main className="customer-bookings-page">
       <div className="customer-bookings-heading">
-        <h1>My Bookings</h1>
+        <h1 ref={bookingsHeading} tabIndex={-1}>My Bookings</h1>
         <p>View and manage your service booking requests.</p>
       </div>
+      <BookingActionNotice notice={notice} />
 
       <section className="customer-bookings-section">
         <div className="customer-bookings-section__heading">
@@ -187,9 +183,13 @@ export default function CustomerBookingsPage() {
         ) : (
           <div className="customer-bookings-list">
             {currentBookings.map((booking) => (
-              <BookingCard
+              <CustomerBookingCard
                 key={booking.booking_id}
                 booking={booking}
+                search={search}
+                isRefreshing={isLoading}
+                returnFocusRef={bookingsHeading}
+                onBookingResult={handleBookingResult}
               />
             ))}
           </div>
@@ -212,9 +212,10 @@ export default function CustomerBookingsPage() {
         ) : (
           <div className="customer-bookings-list">
             {previousBookings.map((booking) => (
-              <BookingCard
+              <CustomerBookingCard
                 key={booking.booking_id}
                 booking={booking}
+                search={search}
               />
             ))}
           </div>

@@ -1,0 +1,223 @@
+/* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
+
+.customer-home-page {
+  min-block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.chp-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chp-hero {
+  padding: 2rem;
+  border-radius: 1rem;
+  border: 1px solid var(--color-border-provider);
+  border-inline-start: 4px solid var(--color-primary);
+  background: var(--color-surface-secondary);
+}
+
+.chp-hero h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  color: var(--color-text-primary);
+  line-height: 1.15;
+}
+
+.chp-hero__subtitle {
+  margin: 0.5rem 0 1.25rem;
+  color: var(--color-text-booking-detail);
+}
+
+.chp-hero__search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  max-inline-size: 42rem;
+}
+
+.chp-hero__search input {
+  flex: 1 1 16rem;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--color-border-booking-control);
+  border-radius: 0.625rem;
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+  font: inherit;
+}
+
+.chp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.chp-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.chp-section__head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--color-text-primary);
+}
+
+.chp-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.chp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.625rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chp-btn--primary {
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
+}
+
+.chp-btn--primary:hover:not(:disabled) {
+  background: var(--color-button-primary-hover);
+}
+
+.chp-btn--outline {
+  background: var(--color-background);
+  border-color: var(--color-border-booking-control);
+  color: var(--color-text-primary);
+}
+
+.chp-btn--outline:hover:not(:disabled) {
+  background: var(--color-surface-secondary);
+}
+
+.chp-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  gap: 1rem;
+}
+
+.chp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  block-size: 100%;
+  padding: 1rem;
+  border: 1px solid var(--color-border-provider);
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+  box-shadow: 0 2px 8px var(--color-shadow-brand-soft);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.chp-card--link {
+  text-decoration: none;
+  color: inherit;
+}
+
+.chp-card:hover {
+  border-color: var(--color-secondary);
+  box-shadow: 0 6px 16px var(--color-shadow-brand-hover);
+}
+
+.chp-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  text-decoration: none;
+  color: inherit;
+  flex: 1;
+}
+
+.chp-card__title {
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.chp-card__desc {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  flex: 1;
+}
+
+.chp-card__price {
+  font-weight: 700;
+  color: var(--color-secondary);
+  font-size: 1rem;
+}
+
+.chp-card__footer {
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--color-border-profile-divider);
+}
+
+.chp-provider-link {
+  color: var(--color-link-accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.chp-provider-link:hover {
+  color: var(--color-link-accent-hover);
+  text-decoration: underline;
+}
+
+.chp-badge {
+  align-self: flex-start;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--color-surface-service-detail);
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.chp-status {
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.chp-error {
+  color: var(--color-error-booking);
+  margin: 0;
+}
+
+.customer-home-page :focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
