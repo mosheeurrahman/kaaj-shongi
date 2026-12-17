@@ -1,10 +1,10 @@
-import { getJson, patchJson } from "./api.js";
+import { apiWebSocketUrl, getJson, patchJson } from "./api.js";
 
 const basePath = "/api/booking-requests";
 const bookingIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const BOOKING_PAGE_SIZE = 10;
-export const BOOKING_STATUSES = ["pending", "accepted", "declined", "cancelled"];
+export const BOOKING_STATUSES = ["pending", "accepted", "on_the_way", "in_progress", "completed", "declined", "cancelled"];
 
 export function isBookingId(bookingId) {
   return typeof bookingId === "string" && bookingIdPattern.test(bookingId);
@@ -29,6 +29,27 @@ export function getProviderBookingRequests({ status, page }, signal) {
 
 export function getBookingDetails(bookingId, signal) {
   return getJson(bookingPath(bookingId), { authenticated: true, signal });
+}
+
+export function getBookingProgress(bookingId, signal) {
+  return getJson(`${bookingPath(bookingId)}/progress`, { authenticated: true, signal });
+}
+
+export function updateBookingProgress(bookingId, status) {
+  return patchJson(`${bookingPath(bookingId)}/progress`, { status }, { authenticated: true });
+}
+
+export function getBookingProgressStreamUrl(bookingId) {
+  return apiWebSocketUrl(`${bookingPath(bookingId)}/progress/stream`);
+}
+
+export function getActiveProviderBookings(page, signal) {
+  const query = new URLSearchParams({ page, limit: BOOKING_PAGE_SIZE });
+  return getJson(`${basePath}/active?${query}`, { authenticated: true, signal });
+}
+
+export function getCustomerBookingNotifications(signal) {
+  return getJson(`${basePath}/notifications`, { authenticated: true, signal });
 }
 
 export function acceptBooking(bookingId) {

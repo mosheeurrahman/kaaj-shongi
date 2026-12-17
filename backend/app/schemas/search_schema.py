@@ -42,12 +42,14 @@ class ProviderSummaryItem(BaseModel):
     id: UUID
     name: str
     address: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    distance_km: float | None = None
     profile_pic_path: str | None = None
     bio: str | None = None
     service_count: int
     min_price: float | None = None
     max_price: float | None = None
-
 
 class ProviderListResponse(BaseModel):
     count: int

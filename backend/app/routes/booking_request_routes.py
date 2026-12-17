@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, Path, Query, WebSocket
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers import booking_request_controller as controller
@@ -9,11 +9,13 @@ from app.controllers import scheduling_controller
 from app.core.dependencies import get_current_user
 from app.database import get_db
 from app.schemas.booking_request_schema import (
+    ActiveProviderBookingsResponse,
     BookingAccount,
     BookingConflict,
     BookingDetails,
     BookingError,
     BookingHistoryResponse,
+    BookingProgressSnapshot,
     BookingRequestsResponse,
     BookingStatus,
     BookingStatusUpdate,
@@ -21,10 +23,14 @@ from app.schemas.booking_request_schema import (
     CancelBookingRequest,
     CancellationEligibility,
     CustomerBookingsResponse,
+    CustomerBookingNotificationsResponse,
     DeclineBookingRequest,
     ProviderBookingSummary,
+    UpdateServiceProgressRequest,
 )
 from app.schemas.booking_schedule_schema import CalendarDate, ProviderSchedule
+from app.services import booking_request_service
+from app.services.booking_progress_stream import stream_booking_progress
 
 router = APIRouter(
     prefix="/api/booking-requests",
@@ -121,6 +127,24 @@ async def get_provider_schedule(
 
 
 @router.get(
+    "/active",
+    response_model=ActiveProviderBookingsResponse,
+    summary="List the assigned provider's active bookings",
+)
+async def get_active_provider_bookings(account: AuthenticatedAccount, page: PageNumber = 1, limit: PageLimit = 10):
+    return await booking_request_service.get_active_provider_bookings(account, page, limit)
+
+
+@router.get(
+    "/notifications",
+    response_model=CustomerBookingNotificationsResponse,
+    summary="List recent provider updates for the authenticated customer",
+)
+async def get_booking_notifications(account: AuthenticatedAccount, limit: PageLimit = 20):
+    return await controller.get_customer_booking_notifications(account, limit)
+
+
+@router.get(
     "/{booking_id}",
     response_model=BookingDetails,
     responses=BOOKING_NOT_FOUND,
@@ -129,6 +153,31 @@ async def get_provider_schedule(
 )
 async def get_booking_details(booking_id: BookingId, account: AuthenticatedAccount):
     return await controller.get_booking_details(booking_id, account)
+
+
+@router.get(
+    "/{booking_id}/progress",
+    response_model=BookingProgressSnapshot,
+    responses=BOOKING_NOT_FOUND,
+    summary="Get booking progress and activity",
+)
+async def get_booking_progress(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.get_booking_progress(booking_id, account)
+
+
+@router.patch(
+    "/{booking_id}/progress",
+    response_model=BookingStatusUpdate,
+    responses=BOOKING_CONFLICT,
+    summary="Advance service progress as the assigned provider",
+)
+async def update_booking_progress(booking_id: BookingId, body: UpdateServiceProgressRequest, account: AuthenticatedAccount):
+    return await booking_request_service.update_service_progress(booking_id, account, body.status)
+
+
+@router.websocket("/{booking_id}/progress/stream")
+async def booking_progress_stream(websocket: WebSocket, booking_id: UUID):
+    await stream_booking_progress(websocket, booking_id)
 
 
 @router.patch(

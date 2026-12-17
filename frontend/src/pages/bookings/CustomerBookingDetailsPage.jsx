@@ -3,26 +3,43 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
 import BookingHistoryTimeline from "../../components/bookings/BookingHistoryTimeline.jsx";
+import BookingProgressTracker from "../../components/bookings/BookingProgressTracker.jsx";
+import BookingRequestError from "../../components/bookings/BookingRequestError.jsx";
 import BookingScheduleHistory from "../../components/bookings/BookingScheduleHistory.jsx";
 import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
 import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
 import CustomerRescheduleModal from "../../components/bookings/CustomerRescheduleModal.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { useBookingProgress } from "../../hooks/useBookingProgress.js";
+import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
-import { getBookingAttachments, getBookingHistory } from "../../services/bookingRequestService.js";
+import { getBookingAttachments, getBookingHistory, isBookingId } from "../../services/bookingRequestService.js";
 import { getCustomerBookingDetails, updateCustomerBooking } from "../../services/schedulingService.js";
-import { formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
+import { bookingStatusLabel, formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
 import { canRescheduleBooking } from "../../utils/bookingSchedule.js";
+import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../../utils/bookingAccess.js";
 import "./CustomerBookingDetailsPage.css";
 
 export default function CustomerBookingDetailsPage() {
   const { bookingId } = useParams();
-  return <CustomerBookingDetails key={bookingId} bookingId={bookingId} />;
+  const { search } = useLocation();
+  const valid = isBookingId(bookingId);
+  const progress = useBookingProgress(valid ? bookingId : null);
+  if (!valid || isBookingAccessError(progress.error)) {
+    return (
+      <main className="booking-details-page">
+        <BookingRequestError error={progress.error ?? { status: 422 }} />
+        <Link to={{ pathname: bookingPaths.customer, search }}>Back to My Bookings</Link>
+      </main>
+    );
+  }
+  return <CustomerBookingDetails key={bookingId} bookingId={bookingId} progress={progress} />;
 }
 
-function CustomerBookingDetails({ bookingId }) {
+function CustomerBookingDetails({ bookingId, progress }) {
   const { search } = useLocation();
+  const { accessToken } = useAuth();
   const bookingsLocation = { pathname: bookingPaths.customer, search };
 
   const [details, setDetails] = useState(null);
@@ -42,11 +59,25 @@ function CustomerBookingDetails({ bookingId }) {
   const saving = useRef(false);
   const bookingHeading = useRef(null);
   const hasCurrentBooking = details?.booking.booking_id?.toLowerCase() === bookingId.toLowerCase();
+  const revision = progress.data?.schedule_revision ?? 0;
+  const scheduleBehind = isScheduleBehind(details?.booking, progress.data);
+  const accessError = error?.accessToken === accessToken && isBookingAccessError(error?.cause) ? error.cause : null;
   const loadHistory = useCallback((signal) => getBookingHistory(bookingId, signal), [bookingId]);
-  const history = useBookingRequest(hasCurrentBooking ? loadHistory : null);
+  const history = useBookingRequest(hasCurrentBooking && !accessError && progress.error && !progress.data ? loadHistory : null);
   const actionNotice = notice?.bookingId === bookingId ? notice : null;
 
+  const denyAccess = useCallback((cause) => {
+    setDetails(null);
+    setImages({});
+    setServiceAddress("");
+    setProblemDescriptions({});
+    setIsEditing(false);
+    setIsRescheduling(false);
+    setError({ bookingId, cause, accessToken });
+  }, [bookingId, accessToken]);
+
   useEffect(() => {
+    if (accessError) return;
     const controller = new AbortController();
 
     async function loadBooking() {
@@ -62,18 +93,6 @@ function CustomerBookingDetails({ bookingId }) {
         if (controller.signal.aborted) return;
 
         setDetails(data);
-
-        setServiceAddress(data.booking.service_address || "");
-
-        setProblemDescriptions(
-          Object.fromEntries(
-            data.services.map((service) => [
-              service.service_id,
-              service.problem_description || "",
-            ]),
-          ),
-        );
-
         const imageMap = {};
 
         for (const service of attachmentData.services || []) {
@@ -83,7 +102,11 @@ function CustomerBookingDetails({ bookingId }) {
         setImages(imageMap);
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError({ bookingId, message: err.message || "Unable to load booking details." });
+          if (isBookingAccessError(err)) {
+            denyAccess(err);
+          } else {
+            setError({ bookingId, cause: err });
+          }
         }
       } finally {
         if (!controller.signal.aborted) setIsLoading(false);
@@ -93,14 +116,16 @@ function CustomerBookingDetails({ bookingId }) {
     loadBooking();
 
     return () => controller.abort();
-  }, [bookingId, attempt]);
+  }, [bookingId, attempt, revision, accessToken, accessError, denyAccess]);
+
+  if (!accessError && isBookingAccessError(history.error)) denyAccess(history.error);
 
   useEffect(() => {
-    if (hasCurrentBooking && !isLoading && focusAfterReschedule.current) {
+    if (hasCurrentBooking && !scheduleBehind && !isLoading && focusAfterReschedule.current) {
       bookingHeading.current?.focus();
       focusAfterReschedule.current = false;
     }
-  }, [hasCurrentBooking, isLoading]);
+  }, [hasCurrentBooking, isLoading, scheduleBehind]);
 
   async function handleSave(event) {
     event.preventDefault();
@@ -144,7 +169,8 @@ function CustomerBookingDetails({ bookingId }) {
 
       setIsEditing(false);
     } catch (err) {
-      setSaveError(err.message || "Unable to update booking.");
+      if (isBookingAccessError(err)) denyAccess(err);
+      else setSaveError(err.message || "Unable to update booking.");
     } finally {
       saving.current = false;
       setIsSaving(false);
@@ -156,6 +182,7 @@ function CustomerBookingDetails({ bookingId }) {
     setIsLoading(true);
     setAttempt((previous) => previous + 1);
     history.retry();
+    progress.refresh();
   }
 
   function handleRescheduleSuccess(updated) {
@@ -163,15 +190,16 @@ function CustomerBookingDetails({ bookingId }) {
     setIsRescheduling(false);
     setDetails(null);
     handleBookingResult({
-      message: updated.status === "pending" && details.booking.status === "accepted"
+      message: updated.status === "pending" && (matchingBookingProgress(details.booking, progress.data)?.status ?? details.booking.status) === "accepted"
         ? "Appointment rescheduled. The booking is pending provider approval."
         : "Appointment rescheduled.",
     });
   }
 
-  const bookingError = error?.bookingId === bookingId ? error.message : "";
+  const bookingError = accessError ?? (isBookingAccessError(history.error) ? history.error : null)
+    ?? (error?.bookingId === bookingId && !isBookingAccessError(error.cause) ? error.cause : null);
 
-  if (!hasCurrentBooking && !bookingError) {
+  if ((!hasCurrentBooking || scheduleBehind) && !bookingError) {
     return (
       <main className="booking-details-page">
         <BookingActionNotice notice={actionNotice} />
@@ -184,18 +212,21 @@ function CustomerBookingDetails({ bookingId }) {
     return (
       <main className="booking-details-page">
         <BookingActionNotice notice={actionNotice} />
-        <p className="booking-details-error" role="alert">
-          {bookingError}
-        </p>
-        <button type="button" className="booking-details-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry booking details</button>
+        <BookingRequestError error={bookingError} fallback="Unable to load booking details."
+          onRetry={() => setAttempt((value) => value + 1)} />
         <Link to={bookingsLocation}>Back to My Bookings</Link>
       </main>
     );
   }
 
-  const booking = details.booking;
+  const matchedProgress = matchingBookingProgress(details.booking, progress.data);
+  const booking = {
+    ...details.booking,
+    status: matchedProgress?.status ?? details.booking.status,
+  };
   const status = booking.status?.toLowerCase();
   const canEdit = status === "pending";
+  if (isEditing && !canEdit) setIsEditing(false);
 
   return (
     <main className="booking-details-page">
@@ -209,7 +240,7 @@ function CustomerBookingDetails({ bookingId }) {
 
         <div className="booking-details-heading-actions">
           <span className={`booking-details-status booking-details-status--${status}`}>
-            {status}
+            {bookingStatusLabel(status)}
           </span>
           {canRescheduleBooking(booking) && (
             <button type="button" ref={rescheduleTrigger} className="booking-management__button"
@@ -222,9 +253,12 @@ function CustomerBookingDetails({ bookingId }) {
             disabled={isLoading || isEditing || isSaving}
             returnFocusRef={bookingHeading}
             onResult={handleBookingResult}
+            onAccessDenied={denyAccess}
           />
         </div>
       </div>
+
+      <BookingProgressTracker request={{ ...progress, data: matchedProgress }} customer />
 
       <div className="booking-details-grid">
         <section className="booking-details-card">
@@ -279,15 +313,6 @@ function CustomerBookingDetails({ bookingId }) {
                   type="button"
                   className="booking-details-secondary"
                   onClick={() => {
-                    setServiceAddress(booking.service_address || "");
-                    setProblemDescriptions(
-                      Object.fromEntries(
-                        details.services.map((service) => [
-                          service.service_id,
-                          service.problem_description || "",
-                        ]),
-                      ),
-                    );
                     setSaveError("");
                     setIsEditing(false);
                   }}
@@ -361,6 +386,10 @@ function CustomerBookingDetails({ bookingId }) {
               className="booking-details-primary"
               disabled={isLoading}
               onClick={() => {
+                setServiceAddress(booking.service_address || "");
+                setProblemDescriptions(Object.fromEntries(
+                  details.services.map((service) => [service.service_id, service.problem_description || ""]),
+                ));
                 setSaveError("");
                 setIsEditing(true);
               }}
@@ -400,11 +429,14 @@ function CustomerBookingDetails({ bookingId }) {
           </div>
         </section>
 
-        <BookingScheduleHistory entries={booking.schedule_history} className="booking-details-card" />
-        <BookingHistoryTimeline request={history} className="booking-details-card" heading="Status History" />
+        {progress.error && !progress.data && <>
+          <BookingScheduleHistory entries={booking.schedule_history} className="booking-details-card" />
+          <BookingHistoryTimeline request={history} className="booking-details-card" heading="Status History" />
+        </>}
       </div>
-      {isRescheduling && <CustomerRescheduleModal details={details} triggerRef={rescheduleTrigger}
-        onClose={() => setIsRescheduling(false)} onSuccess={handleRescheduleSuccess} />}
+      {isRescheduling && canRescheduleBooking(booking) && <CustomerRescheduleModal
+        key={details.booking.schedule_history.length} details={{ ...details, booking }} triggerRef={rescheduleTrigger}
+        onClose={() => setIsRescheduling(false)} onSuccess={handleRescheduleSuccess} onAccessDenied={denyAccess} />}
     </main>
   );
 }

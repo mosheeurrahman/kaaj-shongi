@@ -62,6 +62,10 @@
 
 .provider-dashboard__section-heading {
   margin-bottom: 1.25rem;
+  display:flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .provider-dashboard__section-heading h2 {
@@ -140,20 +144,89 @@
   font-size: 0.85rem;
 }
 
+/* Consistent service action buttons */
+
 .provider-dashboard__view-link,
-.provider-dashboard__edit-link {
-  display: block;
-  width: fit-content;
+.provider-dashboard__edit-link,
+.provider-dashboard__delete-button,
+.provider-dashboard__reactivate-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 155px;
+  min-height: 42px;
+  box-sizing: border-box;
   margin-top: 10px;
-  color: var(--color-link-accent);
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.provider-dashboard__view-link:hover,
+/* View service */
+
+.provider-dashboard__view-link {
+  background: #533726;
+  color: #fff;
+}
+
+.provider-dashboard__view-link:hover {
+  background: #3f291d;
+  color: #fff;
+}
+
+/* Edit service */
+
+.provider-dashboard__edit-link {
+  background: #926247;
+  color: #fff;
+}
+
 .provider-dashboard__edit-link:hover {
-  color: var(--color-link-accent-hover);
-  text-decoration: underline;
+  background: #795038;
+  color: #fff;
+}
+
+/* Deactivate service */
+
+.provider-dashboard__delete-button {
+  border-color: #dc6262;
+  background: #fff;
+  color: #c03939;
+}
+
+.provider-dashboard__delete-button:hover:not(:disabled) {
+  background: #c03939;
+  color: #fff;
+}
+
+/* Reactivate service */
+
+.provider-dashboard__reactivate-button {
+  border-color: #38865a;
+  background: #fff;
+  color: #287447;
+}
+
+.provider-dashboard__reactivate-button:hover:not(:disabled) {
+  background: #287447;
+  color: #fff;
+}
+
+/* Disabled button state */
+
+.provider-dashboard__delete-button:disabled,
+.provider-dashboard__reactivate-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .provider-dashboard__empty {
@@ -179,6 +252,21 @@
   border-radius: var(--radius-button);
 }
 
+.provider-dashboard__create-button {
+  display: inline-block;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius-button);
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 150ms ease;
+}
+
+.provider-dashboard__create-button:hover {
+  background: var(--color-button-primary-hover);
+}
+
 @media (max-width: 768px) {
   .provider-dashboard {
     padding: 1.25rem;
@@ -197,33 +285,33 @@
   .provider-dashboard__service-grid {
     grid-template-columns: 1fr;
   }
-}
 
-.provider-dashboard__section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.provider-dashboard__create-button {
-  display: inline-block;
-  padding: 0.75rem 1.25rem;
-  border-radius: var(--radius-button);
-  background: var(--color-button-primary);
-  color: var(--color-button-text);
-  font-weight: 600;
-  text-decoration: none;
-  transition: background 150ms ease;
-}
-
-.provider-dashboard__create-button:hover {
-  background: var(--color-button-primary-hover);
-}
-
-@media (max-width: 480px) {
   .provider-dashboard__section-heading {
     align-items: flex-start;
     flex-direction: column;
   }
+}
+
+
+/* Keep service actions beside each other */
+
+.provider-dashboard__actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.provider-dashboard__actions .provider-dashboard__view-link,
+.provider-dashboard__actions .provider-dashboard__edit-link,
+.provider-dashboard__actions .provider-dashboard__delete-button,
+.provider-dashboard__actions .provider-dashboard__reactivate-button {
+  width: auto;
+  min-width: 0;
+  min-height: 38px;
+  margin-top: 0;
+  padding: 8px 12px;
+  white-space: nowrap;
 }

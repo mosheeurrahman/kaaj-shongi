@@ -19,3 +19,7 @@ export async function signupAccount(userType, details) {
 export async function logoutAccount(refreshToken) {
   return postJson("/api/auth/logout", { refresh_token: refreshToken });
 }
+
+export function refreshAccount(refreshToken) {
+  return postJson("/api/auth/refresh", { refresh_token: refreshToken });
+}

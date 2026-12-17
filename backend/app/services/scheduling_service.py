@@ -8,8 +8,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.booking_schedule import (
-    ACTIVE_BOOKING_STATUSES,
-    ACTIVE_STATUS_SQL,
+    ACTIVE_BOOKING_STATUSES as CHANGEABLE_BOOKING_STATUSES,
+    ACTIVE_STATUS_SQL as SLOT_RESERVING_STATUS_SQL,
     APPOINTMENT_TIMEZONE,
     MAX_ADVANCE_DAYS,
     MINIMUM_NOTICE_MINUTES,
@@ -107,14 +107,14 @@ async def lock_booking(db, booking_id: UUID, account, *, hide_ownership: bool = 
 
 
 def require_reschedulable(booking, instant: datetime) -> None:
-    if booking["status"] not in ACTIVE_BOOKING_STATUSES:
+    if booking["status"] not in CHANGEABLE_BOOKING_STATUSES:
         raise HTTPException(409, "This booking cannot be rescheduled.")
     if booking["status"] == "accepted" and booking["appointment_at"] <= instant:
         raise HTTPException(409, "An accepted booking cannot be rescheduled after it starts.")
 
 
 def cancellation_restriction(status: str, remaining: timedelta) -> str | None:
-    if status not in ACTIVE_BOOKING_STATUSES:
+    if status not in CHANGEABLE_BOOKING_STATUSES:
         return "Only pending or accepted bookings can be cancelled."
     if remaining < timedelta(minutes=MINIMUM_NOTICE_MINUTES):
         return "Bookings must be cancelled at least two hours in advance."
@@ -127,7 +127,7 @@ async def require_free_slots(db, provider_id, day, slots, *, exclude_booking_id=
         FROM bookings AS b
         CROSS JOIN LATERAL unnest(b.slot_numbers) AS selected(slot)
         WHERE b.provider_id = :provider_id AND b.appointment_date = :day
-          AND b.status IN {ACTIVE_STATUS_SQL}
+          AND b.status IN {SLOT_RESERVING_STATUS_SQL}
           AND b.slot_numbers && CAST(:slots AS smallint[])
           AND selected.slot = ANY(CAST(:slots AS smallint[]))
           AND b.booking_id IS DISTINCT FROM CAST(:exclude AS uuid)
@@ -148,7 +148,7 @@ async def occupied_slots(db, provider_id, day, *, exclude_booking_id=None, inclu
         SELECT b.status, b.slot_numbers {fields}
         FROM bookings AS b {customer_join}
         WHERE b.provider_id = :provider_id AND b.appointment_date = :day
-          AND b.status IN {ACTIVE_STATUS_SQL}
+          AND b.status IN {SLOT_RESERVING_STATUS_SQL}
           AND b.booking_id IS DISTINCT FROM CAST(:exclude AS uuid)
     """), {"provider_id": provider_id, "day": day, "exclude": exclude_booking_id})
     occupied = {}

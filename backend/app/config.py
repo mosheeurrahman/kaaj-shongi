@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     supabase_url: str
     supabase_secret_key: SecretStr
 
+    geoapify_api_key: SecretStr
+
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15

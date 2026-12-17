@@ -1,0 +1,146 @@
+
+.booking-lifecycle {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--color-border-booking);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  color: var(--color-text-booking);
+}
+
+.booking-lifecycle h2,
+.booking-lifecycle h3,
+.booking-lifecycle p,
+.booking-lifecycle__actions p {
+  margin: 0;
+}
+
+.booking-lifecycle__heading,
+.booking-lifecycle__pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.booking-lifecycle__muted {
+  color: var(--color-text-booking-muted);
+}
+
+.booking-lifecycle__steps,
+.booking-lifecycle__cards {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-lifecycle__steps {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.booking-lifecycle__cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.booking-lifecycle__steps > li,
+.booking-lifecycle__cards > li {
+  display: grid;
+  align-content: start;
+  gap: 0.45rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: 0.65rem;
+  overflow-wrap: anywhere;
+}
+
+.booking-lifecycle__cards > li {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--color-surface);
+}
+
+.booking-lifecycle__cards time {
+  color: var(--color-text-booking-muted);
+  font-size: 0.85rem;
+}
+
+.booking-lifecycle__cards a {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.booking-lifecycle__cards a:hover {
+  text-decoration: underline;
+}
+
+.booking-lifecycle__cards a:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+.booking-lifecycle__steps > li[data-state="Current"] {
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+
+.booking-lifecycle__steps > li[data-state="Reached"] {
+  border-color: var(--color-secondary);
+  background: var(--color-surface-secondary);
+}
+
+.booking-lifecycle__steps span {
+  font-size: 0.85rem;
+}
+
+.booking-lifecycle__facts,
+.booking-lifecycle__schedule-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+}
+
+.booking-lifecycle__facts dt {
+  color: var(--color-text-booking-muted);
+}
+
+.booking-lifecycle__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.booking-lifecycle__notice,
+.booking-lifecycle__closed {
+  padding: 0.65rem 0.85rem;
+  border-inline-start: 3px solid var(--color-secondary);
+  background: var(--color-surface-secondary);
+  border-radius: 0.35rem;
+}
+
+.booking-lifecycle__actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.booking-lifecycle__actions [role="alert"] {
+  color: var(--color-error-booking);
+}
+
+.booking-lifecycle__pagination {
+  justify-content: center;
+}
+
+.booking-lifecycle :focus-visible,
+.booking-lifecycle__actions :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

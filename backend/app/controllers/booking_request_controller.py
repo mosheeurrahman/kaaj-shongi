@@ -26,6 +26,16 @@ async def get_booking_history(booking_id, account):
     return await service.get_booking_history(booking_id, account)
 
 
+async def get_booking_progress(booking_id, account):
+    return await service.get_booking_progress(booking_id, account)
+
+
+async def get_customer_booking_notifications(account, limit):
+    if account.account_type != "customer":
+        raise HTTPException(403, "Only customers can view booking notifications.")
+    return await service.get_customer_booking_notifications(account, limit)
+
+
 async def accept_booking(booking_id, account):
     return await service.accept_booking(booking_id, account)
 

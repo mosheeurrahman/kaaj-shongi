@@ -1,6 +1,7 @@
 # Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
 
 import logging
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode
 from uuid import UUID
@@ -12,7 +13,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.booking_schedule import APPOINTMENT_TIMEZONE, SLOTS, appointment_start_sql
+from app.core.booking_schedule import (
+    ACTIVE_STATUS_SQL as SLOT_RESERVING_STATUS_SQL,
+    APPOINTMENT_TIMEZONE,
+    SLOTS,
+    appointment_start_sql,
+)
 from app.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
@@ -23,6 +29,20 @@ GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 GOOGLE_CALENDAR_API = "https://www.googleapis.com/calendar/v3"
 GOOGLE_SCOPES = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email"
 DHAKA_TZ = timezone(timedelta(hours=6))
+GOOGLE_SYNC_STATUSES = ("accepted", "on_the_way", "in_progress", "completed")
+GOOGLE_SYNC_STATUS_SQL = "(" + ", ".join(f"'{status}'" for status in GOOGLE_SYNC_STATUSES) + ")"
+
+
+@asynccontextmanager
+async def _calendar_booking_transaction(db: AsyncSession, booking_id: UUID):
+    async with db.begin():
+        # Keep external calendar work ordered across workers without locking the booking row.
+        await db.execute(text("SET TRANSACTION ISOLATION LEVEL READ COMMITTED"))
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"booking-calendar:{booking_id}"},
+        )
+        yield
 
 
 def is_google_configured() -> bool:
@@ -227,7 +247,7 @@ async def get_personal_appointments(
         else "JOIN customers cp ON cp.id = b.customer_id"
     )
 
-    filters = [role_filter, "b.status IN ('pending', 'accepted')"]
+    filters = [role_filter, f"b.status IN {SLOT_RESERVING_STATUS_SQL}"]
     params: dict = {"account_id": str(account_id), "account_type": account_type}
 
     if not include_past:
@@ -305,7 +325,8 @@ async def get_personal_appointments(
                 "counterparty_name": row["counterparty_name"],
                 "total_amount": round(total_amount, 2),
                 "google_synced": bool(row["google_event_id"] and row["sync_status"] == "synced"),
-                "google_event_id": row["google_event_id"],
+                "google_sync_eligible": row["status"] in GOOGLE_SYNC_STATUSES,
+                "google_event_id": row["google_event_id"] if row["sync_status"] == "synced" else None,
             }
         )
 
@@ -391,17 +412,21 @@ async def _ensure_valid_access_token(conn_row: dict, db: AsyncSession, client: h
     if not refresh_token or not is_google_configured():
         return access_token
 
-    resp = await client.post(
-        GOOGLE_TOKEN_URL,
-        data={
-            "client_id": settings.google_client_id,
-            "client_secret": settings.google_client_secret,
-            "refresh_token": refresh_token,
-            "grant_type": "refresh_token",
-        },
-    )
+    try:
+        resp = await client.post(
+            GOOGLE_TOKEN_URL,
+            data={
+                "client_id": settings.google_client_id,
+                "client_secret": settings.google_client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+        )
+    except httpx.RequestError:
+        logger.warning("Google Calendar access token refresh request failed")
+        return None
     if resp.status_code != 200:
-        logger.warning("Failed to refresh Google Calendar access token: %s", resp.text)
+        logger.warning("Google Calendar access token refresh failed (%s)", resp.status_code)
         return None
 
     token_data = resp.json()
@@ -416,8 +441,27 @@ async def _ensure_valid_access_token(conn_row: dict, db: AsyncSession, client: h
         """),
         {"access_token": new_token, "expires_at": new_expiry, "id": str(conn_row["id"])},
     )
-    await db.commit()
     return new_token
+
+
+def _google_event_id(booking_id: UUID, account_type: str) -> str:
+    role_code = "p" if account_type == "provider" else "c"
+    return f"kaajshongi{role_code}{booking_id.hex}"
+
+
+async def _save_event_mapping(db, booking_id, account_type, account_id, event_id, sync_status):
+    await db.execute(
+        text("""
+            INSERT INTO calendar_events (booking_id, account_type, account_id, google_event_id, sync_status, last_synced_at)
+            VALUES (:booking_id, :account_type, :account_id, :event_id, :sync_status, CURRENT_TIMESTAMP)
+            ON CONFLICT (booking_id, account_type, account_id) DO UPDATE SET
+                google_event_id = EXCLUDED.google_event_id,
+                sync_status = EXCLUDED.sync_status,
+                last_synced_at = CURRENT_TIMESTAMP
+        """),
+        {"booking_id": booking_id, "account_type": account_type, "account_id": account_id,
+         "event_id": event_id, "sync_status": sync_status},
+    )
 
 
 async def _upsert_google_event_for_account(
@@ -457,58 +501,37 @@ async def _upsert_google_event_for_account(
     payload = _build_google_event_payload(booking, account_type)
     headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
 
-    if existing_event_id:
-        resp = await client.patch(
-            f"{GOOGLE_CALENDAR_API}/calendars/{calendar_id}/events/{existing_event_id}",
-            headers=headers,
-            json=payload,
-        )
-        if resp.status_code == 404:
-            existing_event_id = None
-        elif resp.status_code not in (200, 201):
-            logger.warning("Google Calendar PATCH failed (%s): %s", resp.status_code, resp.text)
-            return None
-
-    if not existing_event_id:
-        resp = await client.post(
-            f"{GOOGLE_CALENDAR_API}/calendars/{calendar_id}/events",
-            headers=headers,
-            json=payload,
-        )
-        if resp.status_code not in (200, 201):
-            logger.warning("Google Calendar POST failed (%s): %s", resp.status_code, resp.text)
-            return None
-        existing_event_id = resp.json().get("id")
-
-    if not existing_event_id:
+    booking_id = booking["booking_id"]
+    events_url = f"{GOOGLE_CALENDAR_API}/calendars/{calendar_id}/events"
+    event_id = existing_event_id or _google_event_id(booking_id, account_type)
+    try:
+        response = None
+        if existing_event_id:
+            response = await client.patch(f"{events_url}/{event_id}", headers=headers, json=payload)
+        if response is None or response.status_code in (404, 410):
+            event_id = _google_event_id(booking_id, account_type)
+            response = await client.post(events_url, headers=headers, json={**payload, "id": event_id})
+            if response.status_code == 409:
+                response = await client.patch(f"{events_url}/{event_id}", headers=headers, json=payload)
+    except httpx.RequestError:
+        # A timed-out insert might have reached Google. Retain the ID for reconciliation.
+        await _save_event_mapping(db, booking_id, account_type, account_id, event_id, "sync_pending")
+        logger.warning("Google Calendar request failed for booking %s", booking_id)
         return None
 
-    await db.execute(
-        text("""
-            INSERT INTO calendar_events (booking_id, account_type, account_id, google_event_id, sync_status, last_synced_at)
-            VALUES (:booking_id, :account_type, :account_id, :google_event_id, 'synced', CURRENT_TIMESTAMP)
-            ON CONFLICT (booking_id, account_type, account_id) DO UPDATE SET
-                google_event_id = EXCLUDED.google_event_id,
-                sync_status = 'synced',
-                last_synced_at = CURRENT_TIMESTAMP
-        """),
-        {
-            "booking_id": str(booking["booking_id"]),
-            "account_type": account_type,
-            "account_id": str(account_id),
-            "google_event_id": existing_event_id,
-        },
-    )
-    await db.commit()
-    return existing_event_id
+    synced = response.status_code in (200, 201)
+    await _save_event_mapping(db, booking_id, account_type, account_id, event_id, "synced" if synced else "sync_pending")
+    if not synced:
+        logger.warning("Google Calendar sync failed (%s)", response.status_code)
+    return event_id if synced else None
 
 
 async def sync_booking_accepted(booking_id: UUID) -> None:
     """Add an accepted booking to connected Google Calendars for both customer and provider."""
     try:
-        async with AsyncSessionLocal() as db:
+        async with AsyncSessionLocal() as db, _calendar_booking_transaction(db, booking_id):
             booking = await _load_booking_event_details(booking_id, db)
-            if booking is None or booking["status"] != "accepted":
+            if booking is None or booking["status"] not in GOOGLE_SYNC_STATUSES:
                 return
             async with httpx.AsyncClient(timeout=20.0) as client:
                 await _upsert_google_event_for_account(booking, "customer", str(booking["customer_id"]), db, client)
@@ -520,9 +543,9 @@ async def sync_booking_accepted(booking_id: UUID) -> None:
 async def sync_booking_rescheduled(booking_id: UUID) -> None:
     """Update existing Google Calendar events when a booking is rescheduled."""
     try:
-        async with AsyncSessionLocal() as db:
+        async with AsyncSessionLocal() as db, _calendar_booking_transaction(db, booking_id):
             booking = await _load_booking_event_details(booking_id, db)
-            if booking is None:
+            if booking is None or booking["status"] not in (*GOOGLE_SYNC_STATUSES, "pending"):
                 return
             existing_rows = (
                 await db.execute(
@@ -541,51 +564,58 @@ async def sync_booking_rescheduled(booking_id: UUID) -> None:
         logger.exception("Calendar sync failed on booking reschedule for %s", booking_id)
 
 
-async def remove_booking_from_calendars(booking_id: UUID) -> None:
-    """Remove Google Calendar events when a booking is cancelled."""
+async def _remove_google_event(booking_id, account_type, account_id, db, client, *, check_unmapped=False):
+    params = {"booking_id": booking_id, "account_type": account_type, "account_id": account_id}
+    row = (await db.execute(text("""
+        SELECT ce.google_event_id, ce.sync_status, cc.id, cc.access_token, cc.refresh_token,
+               cc.token_expires_at, cc.calendar_id
+        FROM calendar_connections cc
+        LEFT JOIN calendar_events ce ON ce.account_type = cc.account_type
+            AND ce.account_id = cc.account_id AND ce.booking_id = :booking_id
+        WHERE cc.account_type = :account_type AND cc.account_id = :account_id
+    """), params)).mappings().first()
+    if row is None:
+        return False
+    existing_event_id = row["google_event_id"]
+    if not existing_event_id and not check_unmapped:
+        return True
+    # The stable ID also recovers an event whose Google insert outlived a rolled-back local transaction.
+    event_id = existing_event_id or _google_event_id(booking_id, account_type)
+    deleted = False
     try:
-        async with AsyncSessionLocal() as db:
-            rows = (
-                await db.execute(
-                    text("""
-                        SELECT ce.id, ce.account_type, ce.account_id, ce.google_event_id,
-                               cc.id AS conn_id, cc.access_token, cc.refresh_token, cc.token_expires_at, cc.calendar_id
-                        FROM calendar_events ce
-                        LEFT JOIN calendar_connections cc
-                            ON cc.account_type = ce.account_type AND cc.account_id = ce.account_id
-                        WHERE ce.booking_id = :booking_id
-                    """),
-                    {"booking_id": str(booking_id)},
-                )
-            ).mappings().all()
-            if not rows:
-                return
-
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                for row in rows:
-                    if row["access_token"]:
-                        token = await _ensure_valid_access_token(
-                            {
-                                "id": row["conn_id"],
-                                "access_token": row["access_token"],
-                                "refresh_token": row["refresh_token"],
-                                "token_expires_at": row["token_expires_at"],
-                            },
-                            db,
-                            client,
-                        )
-                        if token:
-                            cal_id = row["calendar_id"] or "primary"
-                            await client.delete(
-                                f"{GOOGLE_CALENDAR_API}/calendars/{cal_id}/events/{row['google_event_id']}",
-                                headers={"Authorization": f"Bearer {token}"},
-                            )
-
-            await db.execute(
-                text("DELETE FROM calendar_events WHERE booking_id = :booking_id"),
-                {"booking_id": str(booking_id)},
+        token = await _ensure_valid_access_token(dict(row), db, client)
+        if token:
+            calendar_id = row["calendar_id"] or "primary"
+            response = await client.delete(
+                f"{GOOGLE_CALENDAR_API}/calendars/{calendar_id}/events/{event_id}",
+                headers={"Authorization": f"Bearer {token}"},
             )
-            await db.commit()
+            # An earlier timed-out insert could still be processing when the first delete returns 404.
+            deleted = response.status_code in (200, 204, 410) or (
+                response.status_code == 404 and row["sync_status"] != "sync_pending"
+            )
+    except httpx.RequestError:
+        logger.warning("Google Calendar deletion request failed for booking %s", booking_id)
+    if deleted:
+        await db.execute(text("""
+            DELETE FROM calendar_events
+            WHERE booking_id = :booking_id AND account_type = :account_type AND account_id = :account_id
+        """), params)
+    else:
+        await _save_event_mapping(db, booking_id, account_type, account_id, event_id, "delete_pending")
+    return deleted
+
+
+async def remove_booking_from_calendars(booking_id: UUID) -> None:
+    """Remove cancelled events, retaining failed deletions for the next sync."""
+    try:
+        async with AsyncSessionLocal() as db, _calendar_booking_transaction(db, booking_id):
+            booking = await _load_booking_event_details(booking_id, db)
+            if booking is None or booking["status"] != "cancelled":
+                return
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                for role in ("customer", "provider"):
+                    await _remove_google_event(booking_id, role, booking[f"{role}_id"], db, client, check_unmapped=True)
     except Exception:
         logger.exception("Calendar event removal failed on booking cancel for %s", booking_id)
 
@@ -596,24 +626,20 @@ async def sync_single_booking_for_user(
     account_id: str,
     db: AsyncSession,
 ) -> dict:
-    """Manually sync one accepted booking to the authenticated user's connected Google Calendar."""
-    booking = await _load_booking_event_details(booking_id, db)
-    if booking is None:
-        raise HTTPException(status_code=404, detail="Booking not found.")
-
-    owner_id = str(booking["customer_id"]) if account_type == "customer" else str(booking["provider_id"])
-    if owner_id != str(account_id):
-        raise HTTPException(status_code=403, detail="You do not have access to this booking.")
-
-    if booking["status"] != "accepted":
-        raise HTTPException(status_code=409, detail="Only accepted bookings can be synced to Google Calendar.")
-
-    status_info = await get_calendar_status(account_type, account_id, db)
-    if not status_info["connected"]:
-        raise HTTPException(status_code=400, detail="Please connect your Google Calendar first.")
-
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        event_id = await _upsert_google_event_for_account(booking, account_type, account_id, db, client)
+    """Manually sync one eligible booking for the authenticated participant."""
+    async with _calendar_booking_transaction(db, booking_id):
+        booking = await _load_booking_event_details(booking_id, db)
+        if booking is None:
+            raise HTTPException(status_code=404, detail="Booking not found.")
+        if str(booking[f"{account_type}_id"]) != str(account_id):
+            raise HTTPException(status_code=403, detail="You do not have access to this booking.")
+        if booking["status"] not in GOOGLE_SYNC_STATUSES:
+            raise HTTPException(status_code=409, detail="This booking is not eligible for Google Calendar sync.")
+        status_info = await get_calendar_status(account_type, account_id, db)
+        if not status_info["connected"]:
+            raise HTTPException(status_code=400, detail="Please connect your Google Calendar first.")
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            event_id = await _upsert_google_event_for_account(booking, account_type, account_id, db, client)
 
     if not event_id:
         raise HTTPException(status_code=502, detail="Failed to sync booking to Google Calendar.")
@@ -626,36 +652,50 @@ async def sync_single_booking_for_user(
     }
 
 
-async def sync_all_accepted_for_user(account_type: str, account_id: str, db: AsyncSession) -> dict:
-    """Sync all upcoming accepted bookings for the authenticated user."""
-    status_info = await get_calendar_status(account_type, account_id, db)
-    if not status_info["connected"]:
-        raise HTTPException(status_code=400, detail="Please connect your Google Calendar first.")
-
+async def sync_all_for_user(account_type: str, account_id: str, db: AsyncSession) -> dict:
+    """Sync eligible appointments and retry removal of cancelled events."""
     role_col = "customer_id" if account_type == "customer" else "provider_id"
-    booking_ids = (
-        await db.execute(
-            text(f"""
-                SELECT booking_id
-                FROM bookings
-                WHERE {role_col} = :account_id
-                  AND status = 'accepted'
-                  AND appointment_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Dhaka')::date
-            """),
-            {"account_id": str(account_id)},
-        )
-    ).scalars().all()
+    async with db.begin():
+        status_info = await get_calendar_status(account_type, account_id, db)
+        if not status_info["connected"]:
+            raise HTTPException(status_code=400, detail="Please connect your Google Calendar first.")
+        booking_ids = (await db.execute(text(f"""
+            SELECT b.booking_id FROM bookings b
+            WHERE b.{role_col} = :account_id AND (
+                (b.status IN {GOOGLE_SYNC_STATUS_SQL}
+                    AND (b.status = 'in_progress'
+                        OR b.appointment_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Dhaka')::date))
+                OR (b.status = 'cancelled' AND EXISTS (
+                    SELECT 1 FROM calendar_events ce
+                    WHERE ce.booking_id = b.booking_id AND ce.account_type = :account_type AND ce.account_id = :account_id
+                ))
+            )
+        """), {"account_id": account_id, "account_type": account_type})).scalars().all()
 
     synced_count = 0
+    failed_syncs = 0
+    pending_deletions = 0
     async with httpx.AsyncClient(timeout=20.0) as client:
         for bid in booking_ids:
-            booking = await _load_booking_event_details(bid, db)
-            if booking:
-                event_id = await _upsert_google_event_for_account(booking, account_type, account_id, db, client)
-                if event_id:
-                    synced_count += 1
+            async with _calendar_booking_transaction(db, bid):
+                booking = await _load_booking_event_details(bid, db)
+                if booking is None or str(booking[role_col]) != str(account_id):
+                    continue
+                if booking["status"] == "cancelled":
+                    if not await _remove_google_event(bid, account_type, account_id, db, client):
+                        pending_deletions += 1
+                elif booking["status"] in GOOGLE_SYNC_STATUSES:
+                    if await _upsert_google_event_for_account(booking, account_type, account_id, db, client):
+                        synced_count += 1
+                    else:
+                        failed_syncs += 1
 
+    message = f"Synced {synced_count} appointment(s) to Google Calendar."
+    if failed_syncs:
+        message += f" {failed_syncs} appointment(s) could not be synced. Sync again to retry."
+    if pending_deletions:
+        message += f" {pending_deletions} cancelled appointment(s) could not be removed. Sync again to retry."
     return {
         "synced_count": synced_count,
-        "message": f"Synced {synced_count} accepted appointment(s) to Google Calendar.",
+        "message": message,
     }

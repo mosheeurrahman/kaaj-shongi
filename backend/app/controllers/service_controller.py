@@ -120,10 +120,6 @@ async def list_services(
     return [dict(service) for service in services]
 
 
-
-
-
-
 async def get_service(
     service_id: UUID,
     db: AsyncSession,
@@ -158,10 +154,6 @@ async def get_service(
     return dict(service)
 
 
-
-
-
-
 async def update_service(
     service_id: UUID,
     data: ServiceUpdate,
@@ -184,6 +176,7 @@ async def update_service(
             status_code=400,
             detail="No fields provided for update.",
         )
+
     # Prevent null values in database-required fields.
     required_fields = ("category_id", "service_name", "price", "active")
 
@@ -193,6 +186,7 @@ async def update_service(
                 status_code=422,
                 detail=f"{field} cannot be null.",
             )
+
     try:
         # Confirm that this service belongs to the current provider.
         result = await db.execute(
@@ -305,14 +299,14 @@ async def delete_service(
     provider_id = current_user["user_id"]
 
     try:
-        result = await db.execute(
+        # Check whether this service belongs to the current provider.
+        service_result = await db.execute(
             text("""
-                UPDATE services
-                SET active = FALSE
+                SELECT service_id
+                FROM services
                 WHERE service_id = :service_id
                   AND provider_id = :provider_id
                   AND active = TRUE
-                RETURNING service_id
             """),
             {
                 "service_id": str(service_id),
@@ -320,13 +314,60 @@ async def delete_service(
             },
         )
 
-        deleted_service = result.scalar_one_or_none()
-
-        if deleted_service is None:
+        if service_result.scalar_one_or_none() is None:
             raise HTTPException(
                 status_code=404,
                 detail="Service not found.",
             )
+
+        
+        # Check whether this service has an active or unresolved booking.
+        booking_result = await db.execute(
+            text("""
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM booking_items bi
+                    JOIN bookings b
+                      ON b.booking_id = bi.booking_id
+                    WHERE bi.service_id = :service_id
+                      AND b.status IN (
+                          'pending',
+                          'accepted',
+                          'on_the_way',
+                          'in_progress'
+                      )
+                )
+            """),
+            {
+                "service_id": str(service_id),
+            },
+        )
+
+        has_active_bookings = booking_result.scalar()
+
+        if has_active_bookings:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "This service cannot be deactivated because "
+                    "it has pending or ongoing bookings."
+                ),
+            )
+
+
+        # No pending or ongoing bookings exist, so deactivate the service.
+        await db.execute(
+            text("""
+                UPDATE services
+                SET active = FALSE
+                WHERE service_id = :service_id
+                  AND provider_id = :provider_id
+            """),
+            {
+                "service_id": str(service_id),
+                "provider_id": provider_id,
+            },
+        )
 
         await db.commit()
 
@@ -339,11 +380,9 @@ async def delete_service(
         raise
 
 
-
-
 async def get_service_details(
     db: AsyncSession,
-    service_id: UUID
+    service_id: UUID,
 ):
     query = text("""
         SELECT
@@ -369,7 +408,7 @@ async def get_service_details(
 
     result = await db.execute(
         query,
-        {"service_id": str(service_id)}
+        {"service_id": str(service_id)},
     )
 
     service = result.mappings().one_or_none()
