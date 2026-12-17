@@ -1,5 +1,11 @@
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
+export function apiWebSocketUrl(path) {
+  const url = new URL(`${API_URL}${path}`, window.location.origin);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.href;
+}
+
 async function request(path, {
   method = "GET",
   body,

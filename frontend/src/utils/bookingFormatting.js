@@ -20,5 +20,13 @@ export function formatBookingTime(value) {
 }
 
 export function bookingStatusLabel(status) {
-  return status[0].toUpperCase() + status.slice(1);
+  if (status === "on_the_way") return "On the Way";
+  if (status === "in_progress") return "In Progress";
+  return status ? status[0].toUpperCase() + status.slice(1) : "Unknown";
+}
+
+export function formatServiceDuration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return [hours && `${hours} hr`, minutes && `${minutes} min`, `${seconds % 60} sec`].filter(Boolean).join(" ");
 }

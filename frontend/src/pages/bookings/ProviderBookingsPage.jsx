@@ -9,6 +9,7 @@ import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { BOOKING_STATUSES, getBookingSummary, getProviderBookingRequests } from "../../services/bookingRequestService.js";
 import { getProviderDailySchedule } from "../../services/schedulingService.js";
 import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
+import { isBookingAccessError } from "../../utils/bookingAccess.js";
 import { bookingDateRange, isCalendarDate } from "../../utils/bookingSchedule.js";
 import "./ProviderBookingsPage.css";
 
@@ -23,6 +24,7 @@ function listingParams(status, page, scheduleDate) {
 export default function ProviderBookingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [notice, setNotice] = useState(null);
+  const [accessFailure, setAccessFailure] = useState(null);
   const bookingsHeading = useRef(null);
   const selectedStatus = searchParams.get("status");
   const status = BOOKING_STATUSES.includes(selectedStatus) ? selectedStatus : "all";
@@ -31,13 +33,16 @@ export default function ProviderBookingsPage() {
   const storedScheduleDate = searchParams.get("scheduleDate");
   const scheduleDate = isCalendarDate(storedScheduleDate) ? storedScheduleDate : bookingDateRange().first;
   const loadSchedule = useCallback((signal) => getProviderDailySchedule(scheduleDate, signal), [scheduleDate]);
-  const schedule = useBookingRequest(loadSchedule);
+  const schedule = useBookingRequest(accessFailure ? null : loadSchedule);
 
-  const summary = useBookingRequest(getBookingSummary, { keepData: true });
+  const summary = useBookingRequest(accessFailure ? null : getBookingSummary, { keepData: true });
   const loadList = useCallback((signal) => getProviderBookingRequests({ status, page }, signal), [status, page]);
-  const list = useBookingRequest(loadList);
+  const list = useBookingRequest(accessFailure ? null : loadList);
+  const accessError = accessFailure ?? [schedule.error, summary.error, list.error].find(isBookingAccessError);
   const lastPage = list.data ? Math.max(1, list.data.total_pages) : null;
   const needsPageCorrection = lastPage !== null && page > lastPage;
+
+  if (accessError && !accessFailure) setAccessFailure(accessError);
 
   useEffect(() => {
     if (needsPageCorrection) {
@@ -56,6 +61,10 @@ export default function ProviderBookingsPage() {
     list.retry();
     summary.retry();
     schedule.retry();
+  }
+
+  if (accessError) {
+    return <BookingRequestError error={accessError} />;
   }
 
   return (
@@ -94,6 +103,7 @@ export default function ProviderBookingsPage() {
             search={searchParams.toString()}
             onPageChange={goToPage}
             onBookingResult={handleBookingResult}
+            onAccessDenied={setAccessFailure}
             returnFocusRef={bookingsHeading}
           />
         )}

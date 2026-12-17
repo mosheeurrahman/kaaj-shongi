@@ -206,7 +206,7 @@ async def create_booking(request, idempotency_key, db, user):
                    "description": descriptions[service_id]})
             items.append({"service_id": service_id, "service_name": service["service_name"],
                           "agreed_price": price, "service_total": price * len(slots)})
-        await record_status(db, booking_id, "pending", "customer", changed_at=instant)
+        await record_status(db, booking_id, "pending", "customer", changed_at=instant, actor_id=customer_id)
         response = jsonable_encoder({
             "message": "Booking created successfully", "booking_id": booking_id, "provider_id": provider_id,
             "appointment_date": date, "slot_numbers": slots, "appointment_at": appointment_at,
@@ -268,7 +268,7 @@ async def get_booking_details(booking_id, db, user):
     services, amounts = booked_prices(await load_items(db, booking_id, include_details=True), booking)
     history = await db.execute(text("""
         SELECT status, changed_by_customer, changed_at, reason
-        FROM booking_status_history WHERE booking_id = :id ORDER BY changed_at, id
+        FROM booking_status_history WHERE booking_id = :id ORDER BY changed_at, transition_order
     """), {"id": booking_id})
     return {
         "booking": dict(booking), "services": services, "status_history": [dict(row) for row in history.mappings()],
@@ -386,7 +386,8 @@ async def update_booking(booking_id, request, db, user):
                    "history": json.dumps(jsonable_encoder([history]))})
             if booking["status"] == "accepted":
                 await record_status(db, booking_id, "pending", account.account_type,
-                                    reason="Booking rescheduled for provider approval.", changed_at=instant)
+                                    reason="Booking rescheduled for provider approval.", changed_at=instant,
+                                    previous_status=booking["status"], actor_id=account.account_id)
         result = await db.execute(text(f"""
             SELECT b.booking_id, {appointment_start_sql("b")} AS appointment_at, b.appointment_date,
                    b.slot_numbers, cardinality(b.slot_numbers) AS slot_count, b.service_address, b.status,

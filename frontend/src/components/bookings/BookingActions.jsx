@@ -7,6 +7,7 @@ import {
   getCancellationEligibility,
 } from "../../services/bookingRequestService.js";
 import BookingSlotDisplay from "./BookingSlotDisplay.jsx";
+import { isBookingAccessError } from "../../utils/bookingAccess.js";
 import "./BookingActions.css";
 
 const actions = {
@@ -40,7 +41,7 @@ function actionErrorMessage(error, fallback) {
   return fallback;
 }
 
-function BookingActionDialog({ action, bookingId, trigger, returnFocusRef, onClose, onResult }) {
+function BookingActionDialog({ action, bookingId, trigger, returnFocusRef, onClose, onResult, onAccessDenied }) {
   const { label, message, reasonLabel, processing, success, submit } = actions[action];
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
@@ -56,6 +57,10 @@ function BookingActionDialog({ action, bookingId, trigger, returnFocusRef, onClo
   const trimmedReason = reason.trim();
   const hasInvalidReason = action === "cancel" && trimmedReason.includes("\0");
   const needsValidReason = reasonLabel && (!trimmedReason || hasInvalidReason);
+
+  useEffect(() => {
+    if (isBookingAccessError(eligibility.error)) onAccessDenied?.(eligibility.error);
+  }, [eligibility.error, onAccessDenied]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -84,7 +89,10 @@ function BookingActionDialog({ action, bookingId, trigger, returnFocusRef, onClo
       onClose();
     } catch (error) {
       const text = actionErrorMessage(error, `Could not ${action} the booking. Please try again.`);
-      if (error.status === 409) {
+      if (isBookingAccessError(error) && onAccessDenied) {
+        onAccessDenied(error);
+        onClose();
+      } else if (error.status === 409) {
         onResult({ message: text, error: true });
         onClose();
       } else {
@@ -159,7 +167,7 @@ function BookingActionDialog({ action, bookingId, trigger, returnFocusRef, onClo
   );
 }
 
-export default function BookingActions({ bookingId, available, disabled, returnFocusRef, onResult }) {
+export default function BookingActions({ bookingId, available, disabled, returnFocusRef, onResult, onAccessDenied }) {
   const [selection, setSelection] = useState(null);
   if (!available) return null;
 
@@ -185,6 +193,7 @@ export default function BookingActions({ bookingId, available, disabled, returnF
           returnFocusRef={returnFocusRef}
           onClose={() => setSelection(null)}
           onResult={onResult}
+          onAccessDenied={onAccessDenied}
         />
       )}
     </div>

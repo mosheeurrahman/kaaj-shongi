@@ -21,8 +21,13 @@ async def get_current_user(
     if credentials is None:
         raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
 
+    return await verify_access_session(credentials.credentials, db)
+
+
+async def verify_access_session(access_token: str, db: AsyncSession) -> dict:
+    """Verify an access token and its database session."""
     try:
-        payload = decode_access_token(credentials.credentials)
+        payload = decode_access_token(access_token)
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"})
 
@@ -31,13 +36,18 @@ async def get_current_user(
 
     role = payload.get("role")
 
-    if payload.get("type") != "access" or role not in ("customer", "provider"):
+    if payload.get("type") != "access" or role not in ("customer", "provider") or "exp" not in payload:
         raise HTTPException(401, "Invalid access token claims.")
 
+    subject = payload.get("sub")
+    session = payload.get("sid")
+    if not isinstance(subject, str) or not isinstance(session, str):
+        raise HTTPException(401, "Invalid UUID claims in access token.")
+
     try:
-        user_id = UUID(payload["sub"])
-        session_id = UUID(payload["sid"])
-    except (ValueError, TypeError, KeyError):
+        user_id = UUID(subject)
+        session_id = UUID(session)
+    except ValueError:
         raise HTTPException(401, "Invalid UUID claims in access token.")
 
     if role == "customer":

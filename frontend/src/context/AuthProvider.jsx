@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { loginAccount, logoutAccount, signupAccount } from "../services/authService.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loginAccount, logoutAccount, refreshAccount, signupAccount } from "../services/authService.js";
 import { AuthContext } from "./AuthContext.js";
 
 function readAccessSession(accessToken) {
@@ -20,7 +20,7 @@ function readAccessSession(accessToken) {
       return null;
     }
 
-    return { account: { id: claims.sub, role: claims.role }, expiresAt };
+    return { account: { id: claims.sub, role: claims.role }, expiresAt, accessToken };
   } catch {
     return null;
   }
@@ -36,6 +36,40 @@ function restoreSession() {
 
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined);
+  const renewing = useRef(null);
+  const loggingOut = useRef(false);
+
+  const storeSession = useCallback((tokens) => {
+    const nextSession = readAccessSession(tokens?.access_token);
+    if (!nextSession || typeof tokens.refresh_token !== "string" || !tokens.refresh_token) {
+      throw new Error("Invalid authentication response. Please try again.");
+    }
+    sessionStorage.setItem("refresh_token", tokens.refresh_token);
+    sessionStorage.setItem("access_token", tokens.access_token);
+    setSession(nextSession);
+  }, []);
+
+  const renewAccessSession = useCallback(() => {
+    if (loggingOut.current) return;
+    const refreshToken = sessionStorage.getItem("refresh_token");
+    if (!refreshToken) return;
+    if (renewing.current?.token === refreshToken) return renewing.current.promise;
+
+    const promise = refreshAccount(refreshToken).then((tokens) => {
+      if (sessionStorage.getItem("refresh_token") === refreshToken) storeSession(tokens);
+    }).catch((error) => {
+      if (error.status === 401 && sessionStorage.getItem("refresh_token") === refreshToken) {
+        sessionStorage.removeItem("access_token");
+        sessionStorage.removeItem("refresh_token");
+        setSession(null);
+      }
+    }).finally(() => {
+      if (renewing.current?.promise === promise) renewing.current = null;
+    });
+
+    renewing.current = { token: refreshToken, promise };
+    return promise;
+  }, [storeSession]);
 
   useEffect(() => {
     // Wait to read browser storage before route guards make their first decision.
@@ -60,17 +94,6 @@ export default function AuthProvider({ children }) {
     return () => window.clearTimeout(timeout);
   }, [session]);
 
-  function storeSession(tokens) {
-    const nextSession = readAccessSession(tokens?.access_token);
-    if (!nextSession || typeof tokens.refresh_token !== "string" || !tokens.refresh_token) {
-      throw new Error("Invalid authentication response. Please try again.");
-    }
-
-    sessionStorage.setItem("refresh_token", tokens.refresh_token);
-    sessionStorage.setItem("access_token", tokens.access_token);
-    setSession(nextSession);
-  }
-
   async function login(userType, credentials) {
     storeSession(await loginAccount(userType, credentials));
   }
@@ -80,17 +103,25 @@ export default function AuthProvider({ children }) {
   }
 
   async function logout() {
-    const refreshToken = sessionStorage.getItem("refresh_token");
-    if (!refreshToken) {
-      throw new Error("Unable to log out because the session token is missing.");
-    }
+    loggingOut.current = true;
+    try {
+      const pending = renewing.current?.promise;
+      await pending;
+      const refreshToken = sessionStorage.getItem("refresh_token");
+      if (!refreshToken) {
+        if (pending) return;
+        throw new Error("Unable to log out because the session token is missing.");
+      }
 
-    await logoutAccount(refreshToken);
+      await logoutAccount(refreshToken);
 
-    if (sessionStorage.getItem("refresh_token") === refreshToken) {
-      sessionStorage.removeItem("access_token");
-      sessionStorage.removeItem("refresh_token");
-      setSession(null);
+      if (sessionStorage.getItem("refresh_token") === refreshToken) {
+        sessionStorage.removeItem("access_token");
+        sessionStorage.removeItem("refresh_token");
+        setSession(null);
+      }
+    } finally {
+      loggingOut.current = false;
     }
   }
 
@@ -103,7 +134,8 @@ export default function AuthProvider({ children }) {
   const account = status === "authenticated" ? session.account : null;
 
   return (
-    <AuthContext value={{ status, account, login, signup, logout }}>
+    <AuthContext value={{ status, account, accessToken: session?.accessToken, expiresAt: session?.expiresAt,
+      renewAccessSession, login, signup, logout }}>
       {children}
     </AuthContext>
   );

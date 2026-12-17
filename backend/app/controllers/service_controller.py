@@ -320,13 +320,22 @@ async def delete_service(
                 detail="Service not found.",
             )
 
-        # Check whether this service has ever been booked.
+        
+        # Check whether this service has an active or unresolved booking.
         booking_result = await db.execute(
             text("""
                 SELECT EXISTS (
                     SELECT 1
-                    FROM booking_items
-                    WHERE service_id = :service_id
+                    FROM booking_items bi
+                    JOIN bookings b
+                      ON b.booking_id = bi.booking_id
+                    WHERE bi.service_id = :service_id
+                      AND b.status IN (
+                          'pending',
+                          'accepted',
+                          'on_the_way',
+                          'in_progress'
+                      )
                 )
             """),
             {
@@ -334,18 +343,19 @@ async def delete_service(
             },
         )
 
-        has_bookings = booking_result.scalar()
+        has_active_bookings = booking_result.scalar()
 
-        if has_bookings:
+        if has_active_bookings:
             raise HTTPException(
                 status_code=409,
                 detail=(
-                    "This service cannot be deleted because "
-                    "customers have already booked it."
+                    "This service cannot be deactivated because "
+                    "it has pending or ongoing bookings."
                 ),
             )
 
-        # No bookings exist, so deactivate the service.
+
+        # No pending or ongoing bookings exist, so deactivate the service.
         await db.execute(
             text("""
                 UPDATE services

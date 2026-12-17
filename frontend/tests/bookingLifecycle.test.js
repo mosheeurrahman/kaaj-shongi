@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { watchBookingProgress } from "../src/services/bookingProgressConnection.js";
+import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../src/utils/bookingAccess.js";
+
+function progressFixture(t) {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const originalWindow = globalThis.window;
+  const originalDocument = globalThis.document;
+  globalThis.window = globalThis;
+  globalThis.document = { visibilityState: "visible" };
+  const bookingId = "my-booking";
+  const snapshot = { booking_id: bookingId, status: "accepted" };
+  const sockets = [];
+  const state = {};
+  let currentToken = "original-token";
+  let accessError;
+  const readSnapshotRequest = t.mock.fn(async () => {
+    if (accessError) throw accessError;
+    return snapshot;
+  });
+  const connection = watchBookingProgress({
+    bookingId,
+    readSnapshotRequest,
+    openSocket() {
+      const socket = {
+        send: t.mock.fn(),
+        close: t.mock.fn(),
+        receive(data) {
+          this.onmessage?.({ data: JSON.stringify(data) });
+        },
+      };
+      sockets.push(socket);
+      return socket;
+    },
+    readToken: () => currentToken,
+    onProgress: (update) => Object.assign(state, update),
+  });
+  t.after(() => {
+    connection.stop();
+    globalThis.window = originalWindow;
+    globalThis.document = originalDocument;
+  });
+  return {
+    state, snapshot, sockets, connection, readSnapshotRequest,
+    setToken: (token) => { currentToken = token; },
+    deny: (status) => { accessError = Object.assign(new Error("Access denied"), { status }); },
+  };
+}
+
+test("a replaced token reconnects after the original socket is rejected", async (t) => {
+  const { sockets, snapshot, state, connection, setToken } = progressFixture(t);
+  sockets[0].onopen();
+  assert.deepEqual(JSON.parse(sockets[0].send.mock.calls[0].arguments[0]), {
+    type: "authenticate", access_token: "original-token",
+  });
+  sockets[0].onclose({ code: 1008 });
+  await connection.refresh();
+  t.mock.timers.tick(1000);
+  assert.equal(sockets.length, 1);
+
+  setToken("renewed-token");
+  await connection.refresh();
+  t.mock.timers.tick(1000);
+  assert.equal(sockets.length, 2);
+  sockets[1].onopen();
+  assert.equal(JSON.parse(sockets[1].send.mock.calls[0].arguments[0]).access_token, "renewed-token");
+  sockets[1].receive({ type: "booking_progress", data: snapshot });
+  assert.equal(state.online, true);
+});
+
+test("heartbeats keep a healthy stream open and the idle watchdog recovers a stalled stream", async (t) => {
+  const { sockets, snapshot, state, connection, readSnapshotRequest } = progressFixture(t);
+  await connection.refresh();
+  sockets[0].receive({ type: "booking_progress", data: snapshot });
+  t.mock.timers.tick(9000);
+  sockets[0].receive({ type: "heartbeat" });
+  t.mock.timers.tick(9000);
+  assert.equal(sockets[0].close.mock.callCount(), 0);
+  t.mock.timers.tick(3000);
+  assert.equal(sockets[0].close.mock.callCount(), 1);
+  assert.equal(state.online, false);
+  await connection.refresh();
+  assert.ok(readSnapshotRequest.mock.callCount() >= 2);
+  t.mock.timers.tick(1000);
+  assert.equal(sockets.length, 2);
+});
+
+test("confirmed authorization failures discard a previously loaded snapshot and stop retries", async (t) => {
+  for (const status of [401, 403, 404]) {
+    await t.test(String(status), async (subtest) => {
+      const { sockets, state, connection, deny } = progressFixture(subtest);
+      await connection.refresh();
+      assert.ok(state.data);
+      deny(status);
+      sockets[0].onclose({ code: 1008 });
+      await connection.refresh();
+      assert.equal(state.data, null);
+      assert.equal(state.error.status, status);
+      subtest.mock.timers.tick(60000);
+      assert.equal(sockets.length, 1);
+    });
+  }
+  assert.equal(isBookingAccessError({ status: 500 }), false);
+});
+
+test("detail pricing is shown with the matching schedule revision only", () => {
+  const original = { schedule_history: [] };
+  const rescheduled = { schedule_history: [{}] };
+  const next = { schedule_revision: 1, status: "pending" };
+  assert.equal(isScheduleBehind(original, next), true);
+  assert.equal(matchingBookingProgress(original, next), null);
+  assert.equal(isScheduleBehind(rescheduled, next), false);
+  assert.equal(matchingBookingProgress(rescheduled, next), next);
+  assert.equal(matchingBookingProgress(rescheduled, { schedule_revision: 0 }), null);
+});

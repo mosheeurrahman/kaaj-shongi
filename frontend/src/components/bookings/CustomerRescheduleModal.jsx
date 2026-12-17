@@ -5,9 +5,10 @@ import { useProviderAvailability } from "../../hooks/useProviderAvailability.js"
 import { updateCustomerBooking } from "../../services/schedulingService.js";
 import { formatBookingAmount } from "../../utils/bookingFormatting.js";
 import { estimateReschedule, normalizeSlots } from "../../utils/bookingSchedule.js";
+import { isBookingAccessError } from "../../utils/bookingAccess.js";
 import "./CustomerRescheduleModal.css";
 
-export default function CustomerRescheduleModal({ details, triggerRef, onClose, onSuccess }) {
+export default function CustomerRescheduleModal({ details, triggerRef, onClose, onSuccess, onAccessDenied }) {
   const { booking, services } = details;
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
@@ -26,6 +27,10 @@ export default function CustomerRescheduleModal({ details, triggerRef, onClose, 
     || JSON.stringify(selectedSlots) !== JSON.stringify(normalizeSlots(booking.slot_numbers));
   const canSubmit = availability.validDate && selectedSlots.length > 0 && changed && !availability.isLoading;
   const estimate = estimateReschedule(services, details, booking.slot_count, selectedSlots.length);
+
+  useEffect(() => {
+    if (isBookingAccessError(availability.error)) onAccessDenied?.(availability.error);
+  }, [availability.error, onAccessDenied]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -48,6 +53,10 @@ export default function CustomerRescheduleModal({ details, triggerRef, onClose, 
       const updated = await updateCustomerBooking(booking.booking_id, { appointment_date: date, slot_numbers: selectedSlots });
       onSuccess(updated);
     } catch (requestError) {
+      if (isBookingAccessError(requestError) && onAccessDenied) {
+        onAccessDenied(requestError);
+        return;
+      }
       if (requestError.status === 409) {
         availability.refresh(Array.isArray(requestError.detail?.unavailable_slots) ? requestError.detail.unavailable_slots : []);
       }
