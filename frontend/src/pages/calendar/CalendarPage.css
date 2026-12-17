@@ -4,6 +4,10 @@
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  inline-size: 100%;
+  max-inline-size: 76rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
 }
 
 .cal-header h1 {
@@ -261,9 +265,13 @@
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: capitalize;
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
 }
 
-.cal-status-pill--accepted {
+.cal-status-pill--accepted,
+.cal-status-pill--on_the_way,
+.cal-status-pill--in_progress {
   background: var(--color-booking-accepted-background);
   color: var(--color-booking-accepted-text);
 }
@@ -271,6 +279,12 @@
 .cal-status-pill--pending {
   background: var(--color-booking-pending-background);
   color: var(--color-booking-pending-text);
+}
+
+.cal-status-pill--cancelled,
+.cal-status-pill--declined {
+  background: var(--color-booking-closed-background);
+  color: var(--color-booking-closed-text);
 }
 
 .cal-sync-pill {

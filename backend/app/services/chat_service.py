@@ -544,7 +544,7 @@ async def send_attachment_message(
         validated_files.append((content, content_type, extension))
 
     bucket = supabase.storage.from_("problem_image")
-    uploaded_paths: list[str] = []
+    uploaded_paths: list[tuple[str, str]] = []
 
     try:
         for content, content_type, extension in validated_files:

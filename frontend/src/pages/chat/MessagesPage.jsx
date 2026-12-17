@@ -316,7 +316,12 @@ export default function MessagesPage() {
                     <button
                       type="button"
                       className={`chat-conv-item ${isSelected ? "is-active" : ""}`}
-                      onClick={() => setSelectedId(conv.conversation_id)}
+                      onClick={() => {
+                        if (conv.conversation_id !== selectedId) {
+                          setLoadingMessages(true);
+                          setSelectedId(conv.conversation_id);
+                        }
+                      }}
                       aria-current={isSelected ? "true" : undefined}
                     >
                       <div className="chat-conv-item__top">

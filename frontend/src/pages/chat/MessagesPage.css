@@ -4,6 +4,10 @@
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
+  inline-size: 100%;
+  max-inline-size: 76rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
 }
 
 .chat-sr-only {
@@ -150,8 +154,13 @@
   font-size: 0.7rem;
   font-weight: 700;
   text-transform: capitalize;
-  background: var(--color-surface-service-detail);
+  background: var(--color-surface-secondary);
   color: var(--color-text-primary);
+}
+
+.chat-status-badge--pending {
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
 }
 
 .chat-status-badge--accepted,

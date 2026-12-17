@@ -1,8 +1,6 @@
 // Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad)
 
-import { getJson, postForm, postJson } from "./api.js";
-
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+import { apiWebSocketUrl, getJson, postForm, postJson } from "./api.js";
 
 export function fetchConversations(signal) {
   return getJson("/api/chat/conversations", { authenticated: true, signal });
@@ -43,6 +41,5 @@ export function sendAttachmentMessage(conversationId, body, files) {
 }
 
 export function buildChatWebSocketUrl(conversationId) {
-  const wsBase = API_URL.replace(/^http/i, "ws");
-  return `${wsBase}/api/chat/ws/${encodeURIComponent(conversationId)}`;
+  return apiWebSocketUrl(`/api/chat/ws/${encodeURIComponent(conversationId)}`);
 }

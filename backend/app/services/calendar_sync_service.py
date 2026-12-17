@@ -3,6 +3,7 @@
 import logging
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from app.core.booking_schedule import (
     appointment_start_sql,
 )
 from app.database import AsyncSessionLocal
+from app.services.booking_pricing_service import pricing
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +75,17 @@ def _slot_labels(slot_numbers: list[int]) -> str:
             s_t, e_t = SLOTS[slot]
             parts.append(f"Slot {slot} ({s_t.strftime('%I:%M %p')} - {e_t.strftime('%I:%M %p')})")
     return ", ".join(parts) if parts else "Scheduled Slot"
+
+
+def _booking_total_amount(booking: dict) -> float:
+    slot_count = len(booking["slot_numbers"] or [1])
+    amounts = pricing(
+        Decimal(str(booking["subtotal"] or 0)),
+        slot_count,
+        platform_fee=Decimal(str(booking["platform_fee"])) if booking["platform_fee"] is not None else None,
+        tax_amount=Decimal(str(booking["tax_amount"])) if booking["tax_amount"] is not None else None,
+    )
+    return float(amounts["final_total"])
 
 
 def build_google_connect_url(account_type: str, account_id: str) -> str:
@@ -309,7 +322,7 @@ async def get_personal_appointments(
     appointments = []
     for row in result.mappings().all():
         start_str, end_str = _slot_window_strings(row["slot_numbers"])
-        total_amount = float(row["subtotal"]) + float(row["platform_fee"]) + float(row["tax_amount"])
+        total_amount = _booking_total_amount(row)
         appointments.append(
             {
                 "booking_id": row["booking_id"],
@@ -375,7 +388,7 @@ def _build_google_event_payload(booking: dict, viewer_role: str) -> dict:
     services_label = ", ".join(service_list) if service_list else "Service Appointment"
     start_iso, end_iso = _slot_datetimes_iso(booking["appointment_date"], booking["slot_numbers"])
     slots_label = _slot_labels(booking["slot_numbers"])
-    total_amount = float(booking["subtotal"]) + float(booking["platform_fee"]) + float(booking["tax_amount"])
+    total_amount = _booking_total_amount(booking)
 
     counterparty_line = (
         f"Provider: {booking['provider_name']}"
