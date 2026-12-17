@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
+import { assistantPath } from "../../routes/assistantPath.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
 import { landingPaths } from "../../routes/landingPath.js";
 import { getJson } from "../../services/api.js";
@@ -105,6 +106,10 @@ export default function Sidebar({ isOpen, onNavigate }) {
 
           <NavLink to="/search" className={navLinkClass} onClick={onNavigate}>
             Search
+          </NavLink>
+
+          <NavLink to={assistantPath} className={navLinkClass} onClick={onNavigate}>
+            AI Assistant
           </NavLink>
 
           <NavLink to="/calendar" className={navLinkClass} onClick={onNavigate}>

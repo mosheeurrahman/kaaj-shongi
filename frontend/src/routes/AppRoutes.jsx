@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import DashboardLayout from "../layouts/DashboardLayout.jsx";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
+import CustomerAssistantPage from "../pages/assistant/CustomerAssistantPage.jsx";
 import LoginPage from "../pages/auth/LoginPage.jsx";
 import SignupPage from "../pages/auth/SignupPage.jsx";
 import CustomerBookingDetailsPage from "../pages/bookings/CustomerBookingDetailsPage.jsx";
@@ -22,6 +23,7 @@ import ServiceDetailsPage from "../pages/services/ServiceDetailsPage.jsx";
 import ProtectedRoute from "./ProtectedRoute.jsx";
 import PublicRoute from "./PublicRoute.jsx";
 import RoleRoute from "./RoleRoute.jsx";
+import { assistantPath } from "./assistantPath.js";
 import { bookingPaths } from "./bookingPaths.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
 
@@ -46,6 +48,7 @@ export default function AppRoutes() {
         <Route element={<RoleRoute />}>
           <Route element={<DashboardLayout title="Dashboard" />}>
             <Route path={landingPaths.customer} element={<CustomerHomePage />} />
+            <Route path={assistantPath} element={<CustomerAssistantPage />} />
             <Route path="/search" element={<MarketplaceSearchPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/providers/:providerId" element={<PublicProviderProfilePage />} />

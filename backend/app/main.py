@@ -27,6 +27,7 @@ app.add_middleware(
     allow_origins=settings.frontend_urls,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 
 app.include_router(router)
