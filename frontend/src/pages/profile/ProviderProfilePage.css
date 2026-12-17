@@ -65,16 +65,32 @@
   font-weight: 700;
 }
 
-.provider-profile__identity h2 {
+.provider-profile__identity-info h2 {
   margin: 0 0 7px;
   color: var(--color-text-primary);
   font-size: 22px;
 }
 
-.provider-profile__identity p {
-  margin: 0;
+.provider-profile__identity-info > p {
+  margin: 0 0 12px;
   color: var(--color-text-accent);
   font-size: 14px;
+}
+
+.provider-profile__picture-button {
+  display: inline-block;
+  color: var(--color-text-accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.provider-profile__picture-button:hover {
+  text-decoration: underline;
+}
+
+.provider-profile__picture-button input {
+  display: none;
 }
 
 .provider-profile__details {
@@ -107,12 +123,129 @@
   grid-column: 1 / -1;
 }
 
+.provider-profile__actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.provider-profile__view-actions {
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--color-border-profile-divider);
+}
+
+.provider-profile__save-button,
+.provider-profile__cancel-button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 11px 22px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.provider-profile__save-button {
+  background: var(--color-text-primary);
+  color: #fff;
+}
+
+.provider-profile__save-button:hover {
+  opacity: 0.9;
+}
+
+.provider-profile__cancel-button {
+  background: transparent;
+  border-color: var(--color-border-provider);
+  color: var(--color-text-primary);
+}
+
+.provider-profile__cancel-button:hover {
+  background: var(--color-surface-provider-avatar);
+}
+
+.provider-profile__save-button:disabled,
+.provider-profile__cancel-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.provider-profile__form {
+  padding-top: 28px;
+}
+
+.provider-profile__form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.provider-profile__input-group {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  color: var(--color-text-profile-label);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.provider-profile__input-group--full {
+  grid-column: 1 / -1;
+}
+
+.provider-profile__input-group input,
+.provider-profile__input-group textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-provider);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  color: var(--color-text-profile-value);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  outline: none;
+}
+
+.provider-profile__input-group input:focus,
+.provider-profile__input-group textarea:focus {
+  border-color: var(--color-text-accent);
+  box-shadow: 0 0 0 3px var(--color-shadow-brand-soft);
+}
+
+.provider-profile__input-group textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+.provider-profile__input-group small {
+  color: var(--color-text-provider-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.provider-profile__error,
+.provider-profile__success {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
 .provider-profile__error {
-  padding: 16px;
   background: var(--color-error-profile-background);
   border: 1px solid var(--color-error-profile-border);
-  border-radius: 8px;
   color: var(--color-error-profile);
+}
+
+.provider-profile__success {
+  background: #edf7ee;
+  border: 1px solid #b8dfbd;
+  color: #276738;
 }
 
 @media (max-width: 650px) {
@@ -124,16 +257,27 @@
     padding: 20px;
   }
 
-  .provider-profile__details {
+  .provider-profile__details,
+  .provider-profile__form-grid {
     grid-template-columns: 1fr;
     gap: 22px;
   }
 
-  .provider-profile__field--full {
+  .provider-profile__field--full,
+  .provider-profile__input-group--full {
     grid-column: auto;
   }
 
   .provider-profile__heading h1 {
     font-size: 25px;
+  }
+
+  .provider-profile__actions {
+    flex-wrap: wrap;
+  }
+
+  .provider-profile__save-button,
+  .provider-profile__cancel-button {
+    flex: 1;
   }
 }

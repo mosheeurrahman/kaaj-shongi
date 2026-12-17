@@ -51,6 +51,7 @@ export default function AppRoutes() {
             <Route path="/providers/:providerId" element={<PublicProviderProfilePage />} />
             <Route path={landingPaths.provider} element={<ProviderDashboardPage />} />
             <Route path="/provider/services" element={<ProviderServicesPage />} />
+            <Route path="/provider/services/:serviceId" element={<ServiceDetailsPage />} />
             <Route path="/provider/services/:serviceId/edit" element={<ProviderEditServicePage />} />
             <Route path="/services/create" element={<ProviderCreateServicePage />} />
             <Route path="/services/:serviceId" element={<ServiceDetailsPage />} />

@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getJson } from "../../services/api.js";
+import { deleteJson, getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import "./ProviderServicesPage.css";
 
@@ -21,6 +21,35 @@ export default function ProviderServicesPage() {
   const [services, setServices] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [deletingServiceId, setDeletingServiceId] = useState(null);
+
+  async function handleDeleteService(serviceId, serviceName) {
+    const confirmed = window.confirm(
+    `Are you sure you want to delete "${serviceName}"?`
+    );
+
+    if (!confirmed) return;
+
+    setDeletingServiceId(serviceId);
+    setError("");
+
+    try {
+      await deleteJson(`/api/services/${serviceId}`, {
+        authenticated: true,
+      });
+
+      setServices((currentServices) =>
+        currentServices.filter(
+          (service) => service.service_id !== serviceId
+        )
+      );
+    } catch (err) {
+      setError(err.message || "Unable to delete this service.");
+    } finally {
+      setDeletingServiceId(null);
+    }
+  }
 
   useEffect(() => {
     if (!account?.id || account.role !== "provider") {
@@ -161,6 +190,18 @@ export default function ProviderServicesPage() {
                   >
                    Edit Service →
                 </Link>
+                <button
+  type="button"
+  className="my-services__delete-button"
+  onClick={() =>
+    handleDeleteService(service.service_id, service.service_name)
+  }
+  disabled={deletingServiceId === service.service_id}
+>
+  {deletingServiceId === service.service_id
+    ? "Deleting..."
+    : "Delete Service"}
+</button>
                 </div>
               </article>
             ))}

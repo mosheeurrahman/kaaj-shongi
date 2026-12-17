@@ -2,10 +2,16 @@
 
 import { useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
+import ProviderDiscoveryMap from "../../components/discovery/ProviderDiscoveryMap.jsx";
+import { useAuth } from "../../hooks/useAuth.js";
+import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
 import { getJson } from "../../services/api.js";
 import "./MarketplaceSearchPage.css";
+import "../../components/discovery/ProviderDiscovery.css";
 
 const PAGE_SIZE = 12;
+const DEFAULT_RADIUS_KM = 10;
 
 function formatPrice(value) {
   const num = Number(value);
@@ -14,6 +20,8 @@ function formatPrice(value) {
 
 export default function MarketplaceSearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { account } = useAuth();
+  const discoveryLocation = useDiscoveryLocation();
 
   const keywordId = useId();
   const categoryId = useId();
@@ -23,6 +31,7 @@ export default function MarketplaceSearchPage() {
 
   const [tab, setTab] = useState("services");
   const [categories, setCategories] = useState([]);
+  const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
 
   const [keyword, setKeyword] = useState(() => searchParams.get("keyword") || "");
   const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get("category_id") || "");
@@ -43,6 +52,25 @@ export default function MarketplaceSearchPage() {
   const [hasNext, setHasNext] = useState(false);
   const [status, setStatus] = useState("loading");
   const [priceError, setPriceError] = useState("");
+
+  const showProviderDiscovery = tab === "providers" && account?.role === "customer";
+  const nearbyLocation = showProviderDiscovery && discoveryLocation.isLocationFilterEnabled
+    ? discoveryLocation.location
+    : null;
+  const nearbyParams = nearbyLocation ? new URLSearchParams({
+    latitude: String(nearbyLocation.latitude),
+    longitude: String(nearbyLocation.longitude),
+    radius_km: String(radiusKm),
+  }).toString() : "";
+  const [previousNearbyParams, setPreviousNearbyParams] = useState(nearbyParams);
+
+  if (nearbyParams !== previousNearbyParams) {
+    // Reset pagination before the effect requests results for the new nearby search.
+    setPreviousNearbyParams(nearbyParams);
+    setOffset(0);
+    setHasNext(false);
+    setStatus("loading");
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,23 +93,25 @@ export default function MarketplaceSearchPage() {
     Object.entries(appliedFilters).forEach(([key, val]) => {
       if (val !== "" && val != null) params.set(key, String(val));
     });
+    new URLSearchParams(nearbyParams).forEach((value, key) => params.set(key, value));
 
     async function loadResults() {
       setStatus("loading");
       try {
         const data = await getJson(`${endpoint}?${params}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
         const list = Array.isArray(data?.[tab]) ? data[tab] : [];
         setItems(list.slice(0, PAGE_SIZE));
         setHasNext(list.length > PAGE_SIZE);
         setStatus("loaded");
       } catch (err) {
-        if (err.name !== "AbortError") setStatus("error");
+        if (!controller.signal.aborted && err.name !== "AbortError") setStatus("error");
       }
     }
 
     loadResults();
     return () => controller.abort();
-  }, [tab, appliedFilters, offset]);
+  }, [tab, appliedFilters, offset, nearbyParams]);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -122,6 +152,10 @@ export default function MarketplaceSearchPage() {
   }
 
   function switchTab(nextTab) {
+    if (nextTab !== tab) {
+      setHasNext(false);
+      setStatus("loading");
+    }
     setTab(nextTab);
     setOffset(0);
   }
@@ -244,6 +278,15 @@ export default function MarketplaceSearchPage() {
         )}
       </section>
 
+      {showProviderDiscovery && (
+        <DiscoveryLocationControls
+          key={account.id}
+          discoveryLocation={discoveryLocation}
+          radiusKm={radiusKm}
+          onRadiusChange={setRadiusKm}
+        />
+      )}
+
       {status === "loading" && (
         <p className="msp-status" role="status">
           Loading {tab}...
@@ -256,7 +299,7 @@ export default function MarketplaceSearchPage() {
       )}
       {status === "loaded" && items.length === 0 && (
         <p className="msp-status" role="status">
-          No matching {tab} found.
+          {nearbyLocation ? `No matching providers found within ${radiusKm} km.` : `No matching ${tab} found.`}
         </p>
       )}
 
@@ -286,6 +329,10 @@ export default function MarketplaceSearchPage() {
         </ul>
       )}
 
+      {status === "loaded" && items.length > 0 && showProviderDiscovery && (
+        <ProviderDiscoveryMap providers={items} />
+      )}
+
       {status === "loaded" && items.length > 0 && tab === "providers" && (
         <ul className="msp-grid">
           {items.map((prov) => (
@@ -299,6 +346,9 @@ export default function MarketplaceSearchPage() {
               <div className="msp-muted">{prov.address || "Dhaka, Bangladesh"}</div>
               <div className="msp-prov-stats">
                 <span>Services: <strong>{prov.service_count}</strong></span>
+                {nearbyLocation && Number.isFinite(prov.distance_km) && (
+                  <span><strong>{prov.distance_km} km away</strong></span>
+                )}
                 {prov.min_price != null && (
                   <span>
                     Price: <strong>{formatPrice(prov.min_price)}</strong>

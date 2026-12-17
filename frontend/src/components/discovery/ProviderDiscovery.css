@@ -1,0 +1,110 @@
+@import "leaflet/dist/leaflet.css";
+
+.discovery-location {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  border-inline-start: 4px solid var(--color-secondary);
+}
+
+.discovery-location h2 {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 1.125rem;
+}
+
+.discovery-location [role="status"] {
+  display: grid;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.discovery-location .msp-error {
+  margin: 0;
+}
+
+.discovery-location__actions,
+.discovery-location__address,
+.discovery-location__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.discovery-location__address {
+  flex: 1 1 24rem;
+  min-inline-size: 0;
+}
+
+.discovery-location__address .msp-field {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+}
+
+.discovery-location__filters {
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--color-border-booking-control);
+}
+
+.discovery-location__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.625rem;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.discovery-location__toggle input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  accent-color: var(--color-input-accent);
+}
+
+.discovery-map {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.discovery-map__canvas {
+  isolation: isolate;
+  inline-size: 100%;
+  block-size: clamp(17rem, 48vw, 28rem);
+  border: 1px solid var(--color-border-provider);
+  border-radius: 0.875rem;
+  background: var(--color-surface-muted);
+}
+
+.discovery-map .leaflet-popup-content-wrapper,
+.discovery-map .leaflet-popup-tip {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+}
+
+.discovery-map .leaflet-popup-content .msp-link {
+  color: var(--color-link-accent);
+}
+
+.discovery-location :focus-visible,
+.discovery-map :focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 36rem) {
+  .discovery-location__actions,
+  .discovery-location__address,
+  .discovery-location__filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .discovery-location__address,
+  .discovery-location__address .msp-field {
+    flex: 0 1 auto;
+  }
+}
