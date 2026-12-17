@@ -1,13 +1,14 @@
-from datetime import datetime
+
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.core.booking_lifecycle import BookingStatus
 from app.schemas.booking_schedule_schema import BookingScheduleResponse, ScheduleChange
 
-BookingStatus = Literal["pending", "accepted", "declined", "cancelled"]
 AccountType = Literal["customer", "provider", "admin"]
 Reason = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[^\x00]+$")
@@ -92,6 +93,15 @@ class BookingDetails(BookingScheduleResponse):
     final_total: Decimal
 
 
+ServiceProgressStatus = Literal["on_the_way", "in_progress", "completed"]
+
+
+class UpdateServiceProgressRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ServiceProgressStatus
+
+
 class BookingStatusUpdate(BaseModel):
     booking_id: UUID
     status: BookingStatus
@@ -113,6 +123,68 @@ class BookingHistoryResponse(BookingStatusUpdate):
     history: list[BookingHistoryRecord]
 
 
+class BookingActivityBase(BaseModel):
+    activity_id: str
+    occurred_at: datetime
+    actor_role: str | None = None
+    actor_id: UUID | None = None
+
+
+class BookingStatusActivity(BookingActivityBase):
+    activity_type: Literal["status_changed"]
+    previous_status: BookingStatus | None = None
+    new_status: BookingStatus
+    reason: str | None = None
+
+
+class BookingScheduleActivity(BookingActivityBase):
+    activity_type: Literal["schedule_changed"]
+    schedule_change: ScheduleChange
+
+
+BookingProgressActivity = Annotated[
+    BookingStatusActivity | BookingScheduleActivity,
+    Field(discriminator="activity_type"),
+]
+
+
+class ProviderProgressEligibility(BaseModel):
+    next_status: ServiceProgressStatus | None = None
+    blocked_reason: str | None = None
+
+
+class BookingProgressSnapshot(BookingStatusUpdate):
+    appointment_at: datetime
+    appointment_date: date
+    slot_numbers: list[int]
+    schedule_revision: int = Field(ge=0)
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    duration_seconds: int | None = Field(default=None, ge=0)
+    activities: list[BookingProgressActivity]
+    provider_progress: ProviderProgressEligibility | None = None
+
+
+class ActiveProviderBooking(BookingSummary):
+    provider_progress: ProviderProgressEligibility
+
+
+class ActiveProviderBookingsResponse(BookingPage):
+    bookings: list[ActiveProviderBooking]
+
+
+class CustomerBookingNotification(BaseModel):
+    id: str
+    booking_id: UUID
+    status: BookingStatus
+    changed_at: datetime
+    service_name: str
+
+
+class CustomerBookingNotificationsResponse(BaseModel):
+    notifications: list[CustomerBookingNotification]
+
+
 class BookingError(BaseModel):
     detail: str
 
@@ -130,6 +202,9 @@ class ProviderBookingSummary(BaseModel):
     total: int
     pending: int
     accepted: int
+    on_the_way: int
+    in_progress: int
+    completed: int
     declined: int
     cancelled: int
 

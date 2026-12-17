@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Link } from "react-router-dom";
-import { formatBookingAmount } from "../../utils/bookingFormatting.js";
+import { bookingStatusLabel, formatBookingAmount } from "../../utils/bookingFormatting.js";
 import BookingSlotDisplay from "./BookingSlotDisplay.jsx";
 import BookingStatus from "./BookingStatus.jsx";
 import ProviderBookingActions from "./ProviderBookingActions.jsx";
@@ -36,7 +36,7 @@ function BookingPagination({ page, pages, onPageChange }) {
   );
 }
 
-export default function ProviderBookingList({ data, status, search, onPageChange, onBookingResult, returnFocusRef }) {
+export default function ProviderBookingList({ data, status, search, onPageChange, onBookingResult, onAccessDenied, returnFocusRef }) {
   const { bookings, page, limit, total, total_pages: pages } = data;
   const first = bookings.length ? (page - 1) * limit + 1 : 0;
   const last = bookings.length ? first + bookings.length - 1 : 0;
@@ -44,7 +44,7 @@ export default function ProviderBookingList({ data, status, search, onPageChange
   return (
     <>
       {bookings.length === 0 ? (
-        <p>{status === "all" ? "No bookings have been assigned to you yet." : `No ${status} bookings match this filter.`}</p>
+        <p>{status === "all" ? "No bookings have been assigned to you yet." : `No bookings match the ${bookingStatusLabel(status)} filter.`}</p>
       ) : (
         <ul className="booking-management__list">
           {bookings.map((booking) => (
@@ -69,6 +69,7 @@ export default function ProviderBookingList({ data, status, search, onPageChange
                 status={booking.status}
                 returnFocusRef={returnFocusRef}
                 onResult={onBookingResult}
+                onAccessDenied={onAccessDenied}
               />
             </li>
           ))}

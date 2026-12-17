@@ -7,6 +7,7 @@ import {
   patchJson,
 } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
+import ProviderActiveBookings from "../../components/bookings/ProviderActiveBookings.jsx";
 import "./ProviderDashboardPage.css";
 
 function formatPrice(price) {
@@ -147,6 +148,7 @@ export default function ProviderDashboardPage() {
         <p className="provider-dashboard__error" role="alert">
           {error}
         </p>
+        <ProviderActiveBookings />
       </main>
     );
   }
@@ -263,6 +265,8 @@ export default function ProviderDashboardPage() {
           <strong>{activeServices.length}</strong>
         </div>
       </section>
+
+      <ProviderActiveBookings />
 
       <section className="provider-dashboard__services">
         <div className="provider-dashboard__section-heading">

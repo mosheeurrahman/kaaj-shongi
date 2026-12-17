@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+
+import { useCallback, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
 import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
 import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
+import BookingRequestError from "../../components/bookings/BookingRequestError.jsx";
+import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
 import { getCustomerBookings } from "../../services/schedulingService.js";
-import { formatBookingAmount, formatBookingTime } from "../../utils/bookingFormatting.js";
+import { bookingStatusLabel, formatBookingAmount, formatBookingTime } from "../../utils/bookingFormatting.js";
+import { isBookingAccessError } from "../../utils/bookingAccess.js";
 import "./CustomerBookingsPage.css";
 
-function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, onBookingResult }) {
+function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, onBookingResult, onAccessDenied }) {
   const status = booking.status?.toLowerCase() || "unknown";
 
   return (
@@ -23,7 +28,7 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
         </div>
 
         <span className={`booking-status booking-status--${status}`}>
-          {status.charAt(0).toUpperCase() + status.slice(1)}
+          {bookingStatusLabel(status)}
         </span>
       </div>
 
@@ -41,7 +46,11 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
             key={service.service_id}
           >
             <span>{service.service_name || "Service"}</span>
-            <BookingServicePrice perSlot={service.agreed_price} slotCount={booking.slot_count} total={service.service_total} />
+            <BookingServicePrice
+              perSlot={service.agreed_price}
+              slotCount={booking.slot_count}
+              total={service.service_total}
+            />
           </div>
         ))}
       </div>
@@ -68,12 +77,14 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
         >
           View Details →
         </Link>
+
         <CustomerBookingActions
           bookingId={booking.booking_id}
           status={status}
           disabled={isRefreshing}
           returnFocusRef={returnFocusRef}
           onResult={onBookingResult}
+          onAccessDenied={onAccessDenied}
         />
       </div>
     </article>
@@ -82,54 +93,51 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
 
 export default function CustomerBookingsPage() {
   const { search } = useLocation();
-  const [bookings, setBookings] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const { accessToken } = useAuth();
   const [notice, setNotice] = useState(null);
+  const [accessFailure, setAccessFailure] = useState(null);
   const bookingsHeading = useRef(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const actionAccessError =
+    accessFailure?.accessToken === accessToken ? accessFailure?.error : null;
 
-    async function loadBookings() {
-      setIsLoading(true);
-      setError("");
+  const denyAccess = useCallback(
+    (error) => setAccessFailure({ accessToken, error }),
+    [accessToken],
+  );
 
-      try {
-        const data = await getCustomerBookings(controller.signal);
+  const request = useBookingRequest(
+    actionAccessError ? null : getCustomerBookings,
+    {
+      keepData: true,
+      refreshIntervalMs: 10000,
+      refreshKey: accessToken,
+    },
+  );
 
-        if (!controller.signal.aborted) {
-          setBookings(
-            Array.isArray(data?.bookings) ? data.bookings : [],
-          );
-        }
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(err.message || "Unable to load your bookings.");
-        }
-      } finally {
-        if (!controller.signal.aborted) setIsLoading(false);
-      }
-    }
+  const { isLoading, retry } = request;
+  const error = actionAccessError ?? request.error;
+  const bookings = request.data?.bookings ?? [];
 
-    loadBookings();
-
-    return () => controller.abort();
-  }, [attempt]);
+  if (!actionAccessError && isBookingAccessError(error)) {
+    denyAccess(error);
+  }
 
   const currentBookings = bookings.filter((booking) =>
-    ["pending", "accepted"].includes(booking.status?.toLowerCase()),
+    ["pending", "accepted", "on_the_way", "in_progress"].includes(
+      booking.status?.toLowerCase(),
+    ),
   );
 
   const previousBookings = bookings.filter((booking) =>
-    ["declined", "cancelled"].includes(booking.status?.toLowerCase()),
+    ["completed", "declined", "cancelled"].includes(
+      booking.status?.toLowerCase(),
+    ),
   );
 
   function handleBookingResult(result) {
     setNotice(result);
-    setIsLoading(true);
-    setAttempt((previous) => previous + 1);
+    retry();
   }
 
   if (isLoading && bookings.length === 0) {
@@ -144,19 +152,11 @@ export default function CustomerBookingsPage() {
     return (
       <main className="customer-bookings-page">
         <h1>My Bookings</h1>
-        <BookingActionNotice notice={notice} />
-
-        <p className="customer-bookings-error" role="alert">
-          {error}
-        </p>
-
-        <button
-          type="button"
-          className="customer-bookings-button"
-          onClick={() => setAttempt((previous) => previous + 1)}
-        >
-          Try Again
-        </button>
+        <BookingRequestError
+          error={error}
+          fallback="Unable to load your bookings."
+          onRetry={retry}
+        />
       </main>
     );
   }
@@ -164,9 +164,12 @@ export default function CustomerBookingsPage() {
   return (
     <main className="customer-bookings-page">
       <div className="customer-bookings-heading">
-        <h1 ref={bookingsHeading} tabIndex={-1}>My Bookings</h1>
+        <h1 ref={bookingsHeading} tabIndex={-1}>
+          My Bookings
+        </h1>
         <p>View and manage your service booking requests.</p>
       </div>
+
       <BookingActionNotice notice={notice} />
 
       <section className="customer-bookings-section">
@@ -190,6 +193,7 @@ export default function CustomerBookingsPage() {
                 isRefreshing={isLoading}
                 returnFocusRef={bookingsHeading}
                 onBookingResult={handleBookingResult}
+                onAccessDenied={denyAccess}
               />
             ))}
           </div>
@@ -206,7 +210,7 @@ export default function CustomerBookingsPage() {
           <div className="customer-bookings-empty">
             <h3>No previous bookings</h3>
             <p>
-              Declined and cancelled booking requests will appear here.
+              Completed, declined, and cancelled bookings will appear here.
             </p>
           </div>
         ) : (

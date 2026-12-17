@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
+import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
+import { isBookingAccessError } from "../../utils/bookingAccess.js";
 import {
   disconnectGoogleCalendar,
   fetchCalendarStatus,
@@ -85,6 +87,14 @@ export default function CalendarPage() {
   const roleBookingBase =
     account?.role === "provider" ? bookingPaths.provider : bookingPaths.customer;
 
+  const showCalendarError = useCallback((error, fallback) => {
+    if (isBookingAccessError(error)) {
+      setCalStatus(null);
+      setAppointments([]);
+    }
+    setError(error.message || fallback);
+  }, []);
+
   const loadCalendarData = useCallback(
     async (signal) => {
       try {
@@ -92,18 +102,19 @@ export default function CalendarPage() {
           fetchCalendarStatus(signal),
           fetchPersonalAppointments({ month: monthParam, includePast, signal }),
         ]);
+        if (signal?.aborted) return;
         setCalStatus(statusRes);
         setAppointments(Array.isArray(apptsRes?.appointments) ? apptsRes.appointments : []);
         setError("");
       } catch (err) {
-        if (err.name !== "AbortError") {
-          setError(err.message || "Failed to load calendar data.");
+        if (!signal?.aborted && err.name !== "AbortError") {
+          showCalendarError(err, "Failed to load calendar data.");
         }
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       }
     },
-    [monthParam, includePast]
+    [monthParam, includePast, showCalendarError]
   );
 
   useEffect(() => {
@@ -194,7 +205,7 @@ export default function CalendarPage() {
       setNotice(res.message);
       await loadCalendarData();
     } catch (err) {
-      setError(err.message || "Failed to sync accepted appointments.");
+      showCalendarError(err, "Failed to sync appointments.");
     } finally {
       setBusyAction("");
     }
@@ -209,7 +220,7 @@ export default function CalendarPage() {
       setNotice(res.message);
       await loadCalendarData();
     } catch (err) {
-      setError(err.message || "Failed to sync appointment.");
+      showCalendarError(err, "Failed to sync appointment.");
     } finally {
       setBusyAction("");
     }
@@ -232,7 +243,7 @@ export default function CalendarPage() {
         <div>
           <h1>Personal Appointment Calendar</h1>
           <p>
-            Track your upcoming KaajShongi appointments and synchronize accepted bookings with Google Calendar.
+            Track your KaajShongi appointments and synchronize them with Google Calendar.
           </p>
         </div>
       </header>
@@ -267,7 +278,7 @@ export default function CalendarPage() {
                 disabled={busyAction !== ""}
                 onClick={handleSyncAll}
               >
-                {busyAction === "sync-all" ? "Syncing..." : "Sync Accepted Bookings"}
+                {busyAction === "sync-all" ? "Syncing..." : "Sync Appointments"}
               </button>
               <button
                 type="button"
@@ -399,7 +410,7 @@ export default function CalendarPage() {
                 <li key={appt.booking_id} className="cal-appt-item">
                   <div className="cal-appt-item__top">
                     <span className={`cal-status-pill cal-status-pill--${appt.status}`}>
-                      {appt.status}
+                      {bookingStatusLabel(appt.status)}
                     </span>
                     {appt.google_synced && (
                       <span className="cal-sync-pill">Synced to Google Calendar</span>
@@ -438,7 +449,7 @@ export default function CalendarPage() {
                       View Booking
                     </Link>
 
-                    {calStatus?.connected && appt.status === "accepted" && !appt.google_synced && (
+                    {calStatus?.connected && appt.google_sync_eligible && !appt.google_synced && (
                       <button
                         type="button"
                         className="cal-btn cal-btn--primary"

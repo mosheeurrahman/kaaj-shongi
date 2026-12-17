@@ -37,6 +37,7 @@ class CalendarAppointmentItem(BaseModel):
     counterparty_name: str
     total_amount: float
     google_synced: bool
+    google_sync_eligible: bool
     google_event_id: str | None = None
 
 

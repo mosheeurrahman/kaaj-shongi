@@ -5,6 +5,9 @@ const counts = [
   ["total", "Total Bookings"],
   ["pending", "Pending"],
   ["accepted", "Accepted"],
+  ["on_the_way", "On the Way"],
+  ["in_progress", "In Progress"],
+  ["completed", "Completed"],
   ["declined", "Declined"],
   ["cancelled", "Cancelled"],
 ];
