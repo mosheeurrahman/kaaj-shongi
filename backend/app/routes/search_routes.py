@@ -61,6 +61,9 @@ async def list_and_filter_providers(
     service_name: str | None = Query(default=None, description="Filter by service name"),
     min_price: float | None = Query(default=None, ge=0, description="Minimum service price"),
     max_price: float | None = Query(default=None, ge=0, description="Maximum service price"),
+    latitude: float | None = Query(default=None, ge=-90, le=90),
+    longitude: float | None = Query(default=None, ge=-180, le=180),
+    radius_km: float = Query(default=10, gt=0, le=500),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -74,6 +77,9 @@ async def list_and_filter_providers(
         max_price=max_price,
         limit=limit,
         offset=offset,
+	latitude=latitude,
+        longitude=longitude,
+        radius_km=radius_km,
     )
 
 

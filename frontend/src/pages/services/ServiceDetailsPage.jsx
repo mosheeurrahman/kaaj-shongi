@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { getLandingPath, landingPaths } from "../../routes/landingPath.js";
@@ -19,7 +19,11 @@ function formatPrice(price) {
 
 export default function ServiceDetailsPage() {
   const { serviceId } = useParams();
+  const { pathname } = useLocation();
   const { account } = useAuth();
+
+  const isProviderView = pathname.startsWith("/provider/services/");
+
   const landingPath = getLandingPath(account?.role) ?? "/";
   const backLabel = landingPath === landingPaths.customer
     ? "Back to Home"
@@ -42,14 +46,30 @@ export default function ServiceDetailsPage() {
       setPortfolio([]);
 
       try {
-        const [serviceData, portfolioData] = await Promise.all([
-          getJson(`/api/services/${serviceId}`),
-          getJson(`/api/services/${serviceId}/portfolio`),
-        ]);
+        if (isProviderView) {
+          const serviceData = await getJson(
+            `/api/provider/services/${serviceId}`,
+            { authenticated: true }
+          );
 
-        if (isCurrent) {
-          setService(serviceData);
-          setPortfolio(Array.isArray(portfolioData) ? portfolioData : []);
+          if (isCurrent) {
+            setService(serviceData);
+            setPortfolio(
+              Array.isArray(serviceData.portfolio)
+                ? serviceData.portfolio
+                : []
+            );
+          }
+        } else {
+          const [serviceData, portfolioData] = await Promise.all([
+            getJson(`/api/services/${serviceId}`),
+            getJson(`/api/services/${serviceId}/portfolio`),
+          ]);
+
+          if (isCurrent) {
+            setService(serviceData);
+            setPortfolio(Array.isArray(portfolioData) ? portfolioData : []);
+          }
         }
       } catch (err) {
         if (isCurrent) {
@@ -67,7 +87,7 @@ export default function ServiceDetailsPage() {
     return () => {
       isCurrent = false;
     };
-  }, [serviceId]);
+  }, [serviceId, isProviderView]);
 
   if (isLoading) {
     return (
@@ -106,6 +126,15 @@ export default function ServiceDetailsPage() {
             )}
 
             <h1>{service.service_name}</h1>
+
+            {isProviderView && (
+              <p>
+                Service status:{" "}
+                <strong>
+                  {service.active ? "Active" : "Deactivated"}
+                </strong>
+              </p>
+            )}
 
             <p className="service-details-provider">
               Provided by <strong>{service.provider_name}</strong>
