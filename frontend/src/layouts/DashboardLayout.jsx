@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useMatch } from "react-router-dom";
 import DashboardHeader from "../components/dashboard/DashboardHeader.jsx";
 import Sidebar from "../components/dashboard/Sidebar.jsx";
+import { assistantPath } from "../routes/assistantPath.js";
 import { bookingPaths } from "../routes/bookingPaths.js";
 import { landingPaths } from "../routes/landingPath.js";
 import "./DashboardLayout.css";
@@ -19,13 +20,15 @@ export default function DashboardLayout({ title }) {
 
   const isOverlayOpen = isMobile && isSidebarOpen;
 
-  const pageTitle = isCustomerBookings
+  let pageTitle = isCustomerBookings
     ? "My Bookings"
     : location.pathname.endsWith("/book")
       ? "Book Service"
       : location.pathname.startsWith("/services/")
         ? "Service Details"
         : isCustomerHome ? "Home" : title;
+
+  if (location.pathname === assistantPath) pageTitle = "AI Assistant";
 
   useEffect(() => {
     const media = window.matchMedia(mobileQuery);

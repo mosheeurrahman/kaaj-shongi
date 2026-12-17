@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.routes.assistant_routes import router as assistant_router
 from app.routes.booking_request_routes import router as booking_request_router
 from app.routes.health_routes import router as health_router
 from app.routes.auth_routes import router as auth_router
@@ -38,3 +39,4 @@ router.include_router(calendar_router)
 router.include_router(location_router)
 router.include_router(provider_profile_router)
 router.include_router(provider_service_router)
+router.include_router(assistant_router)

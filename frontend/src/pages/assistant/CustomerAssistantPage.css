@@ -1,0 +1,317 @@
+.assistant-page {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: 1rem;
+  height: 100%;
+  min-height: 33rem;
+  max-width: 83rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.assistant-history,
+.assistant-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.assistant-history {
+  gap: 0.85rem;
+  padding: 1rem;
+  background: var(--color-surface-booking-note);
+}
+
+.assistant-history__header,
+.assistant-chat__header,
+.assistant-composer__actions,
+.assistant-history__pager,
+.assistant-recommendation__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.assistant-history h2,
+.assistant-chat h2,
+.assistant-chat h3,
+.assistant-chat p,
+.assistant-history p {
+  margin: 0;
+}
+
+.assistant-history h2,
+.assistant-chat__header h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.assistant-history__list,
+.assistant-recommendations ul {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.assistant-history__list {
+  overflow: auto;
+  align-content: start;
+}
+
+.assistant-history__item {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.assistant-history__item[aria-current="true"],
+.assistant-history__item:hover:not(:disabled) {
+  border-color: var(--color-border-booking);
+  background: var(--color-surface);
+}
+
+.assistant-history__item time,
+.assistant-note,
+.assistant-composer__actions span {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.assistant-chat {
+  overflow: hidden;
+  box-shadow: 0 0.5rem 1.5rem var(--color-shadow-brand-soft);
+}
+
+.assistant-chat__header {
+  padding: 0.85rem clamp(0.8rem, 2.5vw, 1.5rem);
+  border-bottom: 1px solid var(--color-border-booking);
+}
+
+.assistant-chat > .assistant-note,
+.assistant-chat > .assistant-feedback {
+  margin: 0.8rem;
+}
+
+.assistant-chat__messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  padding: clamp(0.8rem, 2.5vw, 1.5rem);
+  overflow: auto;
+}
+
+.assistant-empty {
+  display: grid;
+  gap: 0.55rem;
+  align-content: center;
+  justify-items: center;
+  flex: 1;
+  min-height: 12rem;
+  padding: 1.25rem;
+  text-align: center;
+}
+
+.assistant-empty h2 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  line-height: 1.15;
+}
+
+.assistant-empty p {
+  max-width: 40ch;
+  color: var(--color-text-secondary);
+}
+
+.assistant-message {
+  display: grid;
+  gap: 0.65rem;
+  width: fit-content;
+  max-width: min(88%, 44rem);
+  overflow-wrap: anywhere;
+}
+
+.assistant-message[data-role="customer"] {
+  align-self: flex-end;
+}
+
+.assistant-message__bubble {
+  padding: 0.8rem 1rem;
+  border-radius: 1rem 1rem 1rem 0.3rem;
+  background: var(--color-surface-secondary);
+  color: var(--color-text-primary);
+}
+
+.assistant-message[data-role="customer"] .assistant-message__bubble {
+  border-radius: 1rem 1rem 0.3rem 1rem;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+
+.assistant-message__author {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.8rem;
+}
+
+.assistant-message__text {
+  white-space: pre-wrap;
+}
+
+.assistant-message__guidance {
+  margin: 0.55rem 0 0;
+}
+
+.assistant-message__guidance ul,
+ul.assistant-message__guidance {
+  margin-block-end: 0;
+  padding-inline-start: 1.2rem;
+}
+
+.assistant-recommendations h3 {
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+}
+
+.assistant-recommendation {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-button);
+}
+
+.assistant-recommendation__heading span {
+  color: var(--color-text-accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.assistant-recommendation p {
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+}
+
+.assistant-recommendation a,
+.assistant-note a {
+  justify-self: start;
+  color: var(--color-link);
+  font-weight: 700;
+}
+
+.assistant-composer {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.8rem clamp(0.8rem, 2.5vw, 1.5rem);
+  border-top: 1px solid var(--color-border-booking);
+  background: var(--color-surface-booking-note);
+}
+
+.assistant-composer label {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.assistant-composer textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  max-height: 9rem;
+  padding: 0.7rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.assistant-feedback {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+  padding: 0.7rem;
+  border-radius: var(--radius-button);
+  background: var(--color-error-booking-background);
+  color: var(--color-error-booking);
+  font-size: 0.9rem;
+}
+
+.assistant-button {
+  flex-shrink: 0;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.assistant-button:hover:not(:disabled) {
+  background: var(--color-surface-secondary);
+}
+
+.assistant-button--primary {
+  border-color: var(--color-button-primary);
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
+}
+
+.assistant-button--primary:hover:not(:disabled) {
+  background: var(--color-button-primary-hover);
+}
+
+.assistant-button--delete {
+  color: var(--color-error-booking);
+}
+
+.assistant-button:disabled,
+.assistant-history__item:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.assistant-page :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.assistant-chat__messages:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 900px) {
+  .assistant-page {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .assistant-history__list {
+    max-height: 9rem;
+  }
+
+  .assistant-chat__messages {
+    min-height: 14rem;
+    max-height: 58dvh;
+  }
+
+  .assistant-message {
+    max-width: 96%;
+  }
+}

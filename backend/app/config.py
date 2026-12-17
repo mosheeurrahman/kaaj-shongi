@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:5000/api/calendar/google/callback"
 
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.1-flash-lite"
+
     @property
     def frontend_urls(self) -> list[str]:
         return [u.strip() for u in self.frontend_url.split(",") if u.strip()]
