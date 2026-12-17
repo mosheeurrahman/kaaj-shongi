@@ -12,6 +12,7 @@ from app.core.booking_schedule import MINIMUM_NOTICE_MINUTES, appointment_start_
 from app.database import engine
 from app.services.booking_pricing_service import booked_prices, pricing
 from app.services.calendar_sync_service import remove_booking_from_calendars, sync_booking_accepted
+from app.services.chat_service import ensure_conversation_for_booking
 from app.services.scheduling_service import (
     cancellation_restriction,
     clock,
@@ -319,6 +320,7 @@ async def accept_booking(booking_id, account):
             connection, booking_id, "accepted", account, instant, previous_status=booking["status"],
         )
     await sync_booking_accepted(booking_id)
+    await ensure_conversation_for_booking(booking_id)
     return updated
 
 
