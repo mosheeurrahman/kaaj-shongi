@@ -12,6 +12,7 @@ async function request(path, {
   authenticated = false,
   headers: additionalHeaders = {},
   signal,
+  responseType = "json",
 } = {}) {
   const headers = { ...additionalHeaders };
 
@@ -41,6 +42,8 @@ async function request(path, {
     signal,
   });
 
+  if (response.ok && responseType === "blob") return response.blob();
+
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
@@ -60,6 +63,10 @@ async function request(path, {
 
 export function getJson(path, options = {}) {
   return request(path, { ...options, method: "GET" });
+}
+
+export function getBlob(path, options = {}) {
+  return request(path, { ...options, method: "GET", responseType: "blob" });
 }
 
 export function postJson(path, body, options = {}) {

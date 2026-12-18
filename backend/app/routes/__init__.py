@@ -10,6 +10,7 @@ from app.routes.payment_routes import router as payment_router
 from app.routes.service_routes import router as service_router
 from app.routes.customer_routes import router as customer_router
 from app.routes.portfolio_routes import router as portfolio_router
+from app.routes.provider_earnings_routes import router as provider_earnings_router
 from app.routes.provider_service_routes import router as provider_service_router
 # Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
 from app.routes.search_routes import router as search_router
@@ -48,5 +49,6 @@ router.include_router(chat_router)
 router.include_router(review_router)
 router.include_router(location_router)
 router.include_router(provider_profile_router)
+router.include_router(provider_earnings_router)
 router.include_router(provider_service_router)
 router.include_router(assistant_router)
