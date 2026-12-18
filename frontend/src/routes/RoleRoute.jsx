@@ -3,11 +3,14 @@ import { useAuth } from "../hooks/useAuth.js";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
 import { assistantPath } from "./assistantPath.js";
 import { bookingPaths } from "./bookingPaths.js";
+import { earningsPath } from "./earningsPath.js";
 import { landingPaths } from "./landingPath.js";
 import { transactionPaths } from "./transactionPaths.js";
 
 const roleRestrictedRoutes = [
   { path: assistantPath, role: "customer" },
+  { path: earningsPath, role: "provider" },
+  { path: `${earningsPath}/jobs/:bookingId`, role: "provider" },
   { path: "/services/:serviceId/book", role: "customer" },
   ...Object.entries(landingPaths).map(([role, path]) => ({ path, role })),
   ...Object.entries(transactionPaths).map(([role, path]) => ({ path, role })),

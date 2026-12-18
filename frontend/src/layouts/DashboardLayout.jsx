@@ -4,6 +4,7 @@ import Sidebar from "../components/dashboard/Sidebar.jsx";
 import { useDashboardSidebar } from "../hooks/useDashboardSidebar.js";
 import { assistantPath } from "../routes/assistantPath.js";
 import { bookingPaths } from "../routes/bookingPaths.js";
+import { earningsPath } from "../routes/earningsPath.js";
 import { landingPaths } from "../routes/landingPath.js";
 import "./DashboardLayout.css";
 
@@ -13,6 +14,7 @@ export default function DashboardLayout({ title }) {
   const isCustomerHome = useMatch(landingPaths.customer);
   const isCustomerBookings = useMatch(`${bookingPaths.customer}/*`);
   const isProviderBookings = useMatch(`${bookingPaths.provider}/*`);
+  const isProviderEarnings = useMatch(`${earningsPath}/*`);
 
   let pageTitle = isCustomerBookings
     ? "My Bookings"
@@ -23,6 +25,7 @@ export default function DashboardLayout({ title }) {
         : isCustomerHome ? "Home" : title;
 
   if (location.pathname === assistantPath) pageTitle = "AI Assistant";
+  if (isProviderEarnings) pageTitle = "Earnings";
 
   return (
     <div className="dashboard-layout" data-sidebar-open={isSidebarOpen}>

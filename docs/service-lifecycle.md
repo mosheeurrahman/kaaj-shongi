@@ -77,7 +77,26 @@ The provider starts and finishes the work before payment. Finishing moves the bo
 
 If a customer returns from Stripe before the webhook arrives, **Check payment status** calls `POST /api/payments/bookings/{booking_id}/checkout-session/check`. For a finished Checkout Session, FastAPI looks for the original event using its Stripe Sandbox key and processes it with the same duplicate protection as the webhook. If Stripe no longer returns the event, check it in the Stripe Dashboard and redeliver it if available. An old reservation without a Stripe session ID requires operator review before starting another payment.
 
-For a fresh database, apply the migrations in filename order through `012_checkout_cancellation.sql`. If the payment tables already exist, apply `012_checkout_cancellation.sql` before starting this version of FastAPI.
+The checkout flow requires migrations `011_booking_payments.sql` and `012_checkout_cancellation.sql`, applied in filename order.
+
+## Provider earnings API
+
+Apply `014_provider_earnings.sql` after migration 013 and before starting the backend with Feature 4.2. Pause checkout and refund writers during the upgrade so the backfill and the new event handlers cover every confirmation. Historical earnings are backfilled at 0% provider commission, using the category assignments available during migration. Set `PROVIDER_COMMISSION_BPS` to configure the rate for new earnings. For example, `500` applies a 5% provider commission. The default is `0`.
+
+All endpoints under `/api/provider/earnings` require a provider account. Monetary fields use whole poisha in BDT and represent simulated payments.
+
+| GET path | Response |
+| --- | --- |
+| `/summary` | Lifetime and filtered amounts, paid completed-job counts, average net earnings per paid completed job, and the filtered count of all completed jobs |
+| `/series?period=day` | Earnings grouped by `day`, `week`, or `month` for periods with activity. Weeks start on Monday. |
+| `/categories?limit=10` | Categories ranked by net earnings, with gross, commission, refund, and job counts |
+| `/history?page=1&limit=20` | Paginated booking earnings, payment status, and checkout and refund references |
+| `/jobs/{booking_id}` | Earnings breakdown by category and the original customer charge, including tax and checkout fee |
+| `/export` | CSV download of all matching history rows |
+
+The summary, series, categories, history, and CSV accept optional `start_date` and `end_date` values in `YYYY-MM-DD` and a `category_id` UUID. Dates are inclusive in Asia/Dhaka. Earnings use the payment confirmation date and the all-completed job count uses the completion date. A category filter returns only that category's portion of each booking's earnings.
+
+Gross earnings are the service subtotal. Commission is calculated on that subtotal. A successful full refund reverses the original gross less commission, shown as `refund_poisha`, so the booking contributes zero net earnings. The refund adjusts the original payment period while history exposes the refund confirmation date. Refunded bookings still count as paid completed jobs for the average.
 
 ## Run and verify
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import DashboardLayout from "../layouts/DashboardLayout.jsx";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
@@ -29,10 +29,13 @@ import PublicRoute from "./PublicRoute.jsx";
 import RoleRoute from "./RoleRoute.jsx";
 import { assistantPath } from "./assistantPath.js";
 import { bookingPaths } from "./bookingPaths.js";
+import { earningsPath } from "./earningsPath.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
 import { transactionPaths } from "./transactionPaths.js";
 
 const AdminRoutes = lazy(() => import("./AdminRoutes.jsx"));
+const ProviderEarningsPage = lazy(() => import("../pages/earnings/ProviderEarningsPage.jsx"));
+const ProviderEarningDetailsPage = lazy(() => import("../pages/earnings/ProviderEarningDetailsPage.jsx"));
 
 function HomeRedirect() {
   const { status, account } = useAuth();
@@ -76,6 +79,10 @@ export default function AppRoutes() {
             <Route path={`${bookingPaths.provider}/:bookingId`} element={<ProviderBookingDetailsPage />} />
             <Route path={transactionPaths.customer} element={<TransactionsPage />} />
             <Route path={transactionPaths.provider} element={<TransactionsPage />} />
+            <Route element={<Suspense fallback={<p role="status">Loading earnings…</p>}><Outlet /></Suspense>}>
+              <Route path={earningsPath} element={<ProviderEarningsPage />} />
+              <Route path={`${earningsPath}/jobs/:bookingId`} element={<ProviderEarningDetailsPage />} />
+            </Route>
           </Route>
         </Route>
       </Route>

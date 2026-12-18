@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.services import checkout_service, payment_service, refund_processing_service, refund_service, stripe_checkout_service
+from app.services.provider_earnings_service import record_earning
 from app.services.stripe_checkout_service import StripeSession
 from app.services.stripe_refund_service import REFUND_EVENTS
 
@@ -210,6 +211,8 @@ async def mark_payment_paid(db, attempt, event) -> None:
         INSERT INTO payment_status_history (payment_id, previous_status, new_status, source, stripe_event_id)
         VALUES (:payment_id, 'pending', 'paid', 'stripe', :event_id)
     """), {"payment_id": attempt["payment_id"], "event_id": event["id"]})
+    if review_code is None:
+        await record_earning(db, attempt["payment_id"])
     await refund_service.queue_dispute_refund(db, attempt["booking_id"])
 
 

@@ -4,6 +4,7 @@ import { NavLink } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
 import { assistantPath } from "../../routes/assistantPath.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
+import { earningsPath } from "../../routes/earningsPath.js";
 import { landingPaths } from "../../routes/landingPath.js";
 import { transactionPaths } from "../../routes/transactionPaths.js";
 import { getJson } from "../../services/api.js";
@@ -154,6 +155,9 @@ export default function Sidebar({ isOpen, onNavigate }) {
 
           <NavLink to={bookingPaths.provider} className={navLinkClass} onClick={onNavigate}>
             Bookings
+          </NavLink>
+          <NavLink to={earningsPath} className={navLinkClass} onClick={onNavigate}>
+            Earnings
           </NavLink>
           <NavLink to={transactionPaths.provider} className={navLinkClass} onClick={onNavigate}>
             Transactions
