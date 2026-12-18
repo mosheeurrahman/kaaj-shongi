@@ -124,7 +124,7 @@ export default function CustomerBookingsPage() {
   }
 
   const currentBookings = bookings.filter((booking) =>
-    ["pending", "accepted", "on_the_way", "in_progress"].includes(
+    ["pending", "accepted", "on_the_way", "in_progress", "awaiting_otp"].includes(
       booking.status?.toLowerCase(),
     ),
   );

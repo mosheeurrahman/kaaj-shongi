@@ -9,16 +9,19 @@ import BookingScheduleHistory from "../../components/bookings/BookingScheduleHis
 import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
 import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
+import CustomerBookingCompletion from "../../components/bookings/CustomerBookingCompletion.jsx";
+import CustomerBookingDisputes from "../../components/bookings/CustomerBookingDisputes.jsx";
 import CustomerRescheduleModal from "../../components/bookings/CustomerRescheduleModal.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useBookingProgress } from "../../hooks/useBookingProgress.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
-import { getBookingAttachments, getBookingHistory, isBookingId } from "../../services/bookingRequestService.js";
+import { getBookingAttachments, getBookingCompletion, getBookingDisputes, getBookingHistory, isBookingId } from "../../services/bookingRequestService.js";
 import { getCustomerBookingDetails, updateCustomerBooking } from "../../services/schedulingService.js";
 import { bookingStatusLabel, formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
 import { canRescheduleBooking } from "../../utils/bookingSchedule.js";
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../../utils/bookingAccess.js";
+import { canSubmitBookingDispute } from "../../utils/customerBookingDisputes.js";
 import "./CustomerBookingDetailsPage.css";
 
 export default function CustomerBookingDetailsPage() {
@@ -62,9 +65,39 @@ function CustomerBookingDetails({ bookingId, progress }) {
   const revision = progress.data?.schedule_revision ?? 0;
   const scheduleBehind = isScheduleBehind(details?.booking, progress.data);
   const accessError = error?.accessToken === accessToken && isBookingAccessError(error?.cause) ? error.cause : null;
+  const matchedProgress = hasCurrentBooking ? matchingBookingProgress(details.booking, progress.data) : null;
+  const bookingStatus = (matchedProgress?.status ?? details?.booking.status)?.toLowerCase();
+  const awaitingOtp = bookingStatus === "awaiting_otp";
+  const canReadBooking = hasCurrentBooking && !scheduleBehind && !accessError;
+  const latestActivity = matchedProgress?.activities.at(-1)?.activity_id;
+  const loadCompletion = useCallback((signal) => getBookingCompletion(bookingId, signal), [bookingId]);
+  const loadDisputes = useCallback((signal) => getBookingDisputes(bookingId, signal), [bookingId]);
+  const completion = useBookingRequest(canReadBooking && awaitingOtp ? loadCompletion : null, {
+    keepData: true, refreshIntervalMs: 15000, refreshKey: JSON.stringify([accessToken, latestActivity]),
+  });
+  const disputes = useBookingRequest(canReadBooking ? loadDisputes : null, {
+    keepData: true,
+    refreshKey: JSON.stringify([
+      accessToken, bookingStatus, latestActivity,
+      Boolean(completion.data?.dispute_active), Boolean(completion.data?.rework_required), Boolean(completion.data?.refund_referral),
+    ]),
+  });
   const loadHistory = useCallback((signal) => getBookingHistory(bookingId, signal), [bookingId]);
   const history = useBookingRequest(hasCurrentBooking && !accessError && progress.error && !progress.data ? loadHistory : null);
   const actionNotice = notice?.bookingId === bookingId ? notice : null;
+  const relatedAccessError = [history.error, completion.error, disputes.error].find(isBookingAccessError);
+
+  const refreshCompletion = completion.retry;
+  const refreshDisputes = disputes.retry;
+  useEffect(() => {
+    if (!canReadBooking || relatedAccessError) return;
+    function refreshOnFocus() {
+      if (awaitingOtp) refreshCompletion();
+      refreshDisputes();
+    }
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, [canReadBooking, relatedAccessError, awaitingOtp, refreshCompletion, refreshDisputes]);
 
   const denyAccess = useCallback((cause) => {
     setDetails(null);
@@ -118,7 +151,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
     return () => controller.abort();
   }, [bookingId, attempt, revision, accessToken, accessError, denyAccess]);
 
-  if (!accessError && isBookingAccessError(history.error)) denyAccess(history.error);
+  if (!accessError && relatedAccessError) denyAccess(relatedAccessError);
 
   useEffect(() => {
     if (hasCurrentBooking && !scheduleBehind && !isLoading && focusAfterReschedule.current) {
@@ -177,12 +210,22 @@ function CustomerBookingDetails({ bookingId, progress }) {
     }
   }
 
-  function handleBookingResult(result) {
-    setNotice({ ...result, bookingId });
+  function refreshDisputeStatus() {
+    refreshCompletion();
+    refreshDisputes();
+    progress.refresh();
+  }
+
+  function refreshBooking() {
     setIsLoading(true);
     setAttempt((previous) => previous + 1);
     history.retry();
-    progress.refresh();
+    refreshDisputeStatus();
+  }
+
+  function handleBookingResult(result) {
+    setNotice({ ...result, bookingId });
+    refreshBooking();
   }
 
   function handleRescheduleSuccess(updated) {
@@ -196,7 +239,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
     });
   }
 
-  const bookingError = accessError ?? (isBookingAccessError(history.error) ? history.error : null)
+  const bookingError = accessError ?? relatedAccessError
     ?? (error?.bookingId === bookingId && !isBookingAccessError(error.cause) ? error.cause : null);
 
   if ((!hasCurrentBooking || scheduleBehind) && !bookingError) {
@@ -219,13 +262,14 @@ function CustomerBookingDetails({ bookingId, progress }) {
     );
   }
 
-  const matchedProgress = matchingBookingProgress(details.booking, progress.data);
+  const status = completion.data?.status === "completed" ? "completed" : bookingStatus;
   const booking = {
     ...details.booking,
-    status: matchedProgress?.status ?? details.booking.status,
+    status,
   };
-  const status = booking.status?.toLowerCase();
   const canEdit = status === "pending";
+  const canReport = !completion.isLoading && !completion.error && !disputes.isLoading && !disputes.error
+    && canSubmitBookingDispute(status, completion.data, disputes.data?.disputes);
   if (isEditing && !canEdit) setIsEditing(false);
 
   return (
@@ -259,6 +303,8 @@ function CustomerBookingDetails({ bookingId, progress }) {
       </div>
 
       <BookingProgressTracker request={{ ...progress, data: matchedProgress }} customer />
+      {status === "awaiting_otp" && <CustomerBookingCompletion request={completion}
+        latestDispute={disputes.data?.disputes[0]} onRefresh={refreshDisputeStatus} />}
 
       <div className="booking-details-grid">
         <section className="booking-details-card">
@@ -434,6 +480,8 @@ function CustomerBookingDetails({ bookingId, progress }) {
           <BookingHistoryTimeline request={history} className="booking-details-card" heading="Status History" />
         </>}
       </div>
+      <CustomerBookingDisputes bookingId={bookingId} request={disputes} canReport={canReport}
+        onRefresh={refreshDisputeStatus} onUpdated={refreshBooking} onAccessDenied={denyAccess} returnFocusRef={bookingHeading} />
       {isRescheduling && canRescheduleBooking(booking) && <CustomerRescheduleModal
         key={details.booking.schedule_history.length} details={{ ...details, booking }} triggerRef={rescheduleTrigger}
         onClose={() => setIsRescheduling(false)} onSuccess={handleRescheduleSuccess} onAccessDenied={denyAccess} />}

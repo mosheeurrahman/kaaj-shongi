@@ -9,6 +9,7 @@ from app.core.dependencies import get_current_user
 from app.database import get_db
 from app.schemas.booking_request_schema import BookingConflict
 from app.schemas.booking_schema import BookingEstimateRequest, BookingQuoteRequest, CreateBookingRequest, UpdateBookingRequest
+from app.storage import PROBLEM_IMAGE_BUCKET, sign_problem_image, validate_problem_images
 
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
@@ -88,7 +89,7 @@ async def get_booking_attachments(
         raise HTTPException(404, "Booking not found")
 
     supabase = request.app.state.supabase
-    bucket = supabase.storage.from_("problem_image")
+    bucket = supabase.storage.from_(PROBLEM_IMAGE_BUCKET)
 
     services = []
 
@@ -96,11 +97,9 @@ async def get_booking_attachments(
         images = []
 
         for path in item["attachment_paths"] or []:
-            signed = await bucket.create_signed_url(path, 3600)
-
             images.append({
                 "path": path,
-                "url": signed["signedURL"],
+                "url": await sign_problem_image(bucket, path),
             })
 
         services.append({
@@ -132,34 +131,9 @@ async def add_booking_attachments(request: Request, booking_id: UUID,
     if current_user["role"] != "customer":
         raise HTTPException(403, "Only customers can upload problem images")
 
-    if not 1 <= len(files) <= 5:
-        raise HTTPException(400, "Upload minimum 1 and maximum 5 images")
-
-    max_size = 5 * 1024 * 1024
-    validated_files = []
-
-    for file in files:
-        content = await file.read(max_size + 1)
-
-        if not content or len(content) > max_size:
-            raise HTTPException(400, "Each image must be under 5 MB")
-
-        if content.startswith(b"\xff\xd8\xff"):
-            content_type, extension = "image/jpeg", "jpg"
-        elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-            content_type, extension = "image/png", "png"
-        elif content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-            content_type, extension = "image/webp", "webp"
-        else:
-            raise HTTPException(400, "Only valid JPEG, PNG and WebP images are allowed")
-
-        if file.content_type != content_type:
-            raise HTTPException(400, "Image content does not match its file type")
-
-        validated_files.append((content, content_type, extension))
-
+    validated_files = await validate_problem_images(files)
     supabase = request.app.state.supabase
-    bucket = supabase.storage.from_("problem_image")
+    bucket = supabase.storage.from_(PROBLEM_IMAGE_BUCKET)
     uploaded_paths = []
 
     try:

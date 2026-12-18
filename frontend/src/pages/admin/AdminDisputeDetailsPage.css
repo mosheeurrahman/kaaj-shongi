@@ -1,0 +1,115 @@
+.admin-dispute-details__top,
+.admin-dispute-details__column,
+.admin-dispute-details__section {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1rem;
+  align-content: start;
+}
+
+.admin-dispute-details__back {
+  justify-self: start;
+  color: var(--color-text-primary);
+  font-size: 0.9rem;
+  text-underline-offset: 0.2rem;
+}
+
+.admin-dispute-details__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.admin-dispute-details__section p {
+  margin: 0;
+}
+
+.admin-dispute-details .booking-management__image-frame {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.admin-dispute-details .booking-management__image-frame img {
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.admin-dispute-details__long-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.admin-dispute-details__metadata,
+.admin-dispute-details__metadata dd {
+  margin: 0;
+}
+
+.admin-dispute-details__metadata {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.admin-dispute-details__metadata dt {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+.admin-dispute-details__form {
+  display: grid;
+  gap: 0.45rem;
+  padding-block-start: 0.8rem;
+  border-block-start: 1px solid var(--color-border-booking-divider);
+}
+
+.admin-dispute-details__form label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.admin-dispute-details__form :is(select, textarea) {
+  inline-size: 100%;
+  min-block-size: 2.65rem;
+  margin-block-end: 0.45rem;
+  padding: 0.55rem;
+  border: 1px solid var(--color-border-booking-control);
+  border-radius: var(--radius-button);
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+  font: inherit;
+}
+
+.admin-dispute-details__form textarea {
+  resize: vertical;
+}
+
+.admin-dispute-details__history {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding-inline-start: 1.4rem;
+}
+
+.admin-dispute-details__history li {
+  padding: 0.65rem 0.75rem;
+  background: var(--color-surface-booking-note);
+  border-radius: var(--radius-button);
+}
+
+.admin-dispute-details__history li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 0.75rem;
+}
+
+.admin-dispute-details__history time,
+.admin-dispute-details__history p {
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 768px) {
+  .admin-dispute-details__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

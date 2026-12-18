@@ -1,0 +1,146 @@
+.admin-page {
+  display: grid;
+  gap: 1.5rem;
+  max-inline-size: 76rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3.5vw, 2.5rem);
+}
+
+.admin-page__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.admin-page__heading h2 {
+  margin: 0;
+  font-size: clamp(1.55rem, 2.6vw, 2.15rem);
+  line-height: 1.2;
+}
+
+.admin-panel {
+  min-inline-size: 0;
+  padding: clamp(1rem, 2.8vw, 1.5rem);
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.admin-panel h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.admin-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.65rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--color-border-booking-control);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-button:not(:disabled):hover {
+  background: var(--color-surface-secondary);
+}
+
+.admin-button--primary,
+.admin-button--primary:link,
+.admin-button--primary:visited {
+  border-color: var(--color-button-primary);
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
+}
+
+.admin-button--primary:not(:disabled):hover {
+  border-color: var(--color-button-primary-hover);
+  background: var(--color-button-primary-hover);
+}
+
+.admin-button:disabled {
+  border-color: var(--color-border);
+  background: var(--color-button-disabled-background);
+  color: var(--color-button-disabled-text);
+  cursor: default;
+}
+
+.admin-button:focus-visible,
+.admin-page :is(a, select, textarea):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.admin-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.admin-summary__card {
+  min-inline-size: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-button);
+  background: var(--color-surface-booking-note);
+}
+
+.admin-summary__card[data-stat="total"] {
+  border-color: var(--color-secondary);
+  background: var(--color-surface-secondary);
+}
+
+.admin-summary__card dt {
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+}
+
+.admin-summary__card dd {
+  margin: 0.2rem 0 0;
+  font-size: 1.55rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-feedback {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-button);
+  background: var(--color-surface-muted);
+}
+
+.admin-feedback p {
+  margin: 0;
+}
+
+.admin-feedback button {
+  margin-block-start: 0.5rem;
+}
+
+.admin-feedback--error {
+  background: var(--color-error-booking-background);
+  color: var(--color-error-booking);
+}
+
+.admin-feedback--success {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.admin-session-status {
+  display: grid;
+  min-block-size: 100dvh;
+  place-content: center;
+  padding: 1rem;
+  text-align: center;
+}

@@ -1,4 +1,5 @@
 
+import json
 import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -22,10 +23,30 @@ from app.services.scheduling_service import (
     validate_slot_numbers,
     write_transaction,
 )
-from app.services.service_payment_verification import verify_service_payment
+from app.services.service_payment_verification import service_payment_restriction
 
 
 logger = logging.getLogger(__name__)
+
+# Migration 007 keeps the initial in_progress row unique. Rework transitions
+# come from dispute history, with one event per actual transition timestamp.
+_REWORK_HISTORY_SQL = """
+    SELECT DISTINCT ON (changed_at)
+           d.dispute_id AS id, (event.entry ->> 'at')::timestamptz AS changed_at,
+           'Service resumed after dispute review.'::text AS reason, d.provider_id AS actor_id
+    FROM public.booking_disputes AS d
+    CROSS JOIN LATERAL jsonb_array_elements(d.history) AS event(entry)
+    WHERE d.booking_id = b.booking_id AND event.entry ->> 'event' = 'rework_started'
+    ORDER BY changed_at, d.dispute_id
+"""
+
+_BOOKING_HISTORY_SQL = f"""
+    SELECT id, status, changed_by_customer, changed_at, reason, transition_order
+    FROM booking_status_history WHERE booking_id = b.booking_id
+    UNION ALL
+    SELECT id, 'in_progress', FALSE, changed_at, reason, 0::bigint
+    FROM ({_REWORK_HISTORY_SQL}) AS rework
+"""
 
 
 @asynccontextmanager
@@ -60,7 +81,7 @@ def page_query(role):
                    service_address, status, platform_fee, tax_amount, created_at
             FROM bookings WHERE {role}_id = :account_id
               AND (CAST(:status AS varchar) IS NULL OR status = :status)
-              AND (NOT :active_only OR status IN ('accepted', 'on_the_way', 'in_progress'))
+              AND (NOT :active_only OR status IN ('accepted', 'on_the_way', 'in_progress', 'awaiting_otp'))
         ),
         paged AS (
             SELECT * FROM matching ORDER BY created_at DESC, booking_id DESC
@@ -117,6 +138,7 @@ async def get_booking_summary(account):
                    COUNT(*) FILTER (WHERE status = 'accepted') AS accepted,
                    COUNT(*) FILTER (WHERE status = 'on_the_way') AS on_the_way,
                    COUNT(*) FILTER (WHERE status = 'in_progress') AS in_progress,
+                   COUNT(*) FILTER (WHERE status = 'awaiting_otp') AS awaiting_otp,
                    COUNT(*) FILTER (WHERE status = 'completed') AS completed,
                    COUNT(*) FILTER (WHERE status = 'declined') AS declined,
                    COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled
@@ -126,22 +148,28 @@ async def get_booking_summary(account):
 
 
 async def provider_progress_eligibility(booking):
+    if booking["status"] == "awaiting_otp":
+        async with booking_transaction() as connection:
+            dispute = await completion_dispute_state(connection, booking["booking_id"])
+        if dispute["rework_required"] and not (dispute["dispute_active"] or dispute["refund_referral"]):
+            restriction = await service_payment_restriction(booking["booking_id"], starting=True)
+            return {"next_status": None if restriction else "in_progress", "blocked_reason": restriction}
+        return {"next_status": None, "blocked_reason": completion_dispute_error(dispute)}
+
     next_status = {
-        "accepted": "on_the_way", "on_the_way": "in_progress", "in_progress": "completed",
+        "accepted": "on_the_way", "on_the_way": "in_progress", "in_progress": "awaiting_otp",
     }.get(booking["status"])
     if next_status is None:
         return {"next_status": None, "blocked_reason": None}
 
-    now = booking["eligibility_at"]
-    appointment_start = booking["appointment_at"]
-    payment_verified = None
-    if next_status == "in_progress" and now >= appointment_start:
-        payment_verified = await verify_service_payment(booking["booking_id"])
-
     restriction = transition_error(
-        booking["status"], next_status, appointment_start=appointment_start,
-        now=now, payment_verified=payment_verified,
+        booking["status"], next_status, appointment_start=booking["appointment_at"], now=booking["eligibility_at"],
     )
+    if restriction is None and next_status == "awaiting_otp":
+        async with booking_transaction() as connection:
+            restriction = completion_dispute_error(await completion_dispute_state(connection, booking["booking_id"]))
+    if restriction is None and next_status in ("in_progress", "awaiting_otp"):
+        restriction = await service_payment_restriction(booking["booking_id"], starting=next_status == "in_progress")
     return {"next_status": None if restriction else next_status, "blocked_reason": restriction}
 
 
@@ -182,11 +210,11 @@ async def get_booking_details(booking_id, account):
 
 async def get_booking_history(booking_id, account):
     async with booking_transaction() as connection:
-        result = await connection.execute(text("""
+        result = await connection.execute(text(f"""
             SELECT b.customer_id, b.provider_id, b.status AS booking_status, h.id, h.status,
                    CASE WHEN h.changed_by_customer THEN 'customer' ELSE 'provider' END AS changed_by,
                    h.changed_at, h.reason
-            FROM bookings AS b LEFT JOIN booking_status_history AS h ON h.booking_id = b.booking_id
+            FROM bookings AS b LEFT JOIN LATERAL ({_BOOKING_HISTORY_SQL}) AS h ON TRUE
             WHERE b.booking_id = :id ORDER BY h.changed_at, h.transition_order
         """), {"id": booking_id})
         rows = result.mappings().all()
@@ -223,8 +251,15 @@ async def get_booking_progress(booking_id, account):
                            -- Show the slot change before its associated status reset.
                            ORDER BY a.occurred_at, a.activity_group, a.activity_order
                        )
-                       FROM service_activities AS a
-                       WHERE a.booking_id = b.booking_id
+                       FROM (
+                           SELECT activity_id, activity_type, occurred_at, actor_role, actor_id,
+                                  previous_status, new_status, reason, schedule_change, activity_group, activity_order
+                           FROM service_activities WHERE booking_id = b.booking_id
+                           UNION ALL
+                           SELECT 'rework:' || id::text, 'status_changed', changed_at, 'provider', actor_id,
+                                  'awaiting_otp', 'in_progress', reason, NULL::jsonb, 1, 0::bigint
+                           FROM ({_REWORK_HISTORY_SQL}) AS rework
+                       ) AS a
                    ), '[]'::jsonb) AS activities
             FROM bookings AS b
             LEFT JOIN service_execution_records AS execution ON execution.booking_id = b.booking_id
@@ -257,10 +292,10 @@ async def get_customer_booking_notifications(account, limit=20):
         raise HTTPException(422, "Notification limit must be between 1 and 100.")
 
     async with booking_transaction() as connection:
-        result = await connection.execute(text("""
+        result = await connection.execute(text(f"""
             SELECT
                 'status:' || h.id::text AS id,
-                h.booking_id,
+                b.booking_id,
                 h.status,
                 h.changed_at,
                 COALESCE(
@@ -268,12 +303,11 @@ async def get_customer_booking_notifications(account, limit=20):
                         SELECT string_agg(s.service_name, ', ' ORDER BY bi.id)
                         FROM booking_items AS bi
                         JOIN services AS s ON s.service_id = bi.service_id
-                        WHERE bi.booking_id = h.booking_id
+                        WHERE bi.booking_id = b.booking_id
                     ),
                     'Your booked service'
                 ) AS service_name
-            FROM booking_status_history AS h
-            JOIN bookings AS b ON b.booking_id = h.booking_id
+            FROM bookings AS b CROSS JOIN LATERAL ({_BOOKING_HISTORY_SQL}) AS h
             WHERE b.customer_id = :account_id
               AND h.changed_by_customer IS FALSE
             ORDER BY h.changed_at DESC, h.transition_order DESC
@@ -302,6 +336,63 @@ async def save_status(connection, booking_id, status, account, instant, *, previ
         previous_status=previous_status, actor_id=account.account_id,
     )
     return {"booking_id": booking_id, "status": status, **({"reason": reason} if reason is not None else {})}
+
+
+async def completion_dispute_state(connection, booking_id):
+    result = await connection.execute(text("""
+        SELECT
+            COALESCE(bool_or(status IN ('pending', 'under_review')), FALSE) AS dispute_active,
+            COALESCE(bool_or(status = 'resolved' AND resolution = 'refund_referral'), FALSE) AS refund_referral,
+            COALESCE(bool_or(
+                status = 'resolved' AND resolution = 'rework_required'
+                AND NOT (history @> '[{"event":"rework_started"}]'::jsonb)
+            ), FALSE) AS rework_required
+        FROM public.booking_disputes WHERE booking_id = :id
+    """), {"id": booking_id})
+    return dict(result.mappings().one())
+
+
+def completion_dispute_error(dispute):
+    if dispute["dispute_active"]:
+        return "An unresolved dispute prevents booking completion."
+    if dispute["refund_referral"]:
+        return "A refund referral prevents booking completion."
+    if dispute["rework_required"]:
+        return "Additional work is required before booking completion."
+    return None
+
+
+async def _resume_disputed_work(connection, booking_id, account, instant):
+    dispute = await completion_dispute_state(connection, booking_id)
+    if dispute["dispute_active"] or dispute["refund_referral"] or not dispute["rework_required"]:
+        raise HTTPException(409, completion_dispute_error(dispute) or "This booking has no rework to resume.")
+    restriction = await service_payment_restriction(booking_id, starting=True)
+    if restriction:
+        raise HTTPException(409, restriction)
+    history = json.dumps([{
+        "event": "rework_started", "at": instant.isoformat(),
+        "actor_role": "provider", "actor_id": str(account.account_id),
+    }])
+    await connection.execute(text("""
+        UPDATE public.booking_disputes
+        SET history = history || CAST(:history AS jsonb)
+        WHERE booking_id = :id AND status = 'resolved' AND resolution = 'rework_required'
+          AND NOT (history @> '[{"event":"rework_started"}]'::jsonb)
+    """), {"id": booking_id, "history": history})
+    # The dispute audit event records this transition without replacing the original start.
+    await connection.execute(text("UPDATE bookings SET status = :status WHERE booking_id = :id"),
+                             {"id": booking_id, "status": "in_progress"})
+    return {"booking_id": booking_id, "status": "in_progress"}
+
+
+async def complete_service_execution(connection, booking_id, instant):
+    completed_booking_id = await connection.scalar(text("""
+        UPDATE service_execution_records SET completed_at = :instant
+        WHERE booking_id = :id AND completed_at IS NULL AND started_at <= :instant
+        RETURNING booking_id
+    """), {"id": booking_id, "instant": instant})
+    if completed_booking_id is None:
+        raise HTTPException(409, "The service has no open execution record that can be completed.")
 
 
 async def accept_booking(booking_id, account):
@@ -352,7 +443,7 @@ async def cancel_booking(booking_id, account, reason):
 
 async def update_service_progress(booking_id, account, next_status):
     require_provider(account)
-    if next_status not in ("on_the_way", "in_progress", "completed"):
+    if next_status not in ("on_the_way", "in_progress"):
         raise HTTPException(422, "Select a valid service progress status.")
 
     async with booking_transaction(write=True) as connection:
@@ -361,31 +452,23 @@ async def update_service_progress(booking_id, account, next_status):
         current_status = booking["status"]
         appointment_start = booking["appointment_at"]
 
-        payment_verified = None
-        if next_status == "in_progress" and current_status == "on_the_way" and instant >= appointment_start:
-            payment_verified = await verify_service_payment(booking_id)
+        if current_status == "awaiting_otp" and next_status == "in_progress":
+            return await _resume_disputed_work(connection, booking_id, account, instant)
 
         restriction = transition_error(
-            current_status, next_status, appointment_start=appointment_start,
-            now=instant, payment_verified=payment_verified,
+            current_status, next_status, appointment_start=appointment_start, now=instant,
         )
         if restriction:
             raise HTTPException(409, restriction)
 
         if next_status == "in_progress":
+            restriction = await service_payment_restriction(booking_id, starting=True)
+            if restriction:
+                raise HTTPException(409, restriction)
             await connection.execute(text("""
                 INSERT INTO service_execution_records (booking_id, started_at)
                 VALUES (:id, :instant)
             """), {"id": booking_id, "instant": instant})
-        elif next_status == "completed":
-            completed_booking_id = await connection.scalar(text("""
-                UPDATE service_execution_records SET completed_at = :instant
-                WHERE booking_id = :id AND completed_at IS NULL AND started_at <= :instant
-                RETURNING booking_id
-            """), {"id": booking_id, "instant": instant})
-            if completed_booking_id is None:
-                raise HTTPException(409, "The service has no open execution record that can be completed.")
-
         return await save_status(
             connection, booking_id, next_status, account, instant, previous_status=current_status,
         )

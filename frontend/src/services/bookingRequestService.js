@@ -1,10 +1,11 @@
-import { apiWebSocketUrl, getJson, patchJson } from "./api.js";
+import { apiWebSocketUrl, getJson, patchJson, postForm, postJson } from "./api.js";
 
 const basePath = "/api/booking-requests";
 const bookingIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const BOOKING_PAGE_SIZE = 10;
-export const BOOKING_STATUSES = ["pending", "accepted", "on_the_way", "in_progress", "completed", "declined", "cancelled"];
+export const SERVICE_LIFECYCLE = ["pending", "accepted", "on_the_way", "in_progress", "awaiting_otp", "completed"];
+export const BOOKING_STATUSES = [...SERVICE_LIFECYCLE, "declined", "cancelled"];
 
 export function isBookingId(bookingId) {
   return typeof bookingId === "string" && bookingIdPattern.test(bookingId);
@@ -37,6 +38,33 @@ export function getBookingProgress(bookingId, signal) {
 
 export function updateBookingProgress(bookingId, status) {
   return patchJson(`${bookingPath(bookingId)}/progress`, { status }, { authenticated: true });
+}
+
+export async function getBookingCompletion(bookingId, signal) {
+  const state = await getJson(`${bookingPath(bookingId)}/completion`, { authenticated: true, signal });
+  return { ...state, receivedAt: Date.now() };
+}
+
+export function resendBookingOtp(bookingId) {
+  return postJson(`${bookingPath(bookingId)}/completion/resend`, undefined, { authenticated: true });
+}
+
+export function verifyBookingOtp(bookingId, otp) {
+  return postJson(`${bookingPath(bookingId)}/completion/verify`, { otp }, { authenticated: true });
+}
+
+export function getBookingDisputes(bookingId, signal) {
+  return getJson(`${bookingPath(bookingId)}/disputes`, { authenticated: true, signal });
+}
+
+export function submitBookingDispute(bookingId, description) {
+  return postJson(`${bookingPath(bookingId)}/disputes`, { description }, { authenticated: true });
+}
+
+export function uploadBookingDisputeImages(bookingId, disputeId, files) {
+  const body = new FormData();
+  files.forEach((file) => body.append("files", file));
+  return postForm(`${bookingPath(bookingId)}/disputes/${encodeURIComponent(disputeId)}/attachments`, body, { authenticated: true });
 }
 
 export function getBookingProgressStreamUrl(bookingId) {

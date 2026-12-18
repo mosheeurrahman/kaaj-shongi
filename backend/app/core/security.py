@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 import jwt
 from app.config import settings
@@ -8,6 +9,12 @@ from pwdlib import PasswordHash
 
 
 password_hash = PasswordHash.recommended()
+
+AuthRole = Literal["customer", "provider", "admin"]
+MEMBER_ROLES: tuple[AuthRole, ...] = ("customer", "provider")
+ADMIN_ROLES: tuple[AuthRole, ...] = ("admin",)
+ACCOUNT_TABLES = {"customer": "customers", "provider": "providers", "admin": "admins"}
+SESSION_OWNER_COLUMNS = {role: f"{role}_id" for role in ACCOUNT_TABLES}
 
 
 def hash_password(password: str) -> str:

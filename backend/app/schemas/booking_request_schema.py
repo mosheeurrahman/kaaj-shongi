@@ -93,7 +93,7 @@ class BookingDetails(BookingScheduleResponse):
     final_total: Decimal
 
 
-ServiceProgressStatus = Literal["on_the_way", "in_progress", "completed"]
+ServiceProgressStatus = Literal["on_the_way", "in_progress", "awaiting_otp"]
 
 
 class UpdateServiceProgressRequest(BaseModel):
@@ -105,6 +105,54 @@ class UpdateServiceProgressRequest(BaseModel):
 class BookingStatusUpdate(BaseModel):
     booking_id: UUID
     status: BookingStatus
+
+
+OtpDeliveryStatus = Literal["pending", "sent", "failed", "unknown"]
+
+
+class CompletionOtpAction(BaseModel):
+    outcome: Literal["issued", "cooldown", "blocked", "incorrect"]
+    delivery_status: OtpDeliveryStatus | None = None
+    expires_at: datetime | None = None
+    resend_available_at: datetime | None = None
+    retry_after_seconds: int | None = None
+    remaining_attempts: int | None = None
+
+
+class BookingProgressUpdate(BookingStatusUpdate):
+    otp: CompletionOtpAction | None = None
+
+
+class CompletionResendResponse(BookingStatusUpdate):
+    otp: CompletionOtpAction
+
+
+class CompletionOtpError(BaseModel):
+    detail: str | CompletionOtpAction
+
+
+class BookingCompletionStatus(BookingStatusUpdate):
+    otp_status: Literal["none", "active", "expired", "blocked", "invalidated", "verified"]
+    delivery_status: OtpDeliveryStatus | None
+    expires_at: datetime | None
+    resend_allowed: bool
+    resend_cooldown_seconds: int
+    resend_limit_reached: bool
+    block_remaining_seconds: int
+    verification_allowed: bool
+    dispute_restricted: bool
+    dispute_active: bool
+    rework_required: bool
+    refund_referral: bool
+    fresh_otp_allowed: bool
+
+
+class VerifyBookingOtpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    otp: Annotated[str, StringConstraints(strict=True, min_length=6, max_length=6, pattern=r"^[0-9]{6}$")] = Field(
+        repr=False, description="Six ASCII digits. Leading zeros are preserved.",
+    )
 
 
 class BookingStatusUpdateWithReason(BookingStatusUpdate):
@@ -204,6 +252,7 @@ class ProviderBookingSummary(BaseModel):
     accepted: int
     on_the_way: int
     in_progress: int
+    awaiting_otp: int
     completed: int
     declined: int
     cancelled: int

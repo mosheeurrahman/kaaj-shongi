@@ -22,6 +22,7 @@ export function formatBookingTime(value) {
 export function bookingStatusLabel(status) {
   if (status === "on_the_way") return "On the Way";
   if (status === "in_progress") return "In Progress";
+  if (status === "awaiting_otp") return "Awaiting OTP Verification";
   return status ? status[0].toUpperCase() + status.slice(1) : "Unknown";
 }
 

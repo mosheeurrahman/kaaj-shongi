@@ -31,7 +31,7 @@ GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v2/userinfo"
 GOOGLE_CALENDAR_API = "https://www.googleapis.com/calendar/v3"
 GOOGLE_SCOPES = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email"
 DHAKA_TZ = timezone(timedelta(hours=6))
-GOOGLE_SYNC_STATUSES = ("accepted", "on_the_way", "in_progress", "completed")
+GOOGLE_SYNC_STATUSES = ("accepted", "on_the_way", "in_progress", "awaiting_otp", "completed")
 GOOGLE_SYNC_STATUS_SQL = "(" + ", ".join(f"'{status}'" for status in GOOGLE_SYNC_STATUSES) + ")"
 
 
@@ -676,7 +676,7 @@ async def sync_all_for_user(account_type: str, account_id: str, db: AsyncSession
             SELECT b.booking_id FROM bookings b
             WHERE b.{role_col} = :account_id AND (
                 (b.status IN {GOOGLE_SYNC_STATUS_SQL}
-                    AND (b.status = 'in_progress'
+                    AND (b.status IN ('in_progress', 'awaiting_otp')
                         OR b.appointment_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Dhaka')::date))
                 OR (b.status = 'cancelled' AND EXISTS (
                     SELECT 1 FROM calendar_events ce

@@ -1,32 +1,39 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query, WebSocket
+from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, Request, UploadFile, WebSocket
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers import booking_request_controller as controller
 from app.controllers import scheduling_controller
 from app.core.dependencies import get_current_user
 from app.database import get_db
+from app.schemas.booking_dispute_schema import BookingDispute, BookingDisputes, SubmitBookingDispute
 from app.schemas.booking_request_schema import (
     ActiveProviderBookingsResponse,
     BookingAccount,
+    BookingCompletionStatus,
     BookingConflict,
     BookingDetails,
     BookingError,
     BookingHistoryResponse,
     BookingProgressSnapshot,
+    BookingProgressUpdate,
     BookingRequestsResponse,
     BookingStatus,
     BookingStatusUpdate,
     BookingStatusUpdateWithReason,
     CancelBookingRequest,
     CancellationEligibility,
+    CompletionOtpError,
+    CompletionResendResponse,
     CustomerBookingsResponse,
     CustomerBookingNotificationsResponse,
     DeclineBookingRequest,
     ProviderBookingSummary,
     UpdateServiceProgressRequest,
+    VerifyBookingOtpRequest,
 )
 from app.schemas.booking_schedule_schema import CalendarDate, ProviderSchedule
 from app.services import booking_request_service
@@ -49,6 +56,7 @@ BOOKING_CONFLICT = {
 }
 
 BookingId = Annotated[UUID, Path(description="UUID of the booking.")]
+DisputeId = Annotated[UUID, Path(description="UUID of the booking dispute.")]
 
 
 StatusFilter = Annotated[
@@ -167,12 +175,90 @@ async def get_booking_progress(booking_id: BookingId, account: AuthenticatedAcco
 
 @router.patch(
     "/{booking_id}/progress",
-    response_model=BookingStatusUpdate,
-    responses=BOOKING_CONFLICT,
+    response_model=BookingProgressUpdate,
+    response_model_exclude_unset=True,
+    responses={**BOOKING_CONFLICT, 503: {"model": BookingError}},
     summary="Advance service progress as the assigned provider",
 )
 async def update_booking_progress(booking_id: BookingId, body: UpdateServiceProgressRequest, account: AuthenticatedAccount):
-    return await booking_request_service.update_service_progress(booking_id, account, body.status)
+    return await controller.update_booking_progress(booking_id, account, body.status)
+
+
+@router.get(
+    "/{booking_id}/completion",
+    response_model=BookingCompletionStatus,
+    responses=BOOKING_NOT_FOUND,
+    summary="Get completion status as a booking participant",
+)
+async def get_completion_status(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.get_completion_status(booking_id, account)
+
+
+@router.post(
+    "/{booking_id}/completion/resend",
+    response_model=CompletionResendResponse,
+    responses={**BOOKING_CONFLICT, 429: {"model": CompletionOtpError}, 503: {"model": BookingError}},
+    summary="Request another completion code as the assigned provider",
+)
+async def resend_completion_otp(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.resend_completion_otp(booking_id, account)
+
+
+@router.post(
+    "/{booking_id}/completion/verify",
+    response_model=BookingStatusUpdate,
+    responses={
+        **BOOKING_CONFLICT,
+        422: {"model": CompletionOtpError},
+        429: {"model": CompletionOtpError},
+        503: {"model": BookingError},
+    },
+    openapi_extra={
+        "requestBody": {"required": True, "content": {
+            "application/json": {"schema": VerifyBookingOtpRequest.model_json_schema()},
+        }},
+    },
+    summary="Verify the completion code as the assigned provider",
+)
+async def verify_completion_otp(booking_id: BookingId, account: AuthenticatedAccount, request: Request):
+    try:
+        body = VerifyBookingOtpRequest.model_validate_json(await request.body())
+    except ValidationError:
+        # FastAPI's standard request-validation response includes the original input.
+        raise HTTPException(422, "Enter a six-digit completion code.") from None
+    return await controller.verify_completion_otp(booking_id, account, body.otp)
+
+
+@router.post(
+    "/{booking_id}/disputes", status_code=201, response_model=BookingDispute,
+    responses=BOOKING_CONFLICT, summary="Open a dispute as the booking customer",
+)
+async def submit_dispute(booking_id: BookingId, account: AuthenticatedAccount, body: SubmitBookingDispute):
+    return await controller.submit_dispute(booking_id, account, body)
+
+
+@router.get(
+    "/{booking_id}/disputes", response_model=BookingDisputes, responses=BOOKING_NOT_FOUND,
+    summary="Read dispute details and history as a booking participant",
+)
+async def get_booking_disputes(booking_id: BookingId, account: AuthenticatedAccount, request: Request):
+    return await controller.get_booking_disputes(booking_id, account, getattr(request.app.state, "supabase", None))
+
+
+@router.post(
+    "/{booking_id}/disputes/{dispute_id}/attachments", response_model=BookingDispute,
+    responses={
+        **BOOKING_CONFLICT, 400: {"model": BookingError}, 502: {"model": BookingError}, 503: {"model": BookingError},
+    },
+    summary="Add images to an open dispute as the booking customer",
+)
+async def add_dispute_images(
+    booking_id: BookingId, dispute_id: DisputeId, account: AuthenticatedAccount, request: Request,
+    files: Annotated[list[UploadFile], File(description="Up to five JPEG, PNG, or WebP images per dispute, 5 MB each.")],
+):
+    return await controller.add_dispute_images(
+        booking_id, dispute_id, account, files, getattr(request.app.state, "supabase", None),
+    )
 
 
 @router.websocket("/{booking_id}/progress/stream")

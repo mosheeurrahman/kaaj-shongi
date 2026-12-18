@@ -96,6 +96,7 @@
   margin-block-start: 0.75rem;
 }
 
-.provider-booking-details-page .booking-management__panel > .booking-management__actions {
+.provider-booking-details-page .booking-management__panel > .booking-management__actions,
+.provider-booking-details-page .booking-management__panel > .booking-lifecycle__actions {
   margin-block-start: 1rem;
 }

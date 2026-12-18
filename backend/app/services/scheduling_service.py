@@ -93,17 +93,22 @@ async def lock_booking(db, booking_id: UUID, account, *, hide_ownership: bool = 
     """), params)
     owner = result.mappings().one_or_none()
     require_booking_access(owner, account, hide_ownership=hide_ownership)
-    await lock_provider(db, owner["provider_id"])
+    booking = await lock_booking_row(db, booking_id, owner["provider_id"])
+    require_booking_access(booking, account, hide_ownership=hide_ownership)
+    return booking
+
+
+async def lock_booking_row(db, booking_id: UUID, provider_id: UUID):
+    """Lock an already authorized booking in provider-then-booking order."""
+    await lock_provider(db, provider_id)
     locked = await db.execute(text(f"""
         SELECT b.booking_id, b.customer_id, b.provider_id, b.status,
                b.appointment_date, b.slot_numbers, b.platform_fee, b.tax_amount,
                {appointment_start_sql("b")} AS appointment_at,
                cardinality(b.slot_numbers) AS slot_count
         FROM bookings AS b WHERE b.booking_id = :booking_id FOR UPDATE
-    """), params)
-    booking = locked.mappings().one_or_none()
-    require_booking_access(booking, account, hide_ownership=hide_ownership)
-    return booking
+    """), {"booking_id": booking_id})
+    return locked.mappings().one_or_none()
 
 
 def require_reschedulable(booking, instant: datetime) -> None:
