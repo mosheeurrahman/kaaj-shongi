@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.1-flash-lite"
 
+    brevo_api_key: SecretStr = SecretStr("")
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "KaajShongi"
+    otp_hash_secret: SecretStr = SecretStr("")
+
     @property
     def frontend_urls(self) -> list[str]:
         return [u.strip() for u in self.frontend_url.split(",") if u.strip()]
