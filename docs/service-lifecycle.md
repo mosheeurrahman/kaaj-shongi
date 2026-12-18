@@ -79,6 +79,36 @@ If a customer returns from Stripe before the webhook arrives, **Check payment st
 
 The checkout flow requires migrations `011_booking_payments.sql` and `012_checkout_cancellation.sql`, applied in filename order.
 
+## Invoice PDF and email worker
+
+Apply `015_invoices.sql` before running the backend with invoice creation. A verified payment for a completed booking creates a pending invoice. Install the pinned PDF renderer from the repository root, then run the worker from the backend directory using the existing Python environment.
+
+```powershell
+npm ci --prefix backend/invoice_pdf
+Set-Location backend
+python -m app.invoice_pdf_worker
+```
+
+Keep the worker running to generate PDFs and send invoice emails as payments arrive. Add `--once` to process at most one PDF and one email and exit. The worker stores generated PDFs in PostgreSQL and retries rendering failures using the existing invoice number.
+
+For invoice email, enable the Gmail API for your Google Cloud project and authorize the sender account with the [Gmail send scope](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send#authorization-scopes). Request [offline access](https://developers.google.com/identity/protocols/oauth2/web-server#offline) to get a refresh token. Set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_SENDER_EMAIL` in `backend/.env`. Restart the worker after updating them. The invoice queue waits until these settings are present.
+
+The email history records Gmail API acceptance, known failures, and uncertain results. Gmail acceptance means Google accepted the send request. A timeout or interrupted send is recorded as uncertain so the worker can avoid sending a second copy automatically.
+
+### Customer invoice API
+
+Use the customer's access token for each request.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/invoices?page=1&limit=20` | Invoice history, with PDF status, latest email status, and `has_more` for pagination. |
+| `GET /api/invoices?booking_id={booking_id}&limit=1` | Looks up the signed-in customer's invoice for one booking. Returns an empty list if the invoice is unavailable. |
+| `GET /api/invoices/{invoice_id}` | The saved invoice snapshot, including service lines, amounts in poisha, and the Stripe payment reference. |
+| `GET /api/invoices/{invoice_id}/pdf` | The saved file as a PDF attachment. Returns `409` while the PDF is unavailable. |
+| `POST /api/invoices/{invoice_id}/resend` | Queues a copy to the customer's current account email and returns `202` with the email attempt ID. |
+
+Resend takes no request body. An active email attempt returns `409`. A request within the one-minute cooldown returns `429` with `Retry-After`. An invoice outside the customer's account returns `404`.
+
 ## Provider earnings API
 
 Apply `014_provider_earnings.sql` after migration 013 and before starting the backend with Feature 4.2. Pause checkout and refund writers during the upgrade so the backfill and the new event handlers cover every confirmation. Historical earnings are backfilled at 0% provider commission, using the category assignments available during migration. Set `PROVIDER_COMMISSION_BPS` to configure the rate for new earnings. For example, `500` applies a 5% provider commission. The default is `0`.

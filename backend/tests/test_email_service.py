@@ -1,8 +1,12 @@
 import json
 import os
 import unittest
+from base64 import urlsafe_b64decode
+from email import policy
+from email.parser import BytesParser
 from functools import partial
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs
 
 import httpx
 from pydantic import SecretStr
@@ -28,6 +32,64 @@ MESSAGE = {
     "text_content": "Test message",
     "html_content": "<p>Test message</p>",
 }
+
+
+class GmailInvoiceEmailTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        with patch.dict(os.environ, REQUIRED_ENV, clear=True):
+            from app.config import Settings
+            from app.services import gmail_invoice_email_service
+
+            settings = Settings(
+                _env_file=None, gmail_client_id="fixture-client", gmail_client_secret="fixture-secret",
+                gmail_refresh_token="fixture-refresh", gmail_sender_email="billing@example.com",
+            )
+        self.gmail = gmail_invoice_email_service
+        self.enterContext(patch.object(self.gmail, "settings", settings))
+
+    async def send_with_responses(self, responses):
+        handler = Mock(side_effect=responses)
+        client = partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
+        with patch.object(self.gmail.httpx, "AsyncClient", side_effect=client):
+            result = await self.gmail.send_invoice_email("customer@example.com", "KJ-INV-2026-1", b"%PDF-fixture")
+        return result, handler
+
+    async def test_gmail_sends_the_original_pdf_as_a_mime_attachment(self):
+        result, handler = await self.send_with_responses([
+            httpx.Response(200, json={"access_token": "fixture-access"}),
+            httpx.Response(200, json={"id": "fixture-message"}),
+        ])
+        self.assertEqual(("accepted", "fixture-message"), (result.outcome, result.message_id))
+        refresh = handler.call_args_list[0].args[0]
+        self.assertEqual(parse_qs(refresh.content.decode())["grant_type"], ["refresh_token"])
+        send = handler.call_args_list[1].args[0]
+        self.assertEqual(send.headers["Authorization"], "Bearer fixture-access")
+        message = BytesParser(policy=policy.default).parsebytes(urlsafe_b64decode(json.loads(send.content)["raw"]))
+        self.assertEqual(message["To"], "customer@example.com")
+        self.assertIn("Stripe Sandbox test transaction", message.get_body().get_content())
+        attachment = next(message.iter_attachments())
+        self.assertEqual(attachment.get_filename(), "KJ-INV-2026-1.pdf")
+        self.assertEqual(attachment.get_content_type(), "application/pdf")
+        self.assertEqual(attachment.get_payload(decode=True), b"%PDF-fixture")
+
+    async def test_refresh_failure_is_definite_but_send_timeout_is_uncertain(self):
+        result, handler = await self.send_with_responses([httpx.ConnectError("token service unavailable")])
+        self.assertEqual((result.outcome, result.reason), ("failed", "token_service_unavailable"))
+        handler.assert_called_once()
+        result, handler = await self.send_with_responses([
+            httpx.Response(200, json={"access_token": "fixture-access"}),
+            httpx.ReadTimeout("send outcome unavailable"),
+        ])
+        self.assertEqual((result.outcome, result.reason), ("uncertain", "timeout"))
+        self.assertEqual(handler.call_count, 2)
+
+    async def test_gmail_rate_limit_keeps_retry_after(self):
+        result, _ = await self.send_with_responses([
+            httpx.Response(200, json={"access_token": "fixture-access"}),
+            httpx.Response(429, headers={"Retry-After": "90"}),
+        ])
+        self.assertEqual((result.outcome, result.reason, result.retry_after_seconds), ("failed", "rate_limited", 90))
+
 
 class EmailServiceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):

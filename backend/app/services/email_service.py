@@ -39,6 +39,7 @@ class EmailDeliveryResult:
     message_id: str | None = None
     reason: str | None = None
     http_status: int | None = None
+    retry_after_seconds: int | None = None
 
 
 async def send_email(

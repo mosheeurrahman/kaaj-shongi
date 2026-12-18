@@ -2,13 +2,14 @@ import { matchRoutes, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
 import { assistantPath } from "./assistantPath.js";
-import { bookingPaths } from "./bookingPaths.js";
+import { bookingPaths, customerBookingInvoiceRoute } from "./bookingPaths.js";
 import { earningsPath } from "./earningsPath.js";
 import { landingPaths } from "./landingPath.js";
 import { transactionPaths } from "./transactionPaths.js";
 
 const roleRestrictedRoutes = [
   { path: assistantPath, role: "customer" },
+  { path: customerBookingInvoiceRoute, role: "customer" },
   { path: earningsPath, role: "provider" },
   { path: `${earningsPath}/jobs/:bookingId`, role: "provider" },
   { path: "/services/:serviceId/book", role: "customer" },

@@ -13,6 +13,7 @@ import ProviderBookingDetailsPage from "../pages/bookings/ProviderBookingDetails
 import ProviderBookingsPage from "../pages/bookings/ProviderBookingsPage.jsx";
 import ProviderDashboardPage from "../pages/dashboard/ProviderDashboardPage.jsx";
 import CustomerHomePage from "../pages/home/CustomerHomePage.jsx";
+import CustomerInvoiceDetailsPage from "../pages/invoices/CustomerInvoiceDetailsPage.jsx";
 import ProviderProfilePage from "../pages/profile/ProviderProfilePage.jsx";
 import PublicProviderProfilePage from "../pages/profile/PublicProviderProfilePage.jsx";
 import MarketplaceSearchPage from "../pages/search/MarketplaceSearchPage.jsx";
@@ -28,7 +29,7 @@ import ProtectedRoute from "./ProtectedRoute.jsx";
 import PublicRoute from "./PublicRoute.jsx";
 import RoleRoute from "./RoleRoute.jsx";
 import { assistantPath } from "./assistantPath.js";
-import { bookingPaths } from "./bookingPaths.js";
+import { bookingPaths, customerBookingInvoiceRoute } from "./bookingPaths.js";
 import { earningsPath } from "./earningsPath.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
 import { transactionPaths } from "./transactionPaths.js";
@@ -74,6 +75,7 @@ export default function AppRoutes() {
             <Route path="/services/:serviceId/book" element={<CreateBookingPage />} />
             <Route path={bookingPaths.customer} element={<CustomerBookingsPage />} />
             <Route path={`${bookingPaths.customer}/:bookingId`} element={<CustomerBookingDetailsPage />} />
+            <Route path={customerBookingInvoiceRoute} element={<CustomerInvoiceDetailsPage />} />
             <Route path="/provider/profile" element={<ProviderProfilePage />} />
             <Route path={bookingPaths.provider} element={<ProviderBookingsPage />} />
             <Route path={`${bookingPaths.provider}/:bookingId`} element={<ProviderBookingDetailsPage />} />

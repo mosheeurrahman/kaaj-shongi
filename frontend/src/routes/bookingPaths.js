@@ -5,6 +5,8 @@ export const bookingPaths = {
   provider: "/provider/bookings",
 };
 
+export const customerBookingInvoiceRoute = `${bookingPaths.customer}/:bookingId/invoice`;
+
 export function getCheckoutReturnState(search) {
   const value = new URLSearchParams(search).get("checkout");
   if (value === "returned" || value === "cancelled") return value;

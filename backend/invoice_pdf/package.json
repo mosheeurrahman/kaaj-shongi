@@ -1,0 +1,7 @@
+{
+  "name": "kaajshongi-invoice-pdf",
+  "private": true,
+  "dependencies": {
+    "pdfkit": "0.21.0"
+  }
+}

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { bookingPaths } from "../../routes/bookingPaths.js";
+import { findCustomerInvoiceForBooking } from "../../services/invoiceService.js";
 import { cancelCheckout, checkCheckoutStatus, getCheckoutSummary, startCheckout } from "../../services/paymentService.js";
 import { formatPaymentAmount } from "../../utils/bookingFormatting.js";
 import BookingRequestError from "./BookingRequestError.jsx";
@@ -23,6 +26,7 @@ function CheckoutAmounts({ summary }) {
 }
 
 export default function CustomerBookingPayment({ bookingId, bookingStatus, accessToken, returnState }) {
+  const { search } = useLocation();
   const headingId = useId();
   const heading = useRef(null);
   const inFlight = useRef(false);
@@ -36,6 +40,13 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
     keepData: true, refreshKey: `${bookingStatus}:${accessToken}`,
   });
   const paymentStatus = summary?.payment_status;
+  const canCheckInvoice = !error && summary?.booking_status === "completed" && (paymentStatus === "paid" || paymentStatus === "refunded");
+  const loadInvoice = useCallback((signal) => findCustomerInvoiceForBooking(bookingId, signal), [bookingId]);
+  let invoiceLoader = null;
+  if (canCheckInvoice) invoiceLoader = loadInvoice;
+  const invoiceRequest = useBookingRequest(invoiceLoader, { refreshKey: accessToken });
+  const bookingSearch = new URLSearchParams(search);
+  bookingSearch.delete("checkout");
   const verifying = paymentStatus === "pending" && (returnState === "returned" || summary.checkout_waiting_confirmation);
   const checkingAutomatically = verifying && checks < maximumStatusChecks;
   const busy = action !== null || isLoading;
@@ -186,6 +197,16 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
               <button className="booking-management__button" type="button" onClick={checkStripe} disabled={busy}>
                 Check payment status
               </button>
+            )}
+            {invoiceRequest.error && (
+              <BookingRequestError error={invoiceRequest.error} fallback="Could not check for an invoice." onRetry={invoiceRequest.retry} />
+            )}
+            {invoiceRequest.data === null && <p>Invoice unavailable for this booking.</p>}
+            {invoiceRequest.data && (
+              <Link className="booking-management__button"
+                to={{ pathname: `${bookingPaths.customer}/${bookingId}/invoice`, search: bookingSearch.toString() }}>
+                View invoice
+              </Link>
             )}
           </div>
         </div>
