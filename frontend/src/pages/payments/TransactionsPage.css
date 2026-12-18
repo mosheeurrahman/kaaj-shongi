@@ -1,0 +1,144 @@
+.transactions-page {
+  max-inline-size: 66rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  color: var(--color-text-primary);
+}
+
+.transactions-page__heading,
+.transactions-page__row-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.transactions-page__heading {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-block-end: 1.25rem;
+}
+
+.transactions-page h1,
+.transactions-page h2,
+.transactions-page p {
+  margin: 0;
+}
+
+.transactions-page__heading p,
+.transactions-page__empty p {
+  margin-block-start: 0.4rem;
+  color: var(--color-text-booking-muted);
+}
+
+.transactions-page__panel {
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.transactions-page__empty a {
+  display: inline-block;
+  margin-block-start: 0.75rem;
+}
+
+.transactions-page__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transactions-page__row {
+  padding: 1rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-button);
+  overflow-wrap: anywhere;
+}
+
+.transactions-page__row h2,
+.transactions-page__empty h2 {
+  font-size: 1.05rem;
+}
+
+.transactions-page__row :is(time, .transactions-page__payment-state, .transactions-page__note) {
+  color: var(--color-text-booking-muted);
+  font-size: 0.9rem;
+}
+
+.transactions-page__result {
+  display: grid;
+  justify-items: end;
+  gap: 0.35rem;
+  text-align: end;
+}
+
+.transactions-page__result strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.transactions-page__badge {
+  padding: 0.2rem 0.55rem;
+  border-radius: 2rem;
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.transactions-page__badge--succeeded {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.transactions-page__badge--failed,
+.transactions-page__badge--cancelled,
+.transactions-page__badge--expired {
+  background: var(--color-booking-closed-background);
+  color: var(--color-booking-closed-text);
+}
+
+.transactions-page__row-links {
+  margin-block: 0.75rem 0.4rem;
+}
+
+.transactions-page__row-links a,
+.transactions-page__empty a {
+  color: var(--color-link-accent);
+}
+
+.transactions-page__references summary {
+  inline-size: fit-content;
+  margin-block-start: 0.4rem;
+  cursor: pointer;
+}
+
+.transactions-page__references dl {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-button);
+  background: var(--color-surface-secondary);
+}
+
+.transactions-page__references dd {
+  margin: 0;
+  font-family: monospace;
+}
+
+.transactions-page__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 1rem;
+}
+
+.transactions-page :is(a, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}

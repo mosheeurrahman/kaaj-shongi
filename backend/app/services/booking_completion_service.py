@@ -16,7 +16,6 @@ from app.services.booking_request_service import (
 )
 from app.services.email_service import email_is_configured
 from app.services.scheduling_service import clock, lock_booking
-from app.services.service_payment_verification import service_payment_restriction
 
 
 async def request_completion(booking_id: UUID, account: BookingAccount):
@@ -71,7 +70,6 @@ async def get_completion_status(booking_id: UUID, account: BookingAccount):
             account.account_type == "provider"
             and not dispute_restricted
             and otp.otp_hash_is_configured()
-            and await service_payment_restriction(booking_id) is None
         )
         can_send = can_act and email_is_configured()
         if previous is None:

@@ -42,8 +42,11 @@ with patch.dict(os.environ, {
     from app.services import booking_service as booking_writer
     from app.services import calendar_sync_service as calendar
     from app.services import otp_service as otp
+    from app.services import payment_service
     from app.services import scheduling_service as scheduling
     from app.services import service_payment_verification as payments
+    from app.services import stripe_checkout_service, stripe_refund_service
+    from app.services import stripe_webhook_service
     from app.services.email_service import EmailDeliveryResult
 
 
@@ -51,6 +54,93 @@ ORIGIN = "http://testserver"
 BASE = "/api/booking-requests"
 APPOINTMENT = datetime(2030, 1, 7, 3, tzinfo=timezone.utc)
 COMPLETION_CODE = "000042"
+
+
+class PaymentOrderTests(unittest.TestCase):
+    def test_stripe_refund_must_match_the_original_payment_and_saved_attempt(self):
+        attempt = {
+            "id": uuid4(), "booking_id": uuid4(), "refund_request_id": uuid4(),
+            "stripe_refund_id": "re_fixture", "original_payment_intent_id": "pi_fixture",
+            "amount_poisha": 11500, "currency": "bdt",
+        }
+        payload = {
+            "id": "re_fixture", "payment_intent": "pi_fixture", "amount": 11500,
+            "currency": "bdt", "status": "succeeded",
+            "metadata": {
+                "booking_id": str(attempt["booking_id"]), "transaction_id": str(attempt["id"]),
+                "refund_request_id": str(attempt["refund_request_id"]),
+            },
+        }
+        self.assertEqual(stripe_refund_service.verify_refund(payload, attempt, 409).status, "succeeded")
+        for fields in (
+            {"amount": 1}, {"currency": "usd"}, {"payment_intent": "pi_other"},
+            {"id": "re_other"}, {"metadata": {}}, {"livemode": True},
+        ):
+            with self.subTest(fields=fields), self.assertRaises(HTTPException) as error:
+                stripe_refund_service.verify_refund(dict(payload, **fields), attempt, 409)
+            self.assertEqual(error.exception.status_code, 409)
+
+    def test_checkout_requires_a_completed_booking_and_a_verified_otp(self):
+        booking = {"booking_status": "completed", "payment_status": "unpaid", "service_count": 1,
+                   "completion_verified_at": None}
+        self.assertIsNotNone(payment_service.checkout_blocked_reason(booking, 11500))
+
+        booking["completion_verified_at"] = APPOINTMENT
+        for status in ("accepted", "on_the_way", "in_progress", "awaiting_otp"):
+            with self.subTest(status=status):
+                booking["booking_status"] = status
+                self.assertIsNotNone(payment_service.checkout_blocked_reason(booking, 11500))
+
+        booking["booking_status"] = "completed"
+        self.assertIsNone(payment_service.checkout_blocked_reason(booking, 11500))
+
+    def test_checkout_summary_blocks_retry_for_a_finished_or_stale_attempt(self):
+        booking = {
+            "booking_status": "completed", "payment_status": "pending", "service_count": 1,
+            "completion_verified_at": APPOINTMENT, "checkout_session_id": "cs_test_fixture",
+            "checkout_attempt_created_at": datetime.now(timezone.utc) - timedelta(days=2),
+            "checkout_waiting_confirmation": True,
+        }
+        self.assertIn("confirmation is pending", payment_service.checkout_blocked_reason(booking, 11500))
+        booking["checkout_waiting_confirmation"] = False
+        self.assertIsNone(payment_service.checkout_blocked_reason(booking, 11500))
+        booking["checkout_session_id"] = None
+        self.assertEqual(payment_service.checkout_blocked_reason(booking, 11500), payment_service.CHECKOUT_REVIEW_MESSAGE)
+        booking["checkout_attempt_created_at"] = datetime.now(timezone.utc)
+        self.assertIsNone(payment_service.checkout_blocked_reason(booking, 11500))
+
+    def test_stripe_event_time_detects_payment_made_before_otp(self):
+        booking = {"booking_status": "completed", "completion_verified_at": APPOINTMENT}
+        verified_second = int(APPOINTMENT.timestamp())
+        self.assertFalse(stripe_webhook_service.payment_follows_completion(booking, verified_second - 1))
+        self.assertTrue(stripe_webhook_service.payment_follows_completion(booking, verified_second))
+
+
+class CheckoutRecoveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_event_lookup_follows_pagination_and_ignores_other_or_unpaid_sessions(self):
+        session = stripe_checkout_service.StripeSession(
+            id="cs_test_original", client_reference_id=str(uuid4()), status="complete", payment_status="paid",
+            mode="payment", livemode=False, currency="bdt", amount_total=11500, created=1800000000,
+        )
+        event = {
+            "id": "evt_recovered",
+            "data": {"object": {"id": session.id, "payment_status": "paid"}},
+        }
+
+        def respond(request):
+            self.assertEqual(request.url.params["type"], "checkout.session.completed")
+            self.assertEqual(request.url.params["created[gte]"], str(session.created))
+            if request.url.params.get("starting_after") == "evt_unpaid":
+                return httpx.Response(200, json={"data": [event], "has_more": False})
+            return httpx.Response(200, json={"data": [
+                {"id": "evt_other", "data": {"object": {"id": "cs_test_other", "payment_status": "paid"}}},
+                {"id": "evt_unpaid", "data": {"object": {"id": session.id, "payment_status": "unpaid"}}},
+            ], "has_more": True})
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        with patch.object(stripe_checkout_service.httpx, "AsyncClient", return_value=client):
+            recovered = await stripe_checkout_service.find_checkout_completion_event("sk_test_fixture", session)
+        self.assertEqual(recovered, event)
 
 
 @contextmanager
@@ -62,8 +152,7 @@ def completion_fixture(store):
         return EmailDeliveryResult("accepted", "<message@example.com>")
 
     with ExitStack() as stack:
-        payment = AsyncMock(return_value=True)
-        stack.enter_context(patch.object(payments, "REQUIRE_SERVICE_PAYMENT", True))
+        payment = AsyncMock(return_value=None)
         stack.enter_context(patch.object(payments, "verify_service_payment", payment))
         stack.enter_context(patch.object(disputes, "booking_transaction", store.transaction))
         for module in (completion, otp):
@@ -613,7 +702,12 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 store.execution = {"started_at": started_at, "completed_at": None}
                 provider, customer = store.account("provider"), store.account("customer")
                 admin = BookingAccount(account_type="admin", account_id=uuid4())
-                with completion_fixture(store) as (payment, _), patch.object(service, "booking_transaction", store.transaction):
+                queue_refund = AsyncMock()
+                with (
+                    completion_fixture(store) as (payment, _),
+                    patch.object(service, "booking_transaction", store.transaction),
+                    patch.object(disputes, "queue_dispute_refund", queue_refund),
+                ):
                     await completion.request_completion(store.booking_id, provider)
                     original, = store.otps.values()
                     original["wrong_attempt_count"] = 3
@@ -650,10 +744,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(store.booking["status"], "awaiting_otp")
                     self.assertEqual([row["status"] for row in store.history], ["awaiting_otp"])
                     if resolution == "refund_referral":
+                        queue_refund.assert_awaited_once()
+                        self.assertEqual(queue_refund.await_args.args[1], store.booking_id)
                         with self.assertRaisesRegex(HTTPException, "refund referral"):
                             await otp.request_booking_otp(store.booking_id, provider)
                         self.assertTrue((await completion.get_completion_status(store.booking_id, provider))["refund_referral"])
                         continue
+                    queue_refund.assert_not_awaited()
                     if resolution == "rework_required":
                         with self.assertRaisesRegex(HTTPException, "Additional work"):
                             await otp.request_booking_otp(store.booking_id, provider)
@@ -710,26 +807,21 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                     previous, fresh = store.otps.values()
                     self.assertEqual((fresh["previous_otp_id"], fresh["wrong_attempt_count"]), (previous["otp_id"], 0))
 
-    async def test_start_time_and_payment_fail_closed(self):
+    async def test_start_requires_scheduled_time_and_allows_unpaid_booking(self):
         self.store.booking["status"] = "on_the_way"
         booking_id = self.store.booking_id
-        self.enterContext(patch.object(payments, "REQUIRE_SERVICE_PAYMENT", True))
-        with patch.object(payments, "verify_service_payment", new=AsyncMock(return_value=True)) as verify:
+        with patch.object(payments, "verify_service_payment", new=AsyncMock(return_value=False)) as verify:
             with self.assertRaisesRegex(HTTPException, "scheduled appointment time"):
                 await service.update_service_progress(booking_id, self.provider, "in_progress")
+            self.assertEqual(self.store.history, [])
+            self.assertIsNone(self.store.execution)
+            self.store.clock = APPOINTMENT
+            result = await service.update_service_progress(booking_id, self.provider, "in_progress")
+            self.assertEqual(result["status"], "in_progress")
             verify.assert_not_awaited()
-        self.store.clock = APPOINTMENT
-        with self.assertRaisesRegex(HTTPException, "currently unavailable"):
-            await service.update_service_progress(booking_id, self.provider, "in_progress")
-        with patch.object(payments, "verify_service_payment", new=AsyncMock(return_value=False)):
-            with self.assertRaisesRegex(HTTPException, "Successful payment is required"):
-                await service.update_service_progress(booking_id, self.provider, "in_progress")
-        self.assertEqual(self.store.history, [])
-        self.assertIsNone(self.store.execution)
 
     async def test_provider_eligibility_uses_the_snapshot_database_time(self):
         self.store.booking["status"] = "on_the_way"
-        self.enterContext(patch.object(payments, "REQUIRE_SERVICE_PAYMENT", True))
         with patch.object(payments, "verify_service_payment", new=AsyncMock(return_value=True)) as verify:
             before = await service.get_booking_progress(self.store.booking_id, self.provider)
             self.assertIsNone(before["provider_progress"]["next_status"])
@@ -737,7 +829,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.store.clock = APPOINTMENT
             at_start = await service.get_booking_progress(self.store.booking_id, self.provider)
             self.assertEqual(at_start["provider_progress"]["next_status"], "in_progress")
-            verify.assert_awaited_once_with(self.store.booking_id)
+            verify.assert_not_awaited()
 
     async def test_bad_transition_and_unrelated_accounts(self):
         self.store.booking["status"] = "accepted"
@@ -1130,10 +1222,8 @@ class ProgressAPITests(unittest.TestCase):
         notices = self.client.get(f"{BASE}/notifications", headers=self.store.headers(self.customer)).json()
         self.assertEqual([notice["status"] for notice in notices["notifications"]], ["completed", "awaiting_otp"])
 
-    def test_temporary_policy_allows_start_resend_and_verify_with_no_payment(self):
+    def test_provider_can_start_resend_and_verify_before_payment(self):
         payment, send = self.completion_setup()
-        self.enterContext(patch.object(payments, "REQUIRE_SERVICE_PAYMENT", False))
-        payment.return_value = None
         self.store.booking["status"] = "on_the_way"
         self.store.execution = None
 
@@ -1189,12 +1279,8 @@ class ProgressAPITests(unittest.TestCase):
         self.assertEqual(self.store.booking["status"], "in_progress")
         send.assert_not_awaited()
 
-    def test_payment_disputes_and_configuration_gate_completion(self):
+    def test_disputes_and_configuration_gate_completion(self):
         payment, send = self.completion_setup()
-        for result in (False, None):
-            payment.return_value = result
-            self.assertEqual(self.request_completion().status_code, 409)
-        payment.return_value = True
         for state in ("pending", "under_review"):
             self.store.dispute_status = state
             self.assertEqual(self.request_completion().status_code, 409)
@@ -1215,11 +1301,10 @@ class ProgressAPITests(unittest.TestCase):
         self.assertFalse(info["verification_allowed"])
         self.assertEqual(self.client.post(f"{self.completion_path}/resend", headers=self.provider_headers).status_code, 409)
         self.assertEqual(self.verify_completion().status_code, 409)
-        self.store.dispute_status = "resolved"
-        payment.return_value = None
-        self.assertEqual(self.client.post(f"{self.completion_path}/resend", headers=self.provider_headers).status_code, 409)
-        self.assertEqual(self.verify_completion().status_code, 409)
-        self.assertEqual(self.store.booking["status"], "awaiting_otp")
+        self.store.dispute_status = None
+        self.assertEqual(self.verify_completion().status_code, 200)
+        self.assertEqual(self.store.booking["status"], "completed")
+        payment.assert_not_awaited()
         send.assert_awaited_once()
 
     def test_incorrect_attempts_persist_and_block_with_redacted_input(self):

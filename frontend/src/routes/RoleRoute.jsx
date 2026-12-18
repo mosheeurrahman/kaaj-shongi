@@ -4,11 +4,13 @@ import NotFoundPage from "../pages/NotFoundPage.jsx";
 import { assistantPath } from "./assistantPath.js";
 import { bookingPaths } from "./bookingPaths.js";
 import { landingPaths } from "./landingPath.js";
+import { transactionPaths } from "./transactionPaths.js";
 
 const roleRestrictedRoutes = [
   { path: assistantPath, role: "customer" },
   { path: "/services/:serviceId/book", role: "customer" },
   ...Object.entries(landingPaths).map(([role, path]) => ({ path, role })),
+  ...Object.entries(transactionPaths).map(([role, path]) => ({ path, role })),
   ...Object.entries(bookingPaths).flatMap(([role, path]) => [
     { path, role },
     { path: `${path}/:bookingId`, role },

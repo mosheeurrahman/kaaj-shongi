@@ -57,6 +57,7 @@ export default function AdminLayout() {
         <nav className="dashboard-sidebar__nav" aria-label="Admin">
           <NavLink to="/admin/dashboard" end className={navClass} onClick={onNavigate}>Dashboard</NavLink>
           <NavLink to="/admin/disputes" className={navClass} onClick={onNavigate}>Disputes</NavLink>
+          <NavLink to="/admin/refunds" className={navClass} onClick={onNavigate}>Refunds</NavLink>
         </nav>
         <div className="dashboard-sidebar__actions">
           {error && <p className="dashboard-sidebar__error" role="alert">{error}</p>}

@@ -37,6 +37,7 @@ realtime==2.34.1
 SQLAlchemy==2.1.9
 starlette==1.10.0
 storage3==2.34.1
+stripe==17.2.0
 supabase==2.34.1
 supabase-auth==2.34.1
 supabase-functions==2.34.1

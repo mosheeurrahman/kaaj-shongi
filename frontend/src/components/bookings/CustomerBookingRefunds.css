@@ -1,0 +1,55 @@
+.booking-refunds {
+  margin-block: 20px;
+}
+
+.booking-refunds__heading,
+.booking-refunds__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.booking-refunds__heading {
+  justify-content: space-between;
+  margin-block-end: 0.75rem;
+}
+
+.booking-refunds__heading h2,
+.booking-refunds__item p {
+  margin: 0;
+}
+
+.booking-refunds__list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-refunds__item {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.9rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-button);
+  overflow-wrap: anywhere;
+}
+
+.booking-refunds__item .booking-refunds__heading {
+  margin-block-end: 0;
+}
+
+.booking-refunds__heading time {
+  color: var(--color-text-booking-muted);
+  font-size: 0.875rem;
+}
+
+.booking-refunds__reason {
+  white-space: pre-wrap;
+}
+
+.booking-refunds__form {
+  max-inline-size: 40rem;
+}

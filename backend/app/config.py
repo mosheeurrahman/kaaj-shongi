@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     brevo_sender_name: str = "KaajShongi"
     otp_hash_secret: SecretStr = SecretStr("")
 
+    stripe_secret_key: SecretStr = SecretStr("")
+    stripe_webhook_secret: SecretStr = SecretStr("")
+
     @property
     def frontend_urls(self) -> list[str]:
         return [u.strip() for u in self.frontend_url.split(",") if u.strip()]

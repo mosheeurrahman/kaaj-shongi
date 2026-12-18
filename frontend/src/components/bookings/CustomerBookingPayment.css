@@ -1,0 +1,80 @@
+.booking-payment {
+  margin-block: 20px;
+}
+
+.booking-payment__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.booking-payment__amounts {
+  margin: 0;
+}
+
+.booking-payment__amounts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-border-booking-divider);
+}
+
+.booking-payment__amounts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-payment__amounts .booking-payment__total {
+  border: 0;
+  color: var(--color-text-primary);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.booking-payment__controls {
+  padding: 16px;
+  background: var(--color-surface-secondary);
+  border-radius: 8px;
+}
+
+.booking-payment__controls p {
+  margin: 8px 0 0;
+}
+
+.booking-payment__controls .booking-details-primary,
+.booking-payment__controls .booking-details-secondary,
+.booking-payment__controls .booking-management__button {
+  margin-top: 12px;
+}
+
+.booking-payment__controls .booking-details-secondary {
+  border: 1px solid var(--color-border-booking-control);
+}
+
+.booking-payment__status {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
+}
+
+.booking-payment__status--paid,
+.booking-payment__status--refunded {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.booking-payment__sandbox {
+  color: var(--color-text-booking-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 768px) {
+  .booking-payment__layout {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}

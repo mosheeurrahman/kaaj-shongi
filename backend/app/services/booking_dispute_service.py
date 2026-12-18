@@ -12,6 +12,7 @@ from app.schemas.booking_dispute_schema import DisputeStatus, ResolveBookingDisp
 from app.schemas.booking_request_schema import BookingAccount
 from app.services.booking_request_service import booking_transaction
 from app.services.otp_service import invalidate_booking_otp
+from app.services.refund_service import queue_dispute_refund
 from app.services.scheduling_service import clock, lock_booking, lock_booking_row, require_booking_access
 from app.storage import MAX_PROBLEM_IMAGES, PROBLEM_IMAGE_BUCKET, sign_problem_image, validate_problem_images
 
@@ -303,4 +304,6 @@ async def resolve_dispute(account: BookingAccount, dispute_id: UUID, body: Resol
             "history": _history("review_decided", account, now, status=status, resolution=body.resolution),
         })
         updated = result.mappings().one()
+        if body.resolution == "refund_referral":
+            await queue_dispute_refund(connection, updated["booking_id"])
     return await _admin_detail(updated, supabase)

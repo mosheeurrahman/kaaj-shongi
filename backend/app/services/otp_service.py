@@ -18,7 +18,6 @@ from app.services.booking_request_service import (
 )
 from app.services.email_service import email_is_configured, send_email
 from app.services.scheduling_service import clock, lock_booking
-from app.services.service_payment_verification import service_payment_restriction
 
 
 OTP_LENGTH = 6
@@ -138,9 +137,6 @@ async def lock_eligible_booking(
     restriction = completion_dispute_error(await completion_dispute_state(connection, booking_id))
     if restriction is not None:
         raise HTTPException(409, restriction)
-    payment_error = await service_payment_restriction(booking_id)
-    if payment_error is not None:
-        raise HTTPException(409, payment_error)
     return booking
 
 
