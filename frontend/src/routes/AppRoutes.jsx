@@ -18,6 +18,7 @@ import PublicProviderProfilePage from "../pages/profile/PublicProviderProfilePag
 import MarketplaceSearchPage from "../pages/search/MarketplaceSearchPage.jsx";
 import CalendarPage from "../pages/calendar/CalendarPage.jsx";
 import MessagesPage from "../pages/chat/MessagesPage.jsx";
+import ReviewsPage from "../pages/reviews/ReviewsPage.jsx";
 import ProviderCreateServicePage from "../pages/services/ProviderCreateServicePage.jsx";
 import ProviderEditServicePage from "../pages/services/ProviderEditServicePage.jsx";
 import ProviderServicesPage from "../pages/services/ProviderServicesPage.jsx";
@@ -59,6 +60,7 @@ export default function AppRoutes() {
             <Route path="/search" element={<MarketplaceSearchPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
             <Route path="/providers/:providerId" element={<PublicProviderProfilePage />} />
             <Route path={landingPaths.provider} element={<ProviderDashboardPage />} />
             <Route path="/provider/services" element={<ProviderServicesPage />} />
