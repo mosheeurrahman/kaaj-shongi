@@ -3,11 +3,14 @@
 .chat-page {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
   inline-size: 100%;
   max-inline-size: 76rem;
   margin-inline: auto;
-  padding: clamp(1rem, 4vw, 2rem);
+  padding: clamp(0.875rem, 2.5vw, 1.5rem) clamp(1rem, 4vw, 2rem);
+  block-size: calc(100dvh - var(--dashboard-header-height, 4rem));
+  min-block-size: 0;
+  overflow: hidden;
 }
 
 .chat-sr-only {
@@ -17,6 +20,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.chat-header {
+  flex: none;
 }
 
 .chat-header h1 {
@@ -31,10 +38,11 @@
 }
 
 .chat-shell {
+  flex: 1;
+  min-block-size: 0;
   display: grid;
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
-  min-block-size: 36rem;
-  max-block-size: 75vh;
+  grid-template-rows: minmax(0, 1fr);
   border: 1px solid var(--color-border-provider);
   border-radius: 1rem;
   overflow: hidden;
@@ -43,13 +51,20 @@
 }
 
 @media (max-width: 860px) {
+  .chat-page {
+    block-size: auto;
+    overflow: visible;
+  }
+
   .chat-shell {
+    flex: none;
     grid-template-columns: 1fr;
-    max-block-size: none;
+    grid-template-rows: auto minmax(26rem, 65dvh);
   }
 }
 
 .chat-sidebar {
+  min-block-size: 0;
   border-inline-end: 1px solid var(--color-border-provider);
   background: var(--color-surface-upload);
   display: flex;
@@ -179,7 +194,8 @@
 .chat-main {
   display: flex;
   flex-direction: column;
-  min-block-size: 28rem;
+  min-block-size: 0;
+  block-size: 100%;
   overflow: hidden;
 }
 
@@ -192,6 +208,7 @@
 }
 
 .chat-thread-head {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -247,6 +264,7 @@
 }
 
 .chat-alert {
+  flex: none;
   margin: 0.75rem 1.25rem 0;
   padding: 0.625rem 0.875rem;
   border-radius: 0.5rem;
@@ -257,7 +275,9 @@
 
 .chat-messages {
   flex: 1;
+  min-block-size: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.25rem;
   display: flex;
   flex-direction: column;
@@ -331,6 +351,7 @@
 }
 
 .chat-readonly-banner {
+  flex: none;
   padding: 0.875rem 1.25rem;
   border-block-start: 1px solid var(--color-border-booking-divider);
   background: var(--color-surface-booking-note);
@@ -340,6 +361,7 @@
 }
 
 .chat-composer {
+  flex: none;
   padding: 0.875rem 1.25rem;
   border-block-start: 1px solid var(--color-border-booking-divider);
   background: var(--color-surface-upload);
