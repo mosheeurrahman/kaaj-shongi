@@ -1,0 +1,8 @@
+.admin-dashboard__overview {
+  display: grid;
+  gap: 1rem;
+}
+
+.admin-dashboard__overview .admin-summary__card {
+  padding-block: 1rem;
+}

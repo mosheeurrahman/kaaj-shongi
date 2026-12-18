@@ -334,7 +334,8 @@ async def delete_service(
                           'pending',
                           'accepted',
                           'on_the_way',
-                          'in_progress'
+                          'in_progress',
+                          'awaiting_otp'
                       )
                 )
             """),

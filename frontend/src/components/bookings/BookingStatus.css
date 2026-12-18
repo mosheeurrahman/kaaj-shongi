@@ -8,18 +8,21 @@
   font-weight: 700;
 }
 
-.booking-management__status--pending {
+.booking-management__status--pending,
+.booking-management__status--awaiting_otp {
   background: var(--color-booking-pending-background);
   color: var(--color-booking-pending-text);
 }
 
-.booking-management__status--accepted {
+.booking-management__status--accepted,
+.booking-management__status--resolved {
   background: var(--color-booking-accepted-background);
   color: var(--color-booking-accepted-text);
 }
 
 .booking-management__status--declined,
-.booking-management__status--cancelled {
+.booking-management__status--cancelled,
+.booking-management__status--rejected {
   background: var(--color-booking-closed-background);
   color: var(--color-booking-closed-text);
 }

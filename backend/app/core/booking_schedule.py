@@ -12,7 +12,7 @@ MAX_ADVANCE_DAYS = 30
 WEEKLY_HOLIDAY = 4
 MINIMUM_NOTICE_MINUTES = 120
 ACTIVE_BOOKING_STATUSES = ("pending", "accepted")
-SLOT_RESERVING_STATUSES = ("pending", "accepted", "on_the_way", "in_progress", "completed")
+SLOT_RESERVING_STATUSES = ("pending", "accepted", "on_the_way", "in_progress", "awaiting_otp", "completed")
 
 # Keep the existing export name for the scheduling queries.
 ACTIVE_STATUS_SQL = "(" + ", ".join(f"'{status}'" for status in SLOT_RESERVING_STATUSES) + ")"

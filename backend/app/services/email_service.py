@@ -13,6 +13,26 @@ HTTP_TIMEOUT_SECONDS = 10.0
 TOTAL_TIMEOUT_SECONDS = 15.0
 
 
+def _sender_configuration() -> tuple[str, str, str]:
+    return (
+        settings.brevo_api_key.get_secret_value().strip(),
+        settings.brevo_sender_email.strip(),
+        settings.brevo_sender_name.strip(),
+    )
+
+
+def _configuration_error(api_key: str, sender_email: str, sender_name: str) -> str | None:
+    if not all((api_key, sender_email, sender_name)):
+        return "missing_configuration"
+    if not api_key.isascii() or not api_key.isprintable():
+        return "invalid_credentials"
+    return None
+
+
+def email_is_configured() -> bool:
+    return _configuration_error(*_sender_configuration()) is None
+
+
 @dataclass(frozen=True)
 class EmailDeliveryResult:
     outcome: Literal["accepted", "failed", "uncertain"]
@@ -30,13 +50,10 @@ async def send_email(
     html_content: str | None = None,
 ) -> EmailDeliveryResult:
     """Submit one transactional email and report whether Brevo accepted it."""
-    api_key = settings.brevo_api_key.get_secret_value().strip()
-    sender_email = settings.brevo_sender_email.strip()
-    sender_name = settings.brevo_sender_name.strip()
-    if not all((api_key, sender_email, sender_name)):
-        return EmailDeliveryResult("failed", reason="missing_configuration")
-    if not api_key.isascii() or not api_key.isprintable():
-        return EmailDeliveryResult("failed", reason="invalid_credentials")
+    api_key, sender_email, sender_name = _sender_configuration()
+    configuration_error = _configuration_error(api_key, sender_email, sender_name)
+    if configuration_error:
+        return EmailDeliveryResult("failed", reason=configuration_error)
 
     subject = subject.strip()
     if not subject or not any(body and body.strip() for body in (text_content, html_content)):

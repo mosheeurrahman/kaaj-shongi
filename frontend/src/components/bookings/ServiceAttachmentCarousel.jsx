@@ -6,10 +6,10 @@ function AttachmentImage({ url, alt, onRetry }) {
 
   return (
     <div className="booking-management__image-frame">
-      {state === "loading" && <p role="status">Loading image…</p>}
-      {state === "error" ? (
+      {url && state === "loading" && <p role="status">Loading image…</p>}
+      {!url || state === "error" ? (
         <div>
-          <p role="alert">Could not load this image.</p>
+          <p role="alert">{url ? "Could not load this image." : "This image is unavailable."}</p>
           <button type="button" className="booking-management__button" onClick={onRetry}>
             Retry image
           </button>
@@ -18,6 +18,7 @@ function AttachmentImage({ url, alt, onRetry }) {
         <img
           src={url}
           alt={alt}
+          referrerPolicy="no-referrer"
           className={state === "loading" ? "booking-management__image--loading" : undefined}
           onLoad={() => setState("ready")}
           onError={() => setState("error")}
@@ -37,7 +38,7 @@ export default function ServiceAttachmentCarousel({ serviceName, images, onRetry
   return (
     <div className="booking-management__gallery" role="group" aria-label={`Attachments for ${serviceName}`}>
       <AttachmentImage
-        key={image.url}
+        key={`${index}:${image.url ?? ""}`}
         url={image.url}
         alt={`Attachment ${index + 1} for ${serviceName}`}
         onRetry={onRetry}

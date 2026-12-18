@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import BookingImagePicker from "../../components/bookings/BookingImagePicker.jsx";
 import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
 import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerSlotPicker from "../../components/bookings/CustomerSlotPicker.jsx";
@@ -11,10 +12,6 @@ import { landingPaths } from "../../routes/landingPath.js";
 import { formatBookingAmount as formatPrice } from "../../utils/bookingFormatting.js";
 import { isQuoteExpired } from "../../utils/bookingSchedule.js";
 import "./CreateBookingPage.css";
-
-const MAX_FILES = 5;
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function CreateBookingPage() {
   const { serviceId } = useParams();
@@ -38,7 +35,6 @@ function BookingCreation({ serviceId }) {
   });
 
   const [files, setFiles] = useState([]);
-  const [previews, setPreviews] = useState([]);
   const [fileError, setFileError] = useState("");
 
   const [review, setReview] = useState(null);
@@ -55,7 +51,6 @@ function BookingCreation({ serviceId }) {
   const submission = useRef(null);
   const submitting = useRef(false);
   const uploading = useRef(false);
-  const previewUrlsRef = useRef([]);
   const payload = hasMatchingQuote ? {
     appointment_date: availability.date,
     slot_numbers: availability.selectedSlots,
@@ -64,13 +59,6 @@ function BookingCreation({ serviceId }) {
     quote_token: quote.quote_token,
   } : null;
   const signature = JSON.stringify(payload);
-
-  useEffect(() => {
-    return () => {
-      previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-      previewUrlsRef.current = [];
-    };
-  }, []);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -85,66 +73,9 @@ function BookingCreation({ serviceId }) {
     setBookingError("");
   }
 
-  function handleFileChange(event) {
-    const selectedFiles = Array.from(event.target.files || []);
-
-    if (selectedFiles.length > MAX_FILES) {
-      setFileError(`You can select a maximum of ${MAX_FILES} images.`);
-      event.target.value = "";
-      return;
-    }
-
-    const invalidType = selectedFiles.find(
-      (file) => !ALLOWED_TYPES.includes(file.type),
-    );
-
-    if (invalidType) {
-      setFileError("Only JPEG, PNG and WebP images are allowed.");
-      event.target.value = "";
-      return;
-    }
-
-    const oversizedFile = selectedFiles.find(
-      (file) => file.size > MAX_FILE_SIZE,
-    );
-
-    if (oversizedFile) {
-      setFileError("Each image must be 5 MB or smaller.");
-      event.target.value = "";
-      return;
-    }
-
-    previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-
-    const newPreviews = selectedFiles.map((file) => ({
-      file,
-      url: URL.createObjectURL(file),
-    }));
-
-    previewUrlsRef.current = newPreviews.map((item) => item.url);
-
+  function handleImageSelection(selectedFiles) {
     setFiles(selectedFiles);
-    setPreviews(newPreviews);
-    setFileError("");
     setUploadError("");
-
-    event.target.value = "";
-  }
-
-  function removeFile(index) {
-    const removedPreview = previews[index];
-
-    if (removedPreview) {
-      URL.revokeObjectURL(removedPreview.url);
-
-      previewUrlsRef.current = previewUrlsRef.current.filter(
-        (url) => url !== removedPreview.url,
-      );
-    }
-
-    setFiles((current) => current.filter((_, i) => i !== index));
-    setPreviews((current) => current.filter((_, i) => i !== index));
-    setFileError("");
   }
 
   function handleReviewPrice(event) {
@@ -347,52 +278,8 @@ function BookingCreation({ serviceId }) {
               />
             </div>
 
-            <div className="booking-field">
-              <label htmlFor="problemImages">
-                Problem images (optional)
-              </label>
-
-              <input
-                id="problemImages"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={handleFileChange}
-              />
-
-              <p className="booking-muted">
-                Upload up to 5 JPEG, PNG or WebP images. Maximum 5 MB per image.
-              </p>
-
-              {fileError && (
-                <p className="booking-error" role="alert">
-                  {fileError}
-                </p>
-              )}
-
-              {previews.length > 0 && (
-                <div className="booking-image-preview-grid">
-                  {previews.map((preview, index) => (
-                    <div className="booking-image-preview" key={preview.url}>
-                      <img
-                        src={preview.url}
-                        alt={`Selected problem image ${index + 1}`}
-                      />
-
-                      <button
-                        type="button"
-                        onClick={() => removeFile(index)}
-                        aria-label={`Remove ${preview.file.name}`}
-                      >
-                        Remove
-                      </button>
-
-                      <p>{preview.file.name}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            <BookingImagePicker id="problemImages" label="Problem images (optional)" files={files}
+              onChange={handleImageSelection} error={fileError} onError={setFileError} />
 
             <button
               type="submit"

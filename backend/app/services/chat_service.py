@@ -18,7 +18,7 @@ from app.database import AsyncSessionLocal
 logger = logging.getLogger(__name__)
 
 READ_ONLY_STATUSES = ("completed", "cancelled", "declined")
-ALLOWED_CHAT_STATUSES = ("accepted", "on_the_way", "in_progress", "completed", "cancelled")
+ALLOWED_CHAT_STATUSES = ("accepted", "on_the_way", "in_progress", "awaiting_otp", "completed", "cancelled")
 AUTH_TIMEOUT_SECONDS = 5
 MAX_AUTH_MESSAGE_LENGTH = 4096
 MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
@@ -294,7 +294,7 @@ async def list_user_conversations(current_user: dict, db: AsyncSession) -> dict:
             SELECT b.booking_id, b.customer_id, b.provider_id
             FROM bookings b
             WHERE {owner_filter}
-              AND b.status IN ('accepted', 'on_the_way', 'in_progress', 'completed')
+              AND b.status IN ('accepted', 'on_the_way', 'in_progress', 'awaiting_otp', 'completed')
             ON CONFLICT (booking_id) DO NOTHING
         """),
         {"viewer_id": viewer_id},

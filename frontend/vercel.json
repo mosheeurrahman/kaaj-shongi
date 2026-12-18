@@ -13,6 +13,8 @@
     { "source": "/provider/services{/}?", "destination": "/index.html" },
     { "source": "/provider/services/:serviceId/edit{/}?", "destination": "/index.html" },
     { "source": "/provider/bookings{/}?", "destination": "/index.html" },
-    { "source": "/provider/bookings/:bookingId{/}?", "destination": "/index.html" }
+    { "source": "/provider/bookings/:bookingId{/}?", "destination": "/index.html" },
+    { "source": "/admin{/}?", "destination": "/index.html" },
+    { "source": "/admin/:path*", "destination": "/index.html" }
   ]
 }

@@ -50,7 +50,9 @@ async function request(path, {
       : typeof detail?.message === "string" ? detail.message
       : "Something went wrong. Please try again.";
 
-    throw Object.assign(new Error(errorMessage), { status: response.status, detail });
+    throw Object.assign(new Error(errorMessage), {
+      status: response.status, detail, retryAfter: response.headers.get("Retry-After"),
+    });
   }
 
   return data;

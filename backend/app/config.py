@@ -3,7 +3,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_name: str = "KaajShongi API"
     version: str = "1.0.0"
@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
+
+    admin_name: str = ""
+    admin_email: str = ""
+    admin_password: SecretStr = SecretStr("")
 
     # Feature 2.1: Google Calendar OAuth settings (optional until configured)
     google_client_id: str = ""

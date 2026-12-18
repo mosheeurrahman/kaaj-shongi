@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.core.security import decode_access_token
+from app.core.security import ADMIN_ROLES, MEMBER_ROLES, SESSION_OWNER_COLUMNS, AuthRole, decode_access_token
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -25,7 +25,21 @@ async def get_current_user(
 
 
 async def verify_access_session(access_token: str, db: AsyncSession) -> dict:
-    """Verify an access token and its database session."""
+    """Verify a customer or provider token for the existing member APIs and streams."""
+    return await _verify_role_session(access_token, db, MEMBER_ROLES)
+
+
+async def get_current_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    if credentials is None:
+        raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
+
+    return await _verify_role_session(credentials.credentials, db, ADMIN_ROLES)
+
+
+async def _verify_role_session(access_token: str, db: AsyncSession, roles: tuple[AuthRole, ...]) -> dict:
     try:
         payload = decode_access_token(access_token)
     except jwt.InvalidTokenError:
@@ -36,7 +50,7 @@ async def verify_access_session(access_token: str, db: AsyncSession) -> dict:
 
     role = payload.get("role")
 
-    if payload.get("type") != "access" or role not in ("customer", "provider") or "exp" not in payload:
+    if payload.get("type") != "access" or role not in roles or "exp" not in payload:
         raise HTTPException(401, "Invalid access token claims.")
 
     subject = payload.get("sub")
@@ -50,17 +64,14 @@ async def verify_access_session(access_token: str, db: AsyncSession) -> dict:
     except ValueError:
         raise HTTPException(401, "Invalid UUID claims in access token.")
 
-    if role == "customer":
-        account_condition = "customer_id = :user_id"
-    else:
-        account_condition = "provider_id = :user_id"
+    owner_column = SESSION_OWNER_COLUMNS[role]
 
     result = await db.execute(
         text(f"""
             SELECT session_id
             FROM sessions
             WHERE session_id = :session_id
-              AND {account_condition}
+              AND {owner_column} = :user_id
               AND expires_at > :now
         """),
         {

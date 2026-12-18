@@ -1,4 +1,7 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
 
 
 class CustomerSignup(BaseModel):
@@ -35,3 +38,28 @@ class RefreshRequest(BaseModel):
 
 class LogoutRequest(BaseModel):
     refresh_token: str = Field(min_length=1)
+
+
+class AdminLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr
+    password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class AdminSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    refresh_token: SecretStr = Field(min_length=1, max_length=256)
+
+
+class AdminIdentity(BaseModel):
+    user_id: UUID
+    session_id: UUID
+    role: Literal["admin"]
+    name: str
+    email: EmailStr
+
+
+class LogoutResponse(BaseModel):
+    message: str

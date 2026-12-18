@@ -7,6 +7,7 @@ BookingStatus = Literal[
     "accepted",
     "on_the_way",
     "in_progress",
+    "awaiting_otp",
     "completed",
     "declined",
     "cancelled",
@@ -16,7 +17,8 @@ _ALLOWED_TRANSITIONS = {
     "pending": ("accepted", "declined", "cancelled"),
     "accepted": ("pending", "on_the_way", "cancelled"),
     "on_the_way": ("in_progress",),
-    "in_progress": ("completed",),
+    "in_progress": ("awaiting_otp",),
+    "awaiting_otp": ("completed",),
     "completed": (),
     "declined": (),
     "cancelled": (),
@@ -29,7 +31,6 @@ def transition_error(
     *,
     appointment_start: datetime | None = None,
     now: datetime | None = None,
-    payment_verified: bool | None = None,
 ) -> str | None:
     """Return the reason a transition is blocked, or None if it is allowed."""
     if next_status not in _ALLOWED_TRANSITIONS.get(current_status, ()):
@@ -48,11 +49,5 @@ def transition_error(
 
     if now < appointment_start:
         return "Service can only start at or after the scheduled appointment time."
-
-    if payment_verified is None:
-        return "Payment verification is currently unavailable."
-
-    if payment_verified is not True:
-        return "Successful payment is required before starting the service."
 
     return None

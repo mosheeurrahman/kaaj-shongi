@@ -1,12 +1,11 @@
 import { useId } from "react";
+import { SERVICE_LIFECYCLE } from "../../services/bookingRequestService.js";
 import { bookingStatusLabel, formatBookingTime, formatServiceDuration } from "../../utils/bookingFormatting.js";
 import BookingRequestError from "./BookingRequestError.jsx";
 import BookingSlotDisplay from "./BookingSlotDisplay.jsx";
 import BookingStatus from "./BookingStatus.jsx";
 import "./BookingHistoryTimeline.css";
 import "./BookingLifecycle.css";
-
-const stages = ["pending", "accepted", "on_the_way", "in_progress", "completed"];
 
 function ActivityEntry({ activity }) {
   const schedule = activity.schedule_change;
@@ -33,7 +32,7 @@ export default function BookingProgressTracker({ request, customer = false }) {
   const id = useId();
   const { data, error, isLoading, online, refresh } = request;
   const closed = data?.status === "declined" || data?.status === "cancelled";
-  const currentStep = stages.indexOf(data?.status);
+  const currentStep = SERVICE_LIFECYCLE.indexOf(data?.status);
   const latestProviderUpdate = customer && data?.activities.findLast(
     (activity) => activity.activity_type === "status_changed" && activity.actor_role === "provider",
   );
@@ -50,7 +49,7 @@ export default function BookingProgressTracker({ request, customer = false }) {
         <>
           {closed ? <p role="status" className="booking-lifecycle__closed">This booking was {data.status}.</p> : (
             <ol className="booking-lifecycle__steps" aria-label="Service lifecycle">
-              {stages.map((stage, index) => {
+              {SERVICE_LIFECYCLE.map((stage, index) => {
                 const state = index === currentStep ? "Current" : index < currentStep ? "Reached" : "Upcoming";
                 return <li key={stage} data-state={state} aria-current={index === currentStep ? "step" : undefined}>
                   <strong>{bookingStatusLabel(stage)}</strong><span>{state}</span>
