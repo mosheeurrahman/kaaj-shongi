@@ -1,0 +1,90 @@
+.admin-refunds__filter,
+.admin-refund-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.admin-refunds__filter select,
+.admin-refund-card textarea {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-border-booking-control);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.admin-refunds__list {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-refund-card {
+  padding: 1rem;
+  border: 1px solid var(--color-border-booking);
+  border-radius: var(--radius-button);
+  overflow-wrap: anywhere;
+}
+
+.admin-refund-card time,
+.admin-refund-card dt {
+  color: var(--color-text-booking-muted);
+  font-size: 0.875rem;
+}
+
+.admin-refund-card__status {
+  padding: 0.25rem 0.6rem;
+  border-radius: 2rem;
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
+  font-weight: 600;
+}
+
+.admin-refund-card__status:is([data-status="approved"], [data-status="succeeded"]) {
+  background: var(--color-booking-accepted-background);
+  color: var(--color-booking-accepted-text);
+}
+
+.admin-refund-card__status:is([data-status="rejected"], [data-status="failed"]) {
+  background: var(--color-booking-closed-background);
+  color: var(--color-booking-closed-text);
+}
+
+.admin-refund-card__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin-block: 0.75rem;
+}
+
+.admin-refund-card__facts dd {
+  margin: 0;
+}
+
+.admin-refund-card__reason {
+  white-space: pre-wrap;
+}
+
+.admin-refund-card__review summary {
+  cursor: pointer;
+}
+
+.admin-refund-card__review form {
+  display: grid;
+  gap: 0.65rem;
+  margin-block-start: 0.75rem;
+  max-inline-size: 42rem;
+}
+
+.admin-refund-card__review textarea {
+  resize: vertical;
+}
+
+.admin-refund-card p.admin-feedback {
+  margin-block: 0.75rem;
+}

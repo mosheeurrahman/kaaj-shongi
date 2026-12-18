@@ -13,6 +13,12 @@ export function formatBookingAmount(value) {
   return `\u09f3${wholeAmount.format(BigInt(whole))}.${fraction.padEnd(2, "0")}`;
 }
 
+export function formatPaymentAmount(poisha) {
+  if (!Number.isSafeInteger(poisha) || poisha < 0) return "Not available";
+  const digits = String(poisha).padStart(3, "0");
+  return formatBookingAmount(`${digits.slice(0, -2)}.${digits.slice(-2)}`);
+}
+
 export function formatBookingTime(value) {
   if (!value) return "Not available";
   const date = new Date(value);

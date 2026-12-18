@@ -11,11 +11,12 @@ import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
 import CustomerBookingCompletion from "../../components/bookings/CustomerBookingCompletion.jsx";
 import CustomerBookingDisputes from "../../components/bookings/CustomerBookingDisputes.jsx";
+import CustomerBookingPayment from "../../components/bookings/CustomerBookingPayment.jsx";
 import CustomerRescheduleModal from "../../components/bookings/CustomerRescheduleModal.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useBookingProgress } from "../../hooks/useBookingProgress.js";
 import { useAuth } from "../../hooks/useAuth.js";
-import { bookingPaths } from "../../routes/bookingPaths.js";
+import { bookingPaths, getCheckoutReturnState } from "../../routes/bookingPaths.js";
 import { getBookingAttachments, getBookingCompletion, getBookingDisputes, getBookingHistory, isBookingId } from "../../services/bookingRequestService.js";
 import { getCustomerBookingDetails, updateCustomerBooking } from "../../services/schedulingService.js";
 import { bookingStatusLabel, formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
@@ -23,6 +24,8 @@ import { canRescheduleBooking } from "../../utils/bookingSchedule.js";
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../../utils/bookingAccess.js";
 import { canSubmitBookingDispute } from "../../utils/customerBookingDisputes.js";
 import "./CustomerBookingDetailsPage.css";
+
+const paymentSummaryStatuses = ["accepted", "on_the_way", "in_progress", "awaiting_otp", "completed"];
 
 export default function CustomerBookingDetailsPage() {
   const { bookingId } = useParams();
@@ -43,7 +46,10 @@ export default function CustomerBookingDetailsPage() {
 function CustomerBookingDetails({ bookingId, progress }) {
   const { search } = useLocation();
   const { accessToken } = useAuth();
-  const bookingsLocation = { pathname: bookingPaths.customer, search };
+  const returnState = getCheckoutReturnState(search);
+  const bookingFilters = new URLSearchParams(search);
+  bookingFilters.delete("checkout");
+  const bookingsLocation = { pathname: bookingPaths.customer, search: bookingFilters.toString() };
 
   const [details, setDetails] = useState(null);
   const [images, setImages] = useState({});
@@ -268,6 +274,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
     status,
   };
   const canEdit = status === "pending";
+  const showPayment = paymentSummaryStatuses.includes(status) || Boolean(returnState);
   const canReport = !completion.isLoading && !completion.error && !disputes.isLoading && !disputes.error
     && canSubmitBookingDispute(status, completion.data, disputes.data?.disputes);
   if (isEditing && !canEdit) setIsEditing(false);
@@ -305,6 +312,8 @@ function CustomerBookingDetails({ bookingId, progress }) {
       <BookingProgressTracker request={{ ...progress, data: matchedProgress }} customer />
       {status === "awaiting_otp" && <CustomerBookingCompletion request={completion}
         latestDispute={disputes.data?.disputes[0]} onRefresh={refreshDisputeStatus} />}
+      {showPayment && <CustomerBookingPayment key={returnState || "booking"} bookingId={bookingId}
+        bookingStatus={status} accessToken={accessToken} returnState={returnState} />}
 
       <div className="booking-details-grid">
         <section className="booking-details-card">
@@ -451,7 +460,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
           )}
         </section>
 
-        <section className="booking-details-card booking-details-pricing">
+        {!showPayment && <section className="booking-details-card booking-details-pricing">
           <h2>Price Breakdown</h2>
 
           <div className="booking-details-info">
@@ -473,7 +482,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
             <span>Total</span>
             <strong>{formatPrice(details.final_total ?? details.total_amount)}</strong>
           </div>
-        </section>
+        </section>}
 
         {progress.error && !progress.data && <>
           <BookingScheduleHistory entries={booking.schedule_history} className="booking-details-card" />

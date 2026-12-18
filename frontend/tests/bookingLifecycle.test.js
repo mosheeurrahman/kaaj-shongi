@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { watchBookingProgress } from "../src/services/bookingProgressConnection.js";
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../src/utils/bookingAccess.js";
+import { getCheckoutReturnLocation } from "../src/routes/bookingPaths.js";
+import { formatPaymentAmount } from "../src/utils/bookingFormatting.js";
+
+test("sign-in only restores a recognized checkout return on a customer booking", () => {
+  const bookingPath = "/customer/bookings/09432f95-4f80-4377-95cc-2773aaa86eba";
+  assert.deepEqual(getCheckoutReturnLocation({ pathname: bookingPath, search: "?checkout=returned" }), {
+    pathname: bookingPath, search: "?checkout=returned",
+  });
+  assert.deepEqual(getCheckoutReturnLocation({ pathname: bookingPath, search: "?checkout=cancelled&extra=1" }), {
+    pathname: bookingPath, search: "?checkout=cancelled",
+  });
+  assert.equal(getCheckoutReturnLocation({ pathname: bookingPath, search: "?checkout=paid" }), null);
+  assert.equal(getCheckoutReturnLocation({ pathname: "//example.com/customer/bookings/123", search: "?checkout=returned" }), null);
+  assert.equal(getCheckoutReturnLocation({ pathname: "/provider/bookings/123", search: "?checkout=returned" }), null);
+});
+
+test("checkout amounts keep both poisha digits", () => {
+  assert.equal(formatPaymentAmount(0), "৳0.00");
+  assert.equal(formatPaymentAmount(1), "৳0.01");
+  assert.equal(formatPaymentAmount(11505), "৳115.05");
+  assert.equal(formatPaymentAmount(undefined), "Not available");
+});
 
 function progressFixture(t) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });

@@ -160,3 +160,19 @@ export function resolveAdminDispute(disputeId, decision) {
     headers,
   }));
 }
+
+export function getAdminRefundRequests({ page, limit, status }, signal) {
+  const query = new URLSearchParams({ page, limit });
+  if (status) query.set("status", status);
+  return adminRequest((headers) => getJson(`${prefix}/refund-requests?${query}`, { headers, signal }), signal);
+}
+
+export function reviewAdminRefundRequest(requestId, decision, note) {
+  const path = `${prefix}/refund-requests/${encodeURIComponent(requestId)}/review`;
+  return adminRequest((headers) => patchJson(path, { decision, review_note: note }, { headers }));
+}
+
+export function processAdminRefundRequest(requestId) {
+  const path = `${prefix}/refund-requests/${encodeURIComponent(requestId)}/process`;
+  return adminRequest((headers) => postJson(path, undefined, { headers }));
+}

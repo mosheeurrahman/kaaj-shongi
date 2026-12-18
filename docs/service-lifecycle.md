@@ -8,24 +8,25 @@ stateDiagram-v2
     Pending --> Cancelled
     Accepted --> OnTheWay
     Accepted --> Cancelled
-    OnTheWay --> InProgress: Scheduled start reached and payment confirmed
-    InProgress --> Completed
+    OnTheWay --> InProgress: Scheduled start reached
+    InProgress --> AwaitingOTP: Provider finishes work
+    AwaitingOTP --> Completed: Provider verifies the customer's OTP
     Declined --> [*]
     Cancelled --> [*]
     Completed --> [*]
 ```
 
-The existing reschedule flow can return an accepted booking to pending for provider approval. Cancellation and rescheduling retain their existing timing and ownership checks. `on_the_way`, `in_progress`, and `completed` continue to reserve the original appointment slots. Google Calendar event times come from those slots. Actual service timestamps are recorded separately.
+The existing reschedule flow can return an accepted booking to pending for provider approval. Cancellation and rescheduling retain their existing timing and ownership checks. `on_the_way`, `in_progress`, `awaiting_otp`, and `completed` continue to reserve the original appointment slots. Google Calendar event times come from those slots. Actual service timestamps are recorded separately.
 
 ## API
 
-The HTTP endpoints use the existing bearer access token. A missing or invalid session returns `401`. The progress snapshot returns `404` for either an unknown booking or one the caller cannot view. Writes require the assigned provider. An invalid lifecycle transition, an early start, or an unconfirmed payment returns `409` with a reason. Invalid input returns `422`.
+The HTTP endpoints use the existing bearer access token. A missing or invalid session returns `401`. The progress snapshot returns `404` for either an unknown booking or one the caller cannot view. Writes require the assigned provider. An invalid lifecycle transition or an early start returns `409` with a reason. Invalid input returns `422`.
 
 | Method and path under `/api/booking-requests` | Access and response |
 | --- | --- |
-| `GET /active?page=1&limit=10` | Provider only. Paginated assigned bookings in `accepted`, `on_the_way`, or `in_progress`, with customer name, appointment details, status, and available progress action or a blocking reason. Limit 1–100. |
+| `GET /active?page=1&limit=10` | Provider only. Paginated assigned bookings in `accepted`, `on_the_way`, `in_progress`, or `awaiting_otp`, with customer name, appointment details, status, and available progress action or a blocking reason. Limit 1–100. |
 | `GET /{booking_id}/progress` | Booking customer or assigned provider. Status, scheduled date and slots, schedule revision, actual start/completion, final whole-second duration when available, and ordered activities. The assigned provider also receives action eligibility evaluated against database time. |
-| `PATCH /{booking_id}/progress` | Assigned provider. Body `{"status":"on_the_way"}`, `{"status":"in_progress"}`, or `{"status":"completed"}`. Success returns the booking ID and new status. Other body fields are rejected. |
+| `PATCH /{booking_id}/progress` | Assigned provider. Body `{"status":"on_the_way"}` or `{"status":"in_progress"}`. Success returns the booking ID and new status. OTP verification handles completion. |
 | `GET /notifications?limit=20` | Customer only. Recent provider-authored status events for that customer's bookings. Limit 1–100. IDs are derived from history and match the status activity IDs. |
 
 The activity list includes status changes and reschedule entries. Legacy status rows may have a null `previous_status`. History, execution timestamps, and the current booking status are written in a single transaction and read together in the progress snapshot.
@@ -56,11 +57,27 @@ psql --dbname "$env:PSQL_DATABASE_URL" --set ON_ERROR_STOP=1 --file "database/mi
 
 Use a regular PostgreSQL connection string for `psql`. The FastAPI `DATABASE_URL` may use the SQLAlchemy `postgresql+asyncpg` form. Set the backend's existing environment variables from `backend/.env.example` and set `FRONTEND_URL` to the frontend origin before starting the app.
 
-## Member 1 payment handoff
+## Stripe Sandbox payment verification
 
-The integration point is `app.services.service_payment_verification.verify_service_payment(booking_id)`. It currently returns `None`, so **Start service remains blocked**. Member 1 should supply a trusted backend lookup that returns `True` only for a verified successful payment for this exact booking, `False` for a known unsuccessful or unpaid booking, and `None` when verification is unavailable. The PATCH body carries the requested booking status only.
+`POST /api/payments/stripe/webhook` accepts signed Stripe Sandbox snapshot events. A paid Checkout Session updates the saved transaction and payment status. Expired Checkout Sessions release the pending attempt so customers can start another session. A declined card is recorded against the existing attempt, which stays available for a retry in Stripe Checkout.
 
-The start transition checks the scheduled time and calls the verifier while holding the existing booking and provider locks. The verifier should read trusted local backend payment state without writing to or locking those same rows from another connection. Stripe calls or other external network work must happen outside that transaction, for example when Member 1 records the payment outcome. Coordinate transaction ordering if a refund can race a service start. Pulling verified state into this boundary is Member 1's work.
+Use the same backend port for FastAPI, the frontend's `VITE_API_URL`, and Stripe CLI forwarding. The sample setup below uses port `5000`. If your local backend runs on `5001`, use `5001` in both the frontend URL and the listener command. Set `STRIPE_WEBHOOK_SECRET` in `backend/.env` to the listener's signing secret and restart FastAPI after changing it.
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.expired,payment_intent.payment_failed,refund.created,refund.updated,refund.failed --forward-to http://localhost:5000/api/payments/stripe/webhook
+```
+
+The provider starts and finishes the work before payment. Finishing moves the booking to `awaiting_otp` and sends the customer a code. The provider's successful verification records the OTP and moves the booking to `completed` in the same transaction. The customer can then open Checkout. The booking stays `completed` while its separate payment status goes from `unpaid` to `pending` to `paid`.
+
+1. Call `GET /api/payments/bookings/{booking_id}/summary` and then `POST /api/payments/bookings/{booking_id}/checkout-session` as the customer. Redirect to the returned `checkout_url`. When the customer returns from Stripe, refresh the summary to read the saved payment status.
+2. Call `POST /api/payments/bookings/{booking_id}/checkout-session/cancel` with the returned `checkout_session_id` to close an open Checkout Session. Once Stripe confirms expiration, the payment returns to `unpaid` and the customer can start a new session. A card decline inside Stripe Checkout can be retried within the same session.
+3. Use `POST /api/payments/bookings/{booking_id}/refund-requests` with a `reason` to request a full refund on a verified payment after booking completion. The customer can list their requests with `GET` on the same URL. A dispute referral also queues a request once there is a verified Stripe payment.
+4. As an admin, list requests with `GET /api/admin/refund-requests?status=pending`. Send `{"decision":"approve"}` or `{"decision":"reject"}` to `PATCH /api/admin/refund-requests/{request_id}/review`. Send `POST /api/admin/refund-requests/{request_id}/process` to process an approved request. A pending Stripe refund leaves the payment `paid` until Stripe confirms success. If Stripe reports a definitive failure, the request shows `failed` and the admin can retry.
+5. As a customer or provider, use `GET /api/payments/transactions?page=1&limit=20` to see checkout and refund attempts for your bookings. It includes references, statuses, and the count of signed card declines observed for each session.
+
+If a customer returns from Stripe before the webhook arrives, **Check payment status** calls `POST /api/payments/bookings/{booking_id}/checkout-session/check`. For a finished Checkout Session, FastAPI looks for the original event using its Stripe Sandbox key and processes it with the same duplicate protection as the webhook. If Stripe no longer returns the event, check it in the Stripe Dashboard and redeliver it if available. An old reservation without a Stripe session ID requires operator review before starting another payment.
+
+For a fresh database, apply the migrations in filename order through `012_checkout_cancellation.sql`. If the payment tables already exist, apply `012_checkout_cancellation.sql` before starting this version of FastAPI.
 
 ## Run and verify
 
@@ -86,4 +103,4 @@ npm run lint
 npm run build
 ```
 
-For a live smoke check, open the same accepted booking in separate customer and provider sessions. Mark the provider On the Way and confirm the customer's timeline and notices update. Reconnect a detail page and confirm it shows the latest state without duplicate activity. Check that an unrelated account cannot load the progress endpoint or subscribe. Verify a cancelled booking's existing calendar and scheduling behavior separately. Actual start and completion in a live environment require Member 1's verifier. Tests simulate its result in memory; they cannot verify the deployed PostgreSQL schema, locking, or production proxy configuration.
+For a live smoke check, open the same accepted booking in separate customer and provider sessions. Mark the provider On the Way and start the job at the scheduled time. Finish work and confirm Checkout is blocked while the booking is `awaiting_otp`. Verify the customer's OTP, open Checkout as the customer, and complete a Sandbox payment. Check that the webhook updates the payment to `paid` and the booking remains `completed`. Reconnect a detail page and confirm it shows the latest state without duplicate activity. Check that an unrelated account cannot load the progress endpoint or subscribe.
