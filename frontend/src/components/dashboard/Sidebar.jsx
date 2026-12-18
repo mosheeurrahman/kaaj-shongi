@@ -121,6 +121,10 @@ export default function Sidebar({ isOpen, onNavigate }) {
             Messages
           </NavLink>
 
+          <NavLink to="/reviews" className={navLinkClass} onClick={onNavigate}>
+            Reviews
+          </NavLink>
+
           <NavLink to={bookingPaths.customer} className={navLinkClass} onClick={onNavigate}>
             My Bookings
           </NavLink>
@@ -142,6 +146,10 @@ export default function Sidebar({ isOpen, onNavigate }) {
 
           <NavLink to="/messages" className={navLinkClass} onClick={onNavigate}>
             Messages
+          </NavLink>
+
+          <NavLink to="/reviews" className={navLinkClass} onClick={onNavigate}>
+            Reviews
           </NavLink>
 
           <NavLink to={bookingPaths.provider} className={navLinkClass} onClick={onNavigate}>

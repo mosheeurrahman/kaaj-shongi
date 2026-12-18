@@ -20,6 +20,8 @@ from app.routes.scheduling_routes import router as scheduling_router
 from app.routes.calendar_routes import router as calendar_router
 # Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad)
 from app.routes.chat_routes import router as chat_router
+# Feature 4.4: Rating and Review System — Member 4 (Fuad)
+from app.routes.review_routes import router as review_router
 
 # Feature 2.3: Location Discovery — Pushpita
 from app.routes.location_routes import router as location_router
@@ -43,6 +45,7 @@ router.include_router(search_router)
 router.include_router(scheduling_router)
 router.include_router(calendar_router)
 router.include_router(chat_router)
+router.include_router(review_router)
 router.include_router(location_router)
 router.include_router(provider_profile_router)
 router.include_router(provider_service_router)
