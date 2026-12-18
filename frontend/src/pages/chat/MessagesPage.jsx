@@ -52,7 +52,7 @@ export default function MessagesPage() {
   const socketRef = useRef(null);
   const typingTimerRef = useRef(null);
   const remoteTypingTimerRef = useRef(null);
-  const messagesEndRef = useRef(null);
+  const messagesListRef = useRef(null);
 
   const loadConversations = useCallback(async (signal) => {
     try {
@@ -214,8 +214,11 @@ export default function MessagesPage() {
   }, [selectedId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+    const el = messagesListRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length, selectedId]);
 
   function sendTypingSignal(isTyping) {
     const ws = socketRef.current;
@@ -387,7 +390,7 @@ export default function MessagesPage() {
                 </div>
               )}
 
-              <div className="chat-messages">
+              <div className="chat-messages" ref={messagesListRef}>
                 {loadingMessages ? (
                   <p className="chat-muted-box" role="status">Loading messages...</p>
                 ) : messages.length === 0 ? (
@@ -440,7 +443,6 @@ export default function MessagesPage() {
                     {activeConv.counterparty_name} is typing…
                   </div>
                 )}
-                <div ref={messagesEndRef} />
               </div>
 
               {activeConv.is_read_only ? (

@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import refund_service, stripe_refund_service
+from app.services.provider_earnings_service import record_refund
 from app.services.stripe_checkout_service import sandbox_key
 
 
@@ -143,3 +144,4 @@ async def mark_payment_refunded(db: AsyncSession, attempt, event_id):
         INSERT INTO payment_status_history (payment_id, previous_status, new_status, source, stripe_event_id)
         VALUES (:payment_id, 'paid', 'refunded', 'stripe', :event_id)
     """), {"payment_id": attempt["payment_id"], "event_id": event_id})
+    await record_refund(db, attempt["payment_id"])
