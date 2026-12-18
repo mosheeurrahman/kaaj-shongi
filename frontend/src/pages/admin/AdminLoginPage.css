@@ -1,0 +1,62 @@
+.admin-login__image {
+  background-position: center;
+}
+
+.admin-login__logo {
+  display: block;
+  inline-size: 8.25rem;
+  block-size: 5.75rem;
+  object-fit: contain;
+  margin: 0 0 1.6rem;
+}
+
+.admin-login h1 {
+  margin: 0 0 1.75rem;
+  color: var(--color-text-primary);
+  font-size: clamp(1.85rem, 3.7vw, 2.35rem);
+  line-height: 1.15;
+}
+
+.admin-login__password {
+  position: relative;
+  margin-block-end: 1.4rem;
+}
+
+.admin-login__password input {
+  inline-size: 100%;
+  padding: 14px 4.4rem 14px 14px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 7px;
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.admin-login__password button {
+  position: absolute;
+  inset-block: 0.2rem;
+  inset-inline-end: 0.3rem;
+  padding-inline: 0.65rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.admin-login__password button:hover {
+  background: var(--color-surface-secondary);
+}
+
+@media (max-width: 768px) {
+  .admin-login__image {
+    min-height: clamp(9rem, 27vh, 13rem);
+  }
+
+  .admin-login .login-form-section {
+    padding-block: 1.5rem 2.5rem;
+  }
+}

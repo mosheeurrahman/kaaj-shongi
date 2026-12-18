@@ -7,6 +7,7 @@ const counts = [
   ["accepted", "Accepted"],
   ["on_the_way", "On the Way"],
   ["in_progress", "In Progress"],
+  ["awaiting_otp", "Awaiting OTP Verification"],
   ["completed", "Completed"],
   ["declined", "Declined"],
   ["cancelled", "Cancelled"],

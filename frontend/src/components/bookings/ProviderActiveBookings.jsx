@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useAuth } from "../../hooks/useAuth.js";
@@ -12,6 +12,7 @@ import "./BookingLifecycle.css";
 
 export default function ProviderActiveBookings() {
   const [page, setPage] = useState(1);
+  const heading = useRef(null);
   const { accessToken } = useAuth();
   const [accessFailure, setAccessFailure] = useState(null);
   const accessError = accessFailure?.accessToken === accessToken ? accessFailure?.error : null;
@@ -26,7 +27,7 @@ export default function ProviderActiveBookings() {
   return (
     <section className="booking-lifecycle" aria-labelledby="provider-active-bookings">
       <div className="booking-lifecycle__heading">
-        <h2 id="provider-active-bookings">Active Bookings</h2>
+        <h2 id="provider-active-bookings" ref={heading} tabIndex={-1}>Active Bookings</h2>
         <Link to={bookingPaths.provider}>All bookings</Link>
       </div>
       {isLoading && !data && <p role="status">Loading active bookings…</p>}
@@ -41,7 +42,8 @@ export default function ProviderActiveBookings() {
             </div>
             <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
             <p>{booking.service_address}</p>
-            <ProviderProgressActions bookingId={booking.booking_id} eligibility={booking.provider_progress}
+            <ProviderProgressActions bookingId={booking.booking_id} status={booking.status} eligibility={booking.provider_progress}
+              returnFocusRef={heading}
               disabled={isLoading || Boolean(error)} onUpdated={retry}
               onAccessDenied={(denied) => setAccessFailure({ accessToken, error: denied })} />
             <Link to={`${bookingPaths.provider}/${booking.booking_id}`}>View booking</Link>

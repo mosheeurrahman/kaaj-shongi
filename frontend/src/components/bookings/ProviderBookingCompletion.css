@@ -1,0 +1,51 @@
+.provider-booking-completion {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+}
+
+.provider-booking-completion > h2 + p {
+  margin-block-start: 0;
+}
+
+.provider-booking-completion .booking-management__notice {
+  position: static;
+}
+
+.provider-booking-completion__timers:empty {
+  display: none;
+}
+
+.provider-booking-completion__timers [role="timer"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.provider-booking-completion__form,
+.provider-booking-completion__form label {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+}
+
+.provider-booking-completion__form input {
+  box-sizing: border-box;
+  inline-size: min(12rem, 100%);
+  min-block-size: 2.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  background: var(--color-input-background);
+  color: var(--color-input-booking-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}
+
+.provider-booking-completion__form input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.provider-booking-completion__form input:disabled {
+  background: var(--color-button-disabled-background);
+}

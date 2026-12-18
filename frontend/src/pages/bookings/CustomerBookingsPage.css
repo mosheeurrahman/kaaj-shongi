@@ -90,7 +90,8 @@
   color: var(--color-text-primary);
 }
 
-.booking-status--pending {
+.booking-status--pending,
+.booking-status--awaiting_otp {
   background: var(--color-booking-pending-background);
   color: var(--color-booking-pending-text);
 }

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import DashboardLayout from "../layouts/DashboardLayout.jsx";
@@ -28,6 +29,8 @@ import { assistantPath } from "./assistantPath.js";
 import { bookingPaths } from "./bookingPaths.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
 
+const AdminRoutes = lazy(() => import("./AdminRoutes.jsx"));
+
 function HomeRedirect() {
   const { status, account } = useAuth();
   if (status === "initializing") return null;
@@ -41,6 +44,7 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
+      <Route path="/admin/*" element={<Suspense fallback={<p role="status">Loading admin portal…</p>}><AdminRoutes /></Suspense>} />
       <Route element={<PublicRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />

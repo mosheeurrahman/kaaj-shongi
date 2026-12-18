@@ -1,6 +1,10 @@
 ﻿from fastapi import HTTPException
 
+from app.schemas.booking_request_schema import CompletionOtpAction
+from app.services import booking_completion_service as completion
+from app.services import booking_dispute_service as disputes
 from app.services import booking_request_service as service
+from app.services import otp_service
 
 
 async def get_booking_requests(account, status, page, limit):
@@ -28,6 +32,53 @@ async def get_booking_history(booking_id, account):
 
 async def get_booking_progress(booking_id, account):
     return await service.get_booking_progress(booking_id, account)
+
+
+async def update_booking_progress(booking_id, account, status):
+    if status == "awaiting_otp":
+        updated = await completion.request_completion(booking_id, account)
+        return {**updated, "otp": _otp_response(updated["otp"])}
+    return await service.update_service_progress(booking_id, account, status)
+
+
+async def get_completion_status(booking_id, account):
+    return await completion.get_completion_status(booking_id, account)
+
+
+async def submit_dispute(booking_id, account, body):
+    return await disputes.submit_dispute(booking_id, account, body)
+
+
+async def get_booking_disputes(booking_id, account, supabase):
+    return await disputes.list_booking_disputes(booking_id, account, supabase)
+
+
+async def add_dispute_images(booking_id, dispute_id, account, files, supabase):
+    return await disputes.add_dispute_images(booking_id, dispute_id, account, files, supabase)
+
+
+async def resend_completion_otp(booking_id, account):
+    result = await otp_service.request_booking_otp(booking_id, account)
+    return {"booking_id": booking_id, "status": "awaiting_otp", "otp": _otp_response(result)}
+
+
+async def verify_completion_otp(booking_id, account, code):
+    result = await completion.verify_completion(booking_id, account, code)
+    if isinstance(result, otp_service.OtpResult):
+        _otp_response(result)
+    return result
+
+
+def _otp_response(result):
+    response = CompletionOtpAction.model_validate(result, from_attributes=True)
+    if response.retry_after_seconds is not None:
+        raise HTTPException(
+            429, detail=response.model_dump(mode="json"),
+            headers={"Retry-After": str(response.retry_after_seconds)},
+        )
+    if response.outcome == "incorrect":
+        raise HTTPException(422, detail=response.model_dump(mode="json"))
+    return response
 
 
 async def get_customer_booking_notifications(account, limit):

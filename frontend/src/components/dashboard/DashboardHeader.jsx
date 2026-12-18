@@ -3,27 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { bookingPaths } from "../../routes/bookingPaths.js";
 import { getCustomerBookingNotifications } from "../../services/bookingRequestService.js";
+import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
 import "./DashboardHeader.css";
-
-const statusLabels = {
-  pending: "Pending",
-  accepted: "Accepted",
-  on_the_way: "On the Way",
-  in_progress: "In Progress",
-  completed: "Completed",
-  declined: "Declined",
-  cancelled: "Cancelled",
-};
 
 export default function DashboardHeader({
   title,
   isSidebarOpen,
   onToggleSidebar,
   toggleRef,
+  sidebarId = "dashboard-sidebar",
+  showNotifications = true,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const isCustomer = !location.pathname.startsWith("/provider");
+  const isCustomer = showNotifications && !location.pathname.startsWith("/provider");
 
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -145,7 +138,7 @@ export default function DashboardHeader({
         ref={toggleRef}
         type="button"
         className="dashboard-header__toggle"
-        aria-controls="dashboard-sidebar"
+        aria-controls={sidebarId}
         aria-expanded={isSidebarOpen}
         aria-label={isSidebarOpen ? "Close sidebar" : "Open sidebar"}
         onClick={onToggleSidebar}
@@ -214,7 +207,7 @@ export default function DashboardHeader({
                           <strong>{notification.service_name}</strong>
                           <span>
                             Booking status:{" "}
-                            {statusLabels[notification.status] || notification.status}
+                            {bookingStatusLabel(notification.status)}
                           </span>
                           <time dateTime={notification.changed_at}>
                             {new Date(notification.changed_at).toLocaleString()}
