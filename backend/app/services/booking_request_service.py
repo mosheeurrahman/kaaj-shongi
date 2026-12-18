@@ -23,7 +23,6 @@ from app.services.scheduling_service import (
     validate_slot_numbers,
     write_transaction,
 )
-from app.services.service_payment_verification import service_payment_restriction
 
 
 logger = logging.getLogger(__name__)
@@ -152,8 +151,7 @@ async def provider_progress_eligibility(booking):
         async with booking_transaction() as connection:
             dispute = await completion_dispute_state(connection, booking["booking_id"])
         if dispute["rework_required"] and not (dispute["dispute_active"] or dispute["refund_referral"]):
-            restriction = await service_payment_restriction(booking["booking_id"], starting=True)
-            return {"next_status": None if restriction else "in_progress", "blocked_reason": restriction}
+            return {"next_status": "in_progress", "blocked_reason": None}
         return {"next_status": None, "blocked_reason": completion_dispute_error(dispute)}
 
     next_status = {
@@ -168,8 +166,6 @@ async def provider_progress_eligibility(booking):
     if restriction is None and next_status == "awaiting_otp":
         async with booking_transaction() as connection:
             restriction = completion_dispute_error(await completion_dispute_state(connection, booking["booking_id"]))
-    if restriction is None and next_status in ("in_progress", "awaiting_otp"):
-        restriction = await service_payment_restriction(booking["booking_id"], starting=next_status == "in_progress")
     return {"next_status": None if restriction else next_status, "blocked_reason": restriction}
 
 
@@ -333,7 +329,7 @@ async def save_status(connection, booking_id, status, account, instant, *, previ
                              {"id": booking_id, "status": status})
     await record_status(
         connection, booking_id, status, account.account_type, changed_at=instant,
-        previous_status=previous_status, actor_id=account.account_id,
+        reason=reason, previous_status=previous_status, actor_id=account.account_id,
     )
     return {"booking_id": booking_id, "status": status, **({"reason": reason} if reason is not None else {})}
 
@@ -366,9 +362,6 @@ async def _resume_disputed_work(connection, booking_id, account, instant):
     dispute = await completion_dispute_state(connection, booking_id)
     if dispute["dispute_active"] or dispute["refund_referral"] or not dispute["rework_required"]:
         raise HTTPException(409, completion_dispute_error(dispute) or "This booking has no rework to resume.")
-    restriction = await service_payment_restriction(booking_id, starting=True)
-    if restriction:
-        raise HTTPException(409, restriction)
     history = json.dumps([{
         "event": "rework_started", "at": instant.isoformat(),
         "actor_role": "provider", "actor_id": str(account.account_id),
@@ -462,9 +455,6 @@ async def update_service_progress(booking_id, account, next_status):
             raise HTTPException(409, restriction)
 
         if next_status == "in_progress":
-            restriction = await service_payment_restriction(booking_id, starting=True)
-            if restriction:
-                raise HTTPException(409, restriction)
             await connection.execute(text("""
                 INSERT INTO service_execution_records (booking_id, started_at)
                 VALUES (:id, :instant)

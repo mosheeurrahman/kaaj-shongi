@@ -5,6 +5,7 @@ import { useAuth } from "../../hooks/useAuth.js";
 import { assistantPath } from "../../routes/assistantPath.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
 import { landingPaths } from "../../routes/landingPath.js";
+import { transactionPaths } from "../../routes/transactionPaths.js";
 import { getJson } from "../../services/api.js";
 import "./Sidebar.css";
 
@@ -120,8 +121,15 @@ export default function Sidebar({ isOpen, onNavigate }) {
             Messages
           </NavLink>
 
+          <NavLink to="/reviews" className={navLinkClass} onClick={onNavigate}>
+            Reviews
+          </NavLink>
+
           <NavLink to={bookingPaths.customer} className={navLinkClass} onClick={onNavigate}>
             My Bookings
+          </NavLink>
+          <NavLink to={transactionPaths.customer} className={navLinkClass} onClick={onNavigate}>
+            Transactions
           </NavLink>
         </nav>
       )}
@@ -140,8 +148,15 @@ export default function Sidebar({ isOpen, onNavigate }) {
             Messages
           </NavLink>
 
+          <NavLink to="/reviews" className={navLinkClass} onClick={onNavigate}>
+            Reviews
+          </NavLink>
+
           <NavLink to={bookingPaths.provider} className={navLinkClass} onClick={onNavigate}>
             Bookings
+          </NavLink>
+          <NavLink to={transactionPaths.provider} className={navLinkClass} onClick={onNavigate}>
+            Transactions
           </NavLink>
         </nav>
       )}

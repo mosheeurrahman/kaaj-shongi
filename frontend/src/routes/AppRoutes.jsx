@@ -18,16 +18,19 @@ import PublicProviderProfilePage from "../pages/profile/PublicProviderProfilePag
 import MarketplaceSearchPage from "../pages/search/MarketplaceSearchPage.jsx";
 import CalendarPage from "../pages/calendar/CalendarPage.jsx";
 import MessagesPage from "../pages/chat/MessagesPage.jsx";
+import ReviewsPage from "../pages/reviews/ReviewsPage.jsx";
 import ProviderCreateServicePage from "../pages/services/ProviderCreateServicePage.jsx";
 import ProviderEditServicePage from "../pages/services/ProviderEditServicePage.jsx";
 import ProviderServicesPage from "../pages/services/ProviderServicesPage.jsx";
 import ServiceDetailsPage from "../pages/services/ServiceDetailsPage.jsx";
+import TransactionsPage from "../pages/payments/TransactionsPage.jsx";
 import ProtectedRoute from "./ProtectedRoute.jsx";
 import PublicRoute from "./PublicRoute.jsx";
 import RoleRoute from "./RoleRoute.jsx";
 import { assistantPath } from "./assistantPath.js";
 import { bookingPaths } from "./bookingPaths.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
+import { transactionPaths } from "./transactionPaths.js";
 
 const AdminRoutes = lazy(() => import("./AdminRoutes.jsx"));
 
@@ -57,6 +60,7 @@ export default function AppRoutes() {
             <Route path="/search" element={<MarketplaceSearchPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
             <Route path="/providers/:providerId" element={<PublicProviderProfilePage />} />
             <Route path={landingPaths.provider} element={<ProviderDashboardPage />} />
             <Route path="/provider/services" element={<ProviderServicesPage />} />
@@ -70,6 +74,8 @@ export default function AppRoutes() {
             <Route path="/provider/profile" element={<ProviderProfilePage />} />
             <Route path={bookingPaths.provider} element={<ProviderBookingsPage />} />
             <Route path={`${bookingPaths.provider}/:bookingId`} element={<ProviderBookingDetailsPage />} />
+            <Route path={transactionPaths.customer} element={<TransactionsPage />} />
+            <Route path={transactionPaths.provider} element={<TransactionsPage />} />
           </Route>
         </Route>
       </Route>

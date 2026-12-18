@@ -7,6 +7,7 @@ import AdminDashboardPage from "../pages/admin/AdminDashboardPage.jsx";
 import AdminDisputeDetailsPage from "../pages/admin/AdminDisputeDetailsPage.jsx";
 import AdminDisputesPage from "../pages/admin/AdminDisputesPage.jsx";
 import AdminLoginPage from "../pages/admin/AdminLoginPage.jsx";
+import AdminRefundsPage from "../pages/admin/AdminRefundsPage.jsx";
 import "../layouts/AdminPages.css";
 
 function SessionCheck({ status, retry }) {
@@ -43,6 +44,7 @@ export default function AdminRoutes() {
             <Route path="dashboard" element={<AdminDashboardPage />} />
             <Route path="disputes" element={<AdminDisputesPage />} />
             <Route path="disputes/:disputeId" element={<AdminDisputeDetailsPage />} />
+            <Route path="refunds" element={<AdminRefundsPage />} />
           </Route>
         </Route>
         <Route path="*" element={<NotFoundPage />} />
