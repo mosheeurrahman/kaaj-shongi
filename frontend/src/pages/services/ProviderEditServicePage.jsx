@@ -55,7 +55,6 @@ export default function ProviderEditServicePage() {
 
   useEffect(() => {
     if (account?.role !== "provider") {
-      setIsLoading(false);
       return;
     }
 
@@ -63,13 +62,16 @@ export default function ProviderEditServicePage() {
 
     async function loadData() {
       try {
-        const [service, categoryData, portfolio] = await Promise.all([
-          getJson(`/api/services/${serviceId}`),
+        const [service, categoryData] = await Promise.all([
+          getJson(`/api/provider/services/${serviceId}`, { authenticated: true }),
           getJson("/api/marketplace/categories"),
-          getJson(`/api/services/${serviceId}/portfolio`),
         ]);
 
         if (!isCurrent) return;
+
+        if (!service.active) {
+          throw new Error("Reactivate this service before editing it.");
+        }
 
         if (service.provider_id !== account.id) {
           throw new Error("You cannot edit another provider's service.");
@@ -85,7 +87,7 @@ export default function ProviderEditServicePage() {
         });
 
         setCategories(categoryData.categories || []);
-        setExistingImages(portfolio || []);
+        setExistingImages(service.portfolio || []);
       } catch (err) {
         if (isCurrent) {
           setError(err.message || "Unable to load service.");
@@ -362,6 +364,7 @@ export default function ProviderEditServicePage() {
                 key={image.id}
               >
                 <img
+                  loading="lazy"
                   src={image.file_location}
                   alt="Existing portfolio"
                 />

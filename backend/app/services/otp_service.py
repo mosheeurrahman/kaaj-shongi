@@ -3,6 +3,7 @@ import json
 import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from html import escape
 from math import ceil
 from typing import Literal
 from uuid import UUID, uuid4
@@ -44,6 +45,7 @@ class OtpResult:
 @dataclass(frozen=True)
 class PendingBookingOtp:
     otp_id: UUID
+    booking_id: UUID
     created_at: datetime
     expires_at: datetime
     recipient_email: str = field(repr=False)
@@ -304,7 +306,7 @@ async def prepare_booking_otp(
         "previous_otp_id": previous_id, "now": now, "expires_at": expires_at,
         "history": _attempt_event("issued" if previous_id is None else "resent", "pending", now, account),
     })
-    return PendingBookingOtp(otp_id, now, expires_at, recipient_email, code)
+    return PendingBookingOtp(otp_id, booking_id, now, expires_at, recipient_email, code)
 
 
 async def _unused_booking_otp(connection: AsyncConnection, booking_id: UUID) -> str:
@@ -323,12 +325,51 @@ async def _unused_booking_otp(connection: AsyncConnection, booking_id: UUID) -> 
     raise HTTPException(503, "Could not generate a fresh completion code. Please try again.")
 
 
+def _completion_email(pending: PendingBookingOtp) -> tuple[str, str]:
+    validity = f"This code expires in {OTP_EXPIRY_SECONDS // 60} minutes."
+    confirm = "If the work is complete and you’re satisfied, share this code only with your assigned provider. Once they verify it, you can pay for the service."
+    dispute = "If something is wrong, keep the code private. Open your booking and select “Report a problem” before verification. Save your complaint and complete payment to submit the dispute."
+    footer = "KaajShongi sent this automated email. Please do not reply."
+    plain = (
+        f"KaajShongi\n\nYour service completion code is {pending.code}. {validity}\n\n"
+        f"{confirm}\n\n{dispute}\n\nBooking reference: {pending.booking_id}\n\n{footer}"
+    )
+    html = f"""<!doctype html>
+<html lang="en"><body style="margin:0;background:#FFFFFF;color:#203D35;font:16px/1.5 Arial,sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FFFFFF">
+  <tr><td align="center" style="padding:24px 12px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+           style="max-width:540px;border:1px solid #DCE5E0;border-radius:12px">
+      <tr><td align="center" bgcolor="#203D35" style="padding:18px;color:#FFFFFF;font-size:24px;font-weight:bold;border-radius:11px 11px 0 0">
+        KaajShongi
+      </td></tr>
+      <tr><td align="center" style="padding:24px 16px 0">
+        <h1 style="margin:0;font-size:21px">Confirm service completion</h1>
+        <div dir="ltr" style="margin:16px 0;font:bold 38px monospace;letter-spacing:5px;user-select:all">{escape(pending.code)}</div>
+        <strong style="color:#3E6A59">{validity}</strong>
+      </td></tr>
+      <tr><td style="padding:8px 24px 20px">
+        <p>{confirm}</p>
+        <p>{dispute}</p>
+        <div style="font-size:13px;color:#3E6A59">Booking reference<br>
+          <span style="word-break:break-all">{escape(str(pending.booking_id))}</span>
+        </div>
+      </td></tr>
+    </table>
+    <p style="font-size:12px;color:#3E6A59">{footer}</p>
+  </td></tr>
+</table></body></html>"""
+    return plain, html
+
+
 async def deliver_booking_otp(pending: PendingBookingOtp) -> OtpResult:
     """Send once after the issuance transaction has committed."""
+    plain, html = _completion_email(pending)
     delivery = await send_email(
         recipient_email=pending.recipient_email,
         subject="KaajShongi service completion code",
-        text_content=f"Your service completion code is {pending.code}. It expires in {OTP_EXPIRY_SECONDS // 60} minutes.",
+        text_content=plain,
+        html_content=html,
     )
     delivery_status = {"accepted": "sent", "failed": "failed", "uncertain": "unknown"}[delivery.outcome]
     async with booking_transaction(write=True) as connection:

@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import ACCOUNT_TABLES, MEMBER_ROLES, hash_password
+from app.core.security import ACCOUNT_TABLES, MEMBER_ROLES, hash_password, run_password_task
 from app.schemas.auth_schema import CustomerSignup, LoginRequest, LogoutRequest, ProviderSignup, RefreshRequest
 from app.services.auth_service import create_session, login, logout_session, refresh_session
 
@@ -40,7 +40,7 @@ async def _register_account(
             )
 
         # Hash the password before storing it.
-        password_hash = hash_password(password)
+        password_hash = await run_password_task(hash_password, password)
 
         # Insert the account.
         if role == "customer":

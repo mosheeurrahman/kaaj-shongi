@@ -229,7 +229,7 @@ function BookingCreation({ serviceId }) {
 
   return (
     <main className="booking-page">
-      <Link to={`/services/${serviceId}`} className="booking-back">
+      <Link to={`/customer/services/${serviceId}`} className="booking-back">
         ← Back to service
       </Link>
 

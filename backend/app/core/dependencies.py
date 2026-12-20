@@ -1,8 +1,9 @@
+import asyncio
 from datetime import datetime, timezone
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,27 @@ from app.core.security import ADMIN_ROLES, MEMBER_ROLES, SESSION_OWNER_COLUMNS, 
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+async def auth_deadline():
+    # Bound the whole operation, including pool checkout, pre-ping and lock waits.
+    deadline = asyncio.timeout(20)
+    try:
+        async with deadline:
+            yield
+    except TimeoutError as exc:
+        if not deadline.expired():
+            raise
+        raise HTTPException(503, "Authentication timed out. Please try again later.",
+                            headers={"Retry-After": "10"}) from exc
+
+
+async def wake_queue_after_success(request: Request):
+    # Wait until the handler has committed. PostgreSQL remains the durable queue.
+    yield
+    wake = getattr(request.app.state, "queue_wake", None)
+    if wake is not None:
+        wake.set()
 
 
 async def get_current_user(

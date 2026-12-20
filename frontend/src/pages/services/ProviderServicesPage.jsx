@@ -1,22 +1,13 @@
-
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { deleteJson, getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
+import ProviderServiceCard from "./ProviderServiceCard.jsx";
 import "./ProviderServicesPage.css";
-
-function formatPrice(price) {
-  const amount = Number(price);
-
-  if (!Number.isFinite(amount)) return `৳${price}`;
-
-  return `৳${amount.toLocaleString("en-BD", {
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 export default function ProviderServicesPage() {
   const { account } = useAuth();
+  const updateIdentity = useOutletContext();
 
   const [services, setServices] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -24,9 +15,9 @@ export default function ProviderServicesPage() {
 
   const [deletingServiceId, setDeletingServiceId] = useState(null);
 
-  async function handleDeleteService(serviceId, serviceName) {
+  async function handleDeactivateService(serviceId, serviceName) {
     const confirmed = window.confirm(
-    `Are you sure you want to delete "${serviceName}"?`
+      `Are you sure you want to deactivate "${serviceName}"?`
     );
 
     if (!confirmed) return;
@@ -45,7 +36,7 @@ export default function ProviderServicesPage() {
         )
       );
     } catch (err) {
-      setError(err.message || "Unable to delete this service.");
+      setError(err.message || "Unable to deactivate this service.");
     } finally {
       setDeletingServiceId(null);
     }
@@ -53,7 +44,6 @@ export default function ProviderServicesPage() {
 
   useEffect(() => {
     if (!account?.id || account.role !== "provider") {
-      setIsLoading(false);
       return;
     }
 
@@ -69,6 +59,7 @@ export default function ProviderServicesPage() {
         );
 
         if (isCurrent) {
+          updateIdentity(profile);
           setServices(profile.services || []);
         }
       } catch (err) {
@@ -87,7 +78,7 @@ export default function ProviderServicesPage() {
     return () => {
       isCurrent = false;
     };
-  }, [account?.id, account?.role]);
+  }, [account?.id, account?.role, updateIdentity]);
 
   if (account?.role !== "provider") return null;
 
@@ -109,7 +100,7 @@ export default function ProviderServicesPage() {
         </div>
 
         <Link
-          to="/services/create"
+          to="/provider/services/create"
           className="my-services__create-button"
         >
           + Create Service
@@ -124,86 +115,32 @@ export default function ProviderServicesPage() {
 
       {!error && services.length === 0 && (
         <section className="my-services__empty">
-          <h2>No services yet</h2>
+          <h2>No active services</h2>
           <p>
-            You haven't published any services.
+            You have no active services.
             Create your first service to showcase your work.
           </p>
-          <Link to="/services/create">
+          <Link to="/provider/services/create">
             Create your first service
           </Link>
         </section>
       )}
 
-      {!error && services.length > 0 && (
+      {services.length > 0 && (
         <>
           <p className="my-services__count">
             {services.length} active service(s)
           </p>
 
-          <section className="my-services__grid">
+          <section className="provider-service-grid">
             {services.map((service) => (
-              <article
-                className="my-services__card"
+              <ProviderServiceCard
                 key={service.service_id}
-              >
-                {service.portfolio?.length > 0 ? (
-                  <img
-                    className="my-services__image"
-                    src={service.portfolio[0].file_location}
-                    alt={`${service.service_name} portfolio`}
-                  />
-                ) : (
-                  <div className="my-services__placeholder">
-                    No portfolio image
-                  </div>
-                )}
-
-                <div className="my-services__content">
-                  <span className="my-services__category">
-                    {service.category_name}
-                  </span>
-
-                  <h2>{service.service_name}</h2>
-
-                  <p className="my-services__description">
-                    {service.description || "No description provided."}
-                  </p>
-
-                  <strong className="my-services__price">
-                    {formatPrice(service.price)}
-                  </strong>
-
-                  <p className="my-services__portfolio-count">
-                    {service.portfolio?.length || 0} portfolio image(s)
-                  </p>
-
-                  <Link
-                    to={`/services/${service.service_id}`}
-                    className="my-services__view-link"
-                  >
-                    View service →
-                  </Link>
-		 <Link
-  		    to={`/provider/services/${service.service_id}/edit`}
-                    className="my-services__edit-link"
-                  >
-                   Edit Service →
-                </Link>
-                <button
-  type="button"
-  className="my-services__delete-button"
-  onClick={() =>
-    handleDeleteService(service.service_id, service.service_name)
-  }
-  disabled={deletingServiceId === service.service_id}
->
-  {deletingServiceId === service.service_id
-    ? "Deleting..."
-    : "Delete Service"}
-</button>
-                </div>
-              </article>
+                service={service}
+                heading="h2"
+                busy={deletingServiceId === service.service_id}
+                onDeactivate={handleDeactivateService}
+              />
             ))}
           </section>
         </>

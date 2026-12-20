@@ -1144,6 +1144,15 @@ class ProgressAPITests(unittest.TestCase):
             self.assertEqual(resend.status_code, 200)
             self.assertEqual(resend.json()["otp"]["outcome"], "issued")
             self.assertEqual(send.await_count, 2)
+            for call, code in zip(send.await_args_list, (COMPLETION_CODE, "000043"), strict=True):
+                self.assertNotIn(code, call.kwargs["subject"])
+                for part in ("text_content", "html_content"):
+                    body = call.kwargs[part]
+                    self.assertIn(code, body)
+                    self.assertIn(str(self.store.booking_id), body)
+                    self.assertIn("3 minutes", body)
+                    self.assertIn("Report a problem", body)
+                self.assertIn(f">{code}</div>", call.kwargs["html_content"])
             previous, current = self.store.otps.values()
             self.assertEqual((previous["status"], current["previous_otp_id"]), ("replaced", previous["otp_id"]))
             self.assertEqual(self.verify_completion().status_code, 422)

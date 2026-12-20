@@ -1,3 +1,4 @@
+import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { Link } from "react-router-dom";
 import { formatBookingAmount } from "../../utils/bookingFormatting.js";
 
@@ -44,10 +45,10 @@ export default function AssistantMessage({ message }) {
                   <strong dir="auto">{service.service_name}</strong>
                   <span>{formatBookingAmount(service.price)}</span>
                 </div>
-                <p dir="auto">{service.provider_name} · {service.category_name}</p>
+                <p dir="auto">{service.provider_name}{service.is_verified && <VerifiedBadge />} · {service.category_name}</p>
                 <p dir="auto">{service.reason}</p>
                 {service.is_available && (
-                  <Link to={`/services/${encodeURIComponent(service.service_id)}`}
+                  <Link to={`/customer/services/${encodeURIComponent(service.service_id)}`}
                     aria-label={`View service: ${service.service_name}`}>
                     View service
                   </Link>
@@ -59,7 +60,7 @@ export default function AssistantMessage({ message }) {
         </div>
       )}
       {guidance?.outcome === "ready_to_match" && message.recommendations.length === 0 && (
-        <p className="assistant-note">No matching listings found. <Link to="/search">Browse services</Link></p>
+        <p className="assistant-note">No matching listings found. <Link to="/customer/search">Browse services</Link></p>
       )}
     </article>
   );

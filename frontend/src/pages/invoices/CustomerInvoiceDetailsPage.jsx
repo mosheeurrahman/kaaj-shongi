@@ -88,7 +88,8 @@ function InvoiceDetails({ invoiceId, accessToken, bookingLocation }) {
   const [retryDelay, setRetryDelay] = useState(0);
   const pdfReady = invoice?.pdf_status === "ready";
   const emailActive = invoice?.email_status === "queued" || invoice?.email_status === "sending";
-  const awaitingUpdate = Boolean(invoice) && (!pdfReady || emailActive);
+  const pdfFailed = invoice?.pdf_status === "failed";
+  const awaitingUpdate = Boolean(invoice) && (pdfReady ? emailActive : !pdfFailed || Boolean(invoice.pdf_next_attempt_at));
   const actionDisabled = !pdfReady || Boolean(action) || isLoading;
 
   useEffect(() => {
@@ -148,7 +149,9 @@ function InvoiceDetails({ invoiceId, accessToken, bookingLocation }) {
   if (error?.status === 404) errorMessage = "Invoice not found.";
   if (error?.status === 401) errorMessage = "Your session expired. Sign in again to view your invoice.";
   let pdfMessage = "The PDF will be available once it’s generated.";
-  if (invoice?.pdf_status === "failed") pdfMessage = "PDF generation failed. The worker will retry.";
+  if (pdfFailed) pdfMessage = invoice.pdf_next_attempt_at
+    ? "PDF generation failed. Another attempt is scheduled."
+    : "PDF generation failed after the final attempt. Contact support for your invoice.";
   let downloadLabel = "Download PDF";
   if (action === "download") downloadLabel = "Downloading…";
   let resendLabel = "Resend email";

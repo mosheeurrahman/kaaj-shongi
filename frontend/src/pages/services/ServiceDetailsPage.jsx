@@ -1,28 +1,19 @@
 
+import { formatBookingAmount } from "../../utils/bookingFormatting.js";
+import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
+import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { useEffect, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { getJson } from "../../services/api.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { getLandingPath, landingPaths } from "../../routes/landingPath.js";
 import "./ServiceDetailsPage.css";
 
-function formatPrice(price) {
-  const amount = Number(price);
-
-  if (!Number.isFinite(amount)) return `৳${price}`;
-
-  return `৳${amount.toLocaleString("en-BD", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export default function ServiceDetailsPage() {
   const { serviceId } = useParams();
-  const { pathname } = useLocation();
   const { account } = useAuth();
 
-  const isProviderView = pathname.startsWith("/provider/services/");
+  const isProviderView = account?.role === "provider";
 
   const landingPath = getLandingPath(account?.role) ?? "/";
   const backLabel = landingPath === landingPaths.customer
@@ -39,14 +30,19 @@ export default function ServiceDetailsPage() {
   useEffect(() => {
     let isCurrent = true;
 
-    async function loadService() {
-      setIsLoading(true);
+    async function loadService(refreshing = false) {
+      if (!refreshing) {
+        setIsLoading(true);
+        setService(null);
+        setPortfolio([]);
+      }
       setError("");
-      setService(null);
-      setPortfolio([]);
 
       try {
-        if (isProviderView) {
+        if (refreshing && !isProviderView) {
+          const latest = await getJson(`/api/services/${serviceId}`);
+          if (isCurrent) setService(latest);
+        } else if (isProviderView) {
           const serviceData = await getJson(
             `/api/provider/services/${serviceId}`,
             { authenticated: true }
@@ -82,9 +78,9 @@ export default function ServiceDetailsPage() {
       }
     }
 
-    loadService();
-
+    const stop = refreshMarketplace(loadService);
     return () => {
+      stop();
       isCurrent = false;
     };
   }, [serviceId, isProviderView]);
@@ -137,7 +133,7 @@ export default function ServiceDetailsPage() {
             )}
 
             <p className="service-details-provider">
-              Provided by <strong>{service.provider_name}</strong>
+              Provided by <strong>{service.provider_name}{service.is_verified && <VerifiedBadge />}</strong>
             </p>
           </div>
 
@@ -196,7 +192,7 @@ export default function ServiceDetailsPage() {
 
         <aside className="service-details-price-card">
           <p className="service-details-price-label">Service fee</p>
-          <h2>{formatPrice(service.price)}</h2>
+          <h2>{formatBookingAmount(service.price)}</h2>
 
           <p>
             Platform fee and applicable taxes will be included in
@@ -205,7 +201,7 @@ export default function ServiceDetailsPage() {
 
           {account?.role === "customer" && (
             <Link
-              to={`/services/${service.service_id}/book`}
+              to={`/customer/services/${service.service_id}/book`}
               className="service-details-book-button"
             >
               Book This Service →

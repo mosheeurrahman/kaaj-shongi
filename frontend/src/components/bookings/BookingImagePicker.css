@@ -78,7 +78,7 @@
 }
 
 .booking-image-preview button:not(:disabled):hover {
-  background: var(--color-secondary);
+  background: var(--color-button-primary-hover);
   color: var(--color-text-inverse);
 }
 

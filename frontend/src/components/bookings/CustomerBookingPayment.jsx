@@ -40,6 +40,7 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
     keepData: true, refreshKey: `${bookingStatus}:${accessToken}`, refreshIntervalMs: bookingStatus === "awaiting_otp" ? 15000 : 0,
   });
   const paymentStatus = summary?.payment_status;
+  const paymentConfirmed = ["paid", "partially_refunded", "refunded"].includes(paymentStatus);
   const previousStatus = useRef();
   useEffect(() => {
     if (!paymentStatus) return;
@@ -47,7 +48,7 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
     previousStatus.current = paymentStatus;
     if (changed && bookingStatus === "awaiting_otp") onUpdated();
   }, [paymentStatus, bookingStatus, onUpdated]);
-  const canCheckInvoice = !error && summary?.booking_status === "completed" && (["paid", "partially_refunded", "refunded"].includes(paymentStatus));
+  const canCheckInvoice = !error && summary?.booking_status === "completed" && paymentConfirmed;
   const loadInvoice = useCallback((signal) => findCustomerInvoiceForBooking(bookingId, signal), [bookingId]);
   let invoiceLoader = null;
   if (canCheckInvoice) invoiceLoader = loadInvoice;
@@ -196,7 +197,7 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
               <strong className={`booking-payment__status booking-payment__status--${paymentStatus}`}>{statusLabel}</strong>
               {message && <p>{message}</p>}
             </div>
-            {actionError && paymentStatus !== "paid" && paymentStatus !== "refunded" &&
+            {actionError && !paymentConfirmed &&
               <p className="booking-details-error" role="alert">{actionError}</p>}
             {canPay && (
               <>
@@ -230,7 +231,7 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
         </div>
       )}
     </section>
-    {!error && (["paid", "partially_refunded", "refunded"].includes(paymentStatus)) && (
+    {!error && paymentConfirmed && (
       <CustomerBookingRefunds summary={summary} accessToken={accessToken} onPaymentRefresh={retry} />
     )}
   </>);

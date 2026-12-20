@@ -3,14 +3,14 @@ import { saveStatement } from "../../services/bookingRequestService.js";
 import { MAX_DISPUTE_DESCRIPTION } from "../../utils/customerBookingDisputes.js";
 import BookingImagePicker from "./BookingImagePicker.jsx";
 
-export default function StatementForm({ bookingId, disputeId, onUpdated }) {
+export default function StatementForm({ bookingId, disputeId, onUpdated, disabled = false }) {
   const [description, setDescription] = useState("");
   const [files, setFiles] = useState([]);
   const [fileError, setFileError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const text = description.trim();
-  const ready = text && !text.includes("\0") && !fileError && files.length <= 1 && !busy;
+  const ready = text && !text.includes("\0") && !fileError && files.length <= 1 && !busy && !disabled;
 
   async function submit(event) {
     event.preventDefault();

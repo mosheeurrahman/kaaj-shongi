@@ -1,22 +1,21 @@
 /* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
 
-import { useEffect, useId, useState } from "react";
+import { formatBookingAmount } from "../../utils/bookingFormatting.js";
+import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
+import VerifiedBadge from "../../components/VerifiedBadge.jsx";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
-import ProviderDiscoveryMap from "../../components/discovery/ProviderDiscoveryMap.jsx";
 import { useAuth } from "../../hooks/useAuth.js";
 import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
+import { getMarketplaceCategories } from "../../services/marketplaceService.js";
 import { getJson } from "../../services/api.js";
 import "./MarketplaceSearchPage.css";
 import "../../components/discovery/ProviderDiscovery.css";
 
+const ProviderDiscoveryMap = lazy(() => import("../../components/discovery/ProviderDiscoveryMap.jsx"));
 const PAGE_SIZE = 12;
 const DEFAULT_RADIUS_KM = 10;
-
-function formatPrice(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? `৳${num.toFixed(0)}` : "N/A";
-}
 
 export default function MarketplaceSearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,6 +30,7 @@ export default function MarketplaceSearchPage() {
 
   const [tab, setTab] = useState("services");
   const [categories, setCategories] = useState([]);
+  const [categoryError, setCategoryError] = useState(false);
   const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
 
   const [keyword, setKeyword] = useState(() => searchParams.get("keyword") || "");
@@ -47,13 +47,14 @@ export default function MarketplaceSearchPage() {
     max_price: searchParams.get("max_price") || "",
   }));
 
+  const [sort, setSort] = useState("recommended");
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState([]);
   const [hasNext, setHasNext] = useState(false);
   const [status, setStatus] = useState("loading");
   const [priceError, setPriceError] = useState("");
 
-  const showProviderDiscovery = tab === "providers" && account?.role === "customer";
+  const showProviderDiscovery = account?.role === "customer";
   const nearbyLocation = showProviderDiscovery && discoveryLocation.isLocationFilterEnabled
     ? discoveryLocation.location
     : null;
@@ -67,6 +68,7 @@ export default function MarketplaceSearchPage() {
   if (nearbyParams !== previousNearbyParams) {
     // Reset pagination before the effect requests results for the new nearby search.
     setPreviousNearbyParams(nearbyParams);
+    if (!nearbyParams && sort === "nearest") setSort("recommended");
     setOffset(0);
     setHasNext(false);
     setStatus("loading");
@@ -74,9 +76,11 @@ export default function MarketplaceSearchPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    getJson("/api/marketplace/categories", { signal: controller.signal })
-      .then((data) => setCategories(Array.isArray(data?.categories) ? data.categories : []))
-      .catch(() => {});
+    getMarketplaceCategories(controller.signal)
+      .then(setCategories)
+      .catch(() => {
+        if (!controller.signal.aborted) setCategoryError(true);
+      });
     return () => controller.abort();
   }, []);
 
@@ -86,6 +90,7 @@ export default function MarketplaceSearchPage() {
       tab === "services" ? "/api/marketplace/services/search" : "/api/marketplace/providers";
 
     const params = new URLSearchParams({
+      sort,
       limit: String(PAGE_SIZE + 1),
       offset: String(offset),
     });
@@ -95,8 +100,8 @@ export default function MarketplaceSearchPage() {
     });
     new URLSearchParams(nearbyParams).forEach((value, key) => params.set(key, value));
 
-    async function loadResults() {
-      setStatus("loading");
+    async function loadResults(refreshing = false) {
+      if (!refreshing) setStatus("loading");
       try {
         const data = await getJson(`${endpoint}?${params}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
@@ -109,9 +114,12 @@ export default function MarketplaceSearchPage() {
       }
     }
 
-    loadResults();
-    return () => controller.abort();
-  }, [tab, appliedFilters, offset, nearbyParams]);
+    const stop = refreshMarketplace(loadResults);
+    return () => {
+      stop();
+      controller.abort();
+    };
+  }, [tab, appliedFilters, offset, nearbyParams, sort]);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -128,6 +136,7 @@ export default function MarketplaceSearchPage() {
       min_price: minPrice.trim(),
       max_price: maxPrice.trim(),
     };
+    if (status === "loaded" && !offset && Object.keys(next).every((key) => next[key] === appliedFilters[key])) return;
     setAppliedFilters(next);
     setOffset(0);
 
@@ -139,6 +148,7 @@ export default function MarketplaceSearchPage() {
   }
 
   function handleReset() {
+    setSort("recommended");
     setKeyword("");
     setSelectedCategory("");
     setServiceName("");
@@ -219,6 +229,7 @@ export default function MarketplaceSearchPage() {
                   </option>
                 ))}
               </select>
+              {categoryError && <span role="alert" className="msp-error">Categories unavailable</span>}
             </div>
 
             {tab === "providers" && (
@@ -260,6 +271,14 @@ export default function MarketplaceSearchPage() {
               />
             </div>
 
+            <label className="msp-field">
+              Sort by
+              <select value={sort} onChange={(event) => { setSort(event.target.value); setOffset(0); }}>
+                <option value="recommended">Recommended</option>
+                <option value="nearest" disabled={!nearbyLocation}>Nearest provider</option>
+                <option value="lowest_price">Lowest price</option>
+              </select>
+            </label>
             <div className="msp-filter-actions">
               <button type="submit" className="msp-btn msp-btn--primary">
                 Search
@@ -299,7 +318,7 @@ export default function MarketplaceSearchPage() {
       )}
       {status === "loaded" && items.length === 0 && (
         <p className="msp-status" role="status">
-          {nearbyLocation ? `No matching providers found within ${radiusKm} km.` : `No matching ${tab} found.`}
+          {nearbyLocation ? `No matching ${tab} found within ${radiusKm} km.` : `No matching ${tab} found.`}
         </p>
       )}
 
@@ -310,16 +329,17 @@ export default function MarketplaceSearchPage() {
               <span className="msp-badge">{svc.category_name}</span>
               <h3>{svc.service_name}</h3>
               <p className="msp-desc">{svc.description || "Professional local service."}</p>
-              <div className="msp-price">Price {formatPrice(svc.price)}</div>
+              <div className="msp-price">Price {formatBookingAmount(svc.price)}</div>
               <div className="msp-provider-row">
                 <span>Provider: </span>
-                <Link to={`/providers/${encodeURIComponent(svc.provider_id)}`} className="msp-link">
-                  {svc.provider_name}
+                <Link to={`/customer/providers/${encodeURIComponent(svc.provider_id)}`} className="msp-link">
+                  {svc.provider_name}{svc.is_verified && <VerifiedBadge />}
                 </Link>
               </div>
+              {nearbyLocation && Number.isFinite(svc.distance_km) && <span>{svc.distance_km} km away</span>}
               {svc.provider_address && <div className="msp-muted">{svc.provider_address}</div>}
               <Link
-                to={`/services/${encodeURIComponent(svc.service_id)}`}
+                to={`/customer/services/${encodeURIComponent(svc.service_id)}`}
                 className="msp-btn msp-btn--outline msp-card-action"
               >
                 View details
@@ -329,8 +349,10 @@ export default function MarketplaceSearchPage() {
         </ul>
       )}
 
-      {status === "loaded" && items.length > 0 && showProviderDiscovery && (
-        <ProviderDiscoveryMap providers={items} />
+      {status === "loaded" && items.length > 0 && tab === "providers" && showProviderDiscovery && (
+        <Suspense fallback={<p role="status">Loading provider map…</p>}>
+          <ProviderDiscoveryMap providers={items} />
+        </Suspense>
       )}
 
       {status === "loaded" && items.length > 0 && tab === "providers" && (
@@ -338,26 +360,27 @@ export default function MarketplaceSearchPage() {
           {items.map((prov) => (
             <li key={prov.id} className="msp-card">
               <h3>
-                <Link to={`/providers/${encodeURIComponent(prov.id)}`} className="msp-link">
-                  {prov.name}
+                <Link to={`/customer/providers/${encodeURIComponent(prov.id)}`} className="msp-link">
+                  {prov.name}{prov.is_verified && <VerifiedBadge />}
                 </Link>
               </h3>
               <p className="msp-desc">{prov.bio || "Experienced local service professional."}</p>
-              <div className="msp-muted">{prov.address || "Dhaka, Bangladesh"}</div>
+              <div className="msp-muted">{prov.address || "Address unavailable"}</div>
               <div className="msp-prov-stats">
+                {prov.average_rating > 0 && <span>★ {prov.average_rating.toFixed(2)}</span>}
                 <span>Services: <strong>{prov.service_count}</strong></span>
                 {nearbyLocation && Number.isFinite(prov.distance_km) && (
                   <span><strong>{prov.distance_km} km away</strong></span>
                 )}
                 {prov.min_price != null && (
                   <span>
-                    Price: <strong>{formatPrice(prov.min_price)}</strong>
-                    {prov.max_price !== prov.min_price ? ` – ${formatPrice(prov.max_price)}` : ""}
+                    Price: <strong>{formatBookingAmount(prov.min_price)}</strong>
+                    {prov.max_price !== prov.min_price ? ` – ${formatBookingAmount(prov.max_price)}` : ""}
                   </span>
                 )}
               </div>
               <Link
-                to={`/providers/${encodeURIComponent(prov.id)}`}
+                to={`/customer/providers/${encodeURIComponent(prov.id)}`}
                 className="msp-btn msp-btn--primary msp-card-action"
               >
                 View profile

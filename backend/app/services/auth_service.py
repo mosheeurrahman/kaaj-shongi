@@ -13,13 +13,18 @@ from app.core.security import (
     create_access_token,
     create_refresh_token,
     hash_refresh_token,
+    run_password_task,
     verify_password,
 )
 
 
-def _tokens(user_id: UUID, session_id: UUID, role: AuthRole, refresh_token: str) -> dict[str, str]:
+def _tokens(
+    user_id: UUID, session_id: UUID, role: AuthRole, refresh_token: str, customer_name: str | None,
+) -> dict[str, str]:
     return {
-        "access_token": create_access_token(user_id=str(user_id), role=role, session_id=str(session_id)),
+        "access_token": create_access_token(
+            user_id=str(user_id), role=role, session_id=str(session_id), customer_name=customer_name,
+        ),
         "refresh_token": refresh_token,
         "token_type": "bearer",
     }
@@ -38,13 +43,13 @@ async def create_session(db: AsyncSession, user_id: UUID, role: AuthRole) -> dic
         text(f"""
             INSERT INTO sessions ({owner_column}, refresh_token_hash, expires_at)
             VALUES (:user_id, :refresh_hash, :expires_at)
-            RETURNING session_id
+            RETURNING session_id, (SELECT name FROM customers WHERE id = sessions.customer_id) AS customer_name
         """),
         {"user_id": user_id, "refresh_hash": hash_refresh_token(refresh_token), "expires_at": expires_at},
     )
-    session_id = result.scalar_one()
+    session_id, customer_name = result.one()
     await db.commit()
-    return _tokens(user_id, session_id, role, refresh_token)
+    return _tokens(user_id, session_id, role, refresh_token, customer_name)
 
 
 async def login(db: AsyncSession, role: AuthRole, email: str, password: str) -> dict[str, str]:
@@ -54,7 +59,7 @@ async def login(db: AsyncSession, role: AuthRole, email: str, password: str) -> 
         {"email": email},
     )
     account = result.mappings().one_or_none()
-    if account is None or not verify_password(password, account["password_hash"]):
+    if account is None or not await run_password_task(verify_password, password, account["password_hash"]):
         raise HTTPException(401, "Invalid email or password.")
     return await create_session(db, account["id"], role)
 
@@ -66,7 +71,8 @@ async def refresh_session(
     try:
         result = await db.execute(
             text(f"""
-                SELECT session_id, customer_id, provider_id, admin_id, expires_at
+                SELECT session_id, customer_id, provider_id, admin_id, expires_at,
+                       (SELECT name FROM customers WHERE id = sessions.customer_id) AS customer_name
                 FROM sessions
                 WHERE refresh_token_hash = :token_hash AND ({scope})
                   AND expires_at > clock_timestamp()
@@ -94,7 +100,9 @@ async def refresh_session(
             },
         )
         await db.commit()
-        return _tokens(session[SESSION_OWNER_COLUMNS[role]], session["session_id"], role, new_refresh_token)
+        return _tokens(
+            session[SESSION_OWNER_COLUMNS[role]], session["session_id"], role, new_refresh_token, session["customer_name"],
+        )
     except HTTPException:
         await db.rollback()
         raise

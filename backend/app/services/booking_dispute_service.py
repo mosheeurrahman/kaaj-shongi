@@ -2,7 +2,7 @@ import base64
 import json
 import logging
 import re
-from asyncio import CancelledError
+from asyncio import CancelledError, to_thread
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -18,7 +18,9 @@ from app.services.booking_request_service import (
 from app.services.refund_service import verified_payment_intent
 from app.services.settlement_service import finalize_settlement
 from app.services.scheduling_service import clock, lock_booking, lock_booking_row, require_booking_access
-from app.storage import MAX_PROBLEM_IMAGES, PROBLEM_IMAGE_BUCKET, sign_problem_image, validate_problem_images
+from app.storage import (
+    MAX_PROBLEM_IMAGES, PROBLEM_IMAGE_BUCKET, sign_problem_image, validate_problem_images, validate_still_image,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -81,6 +83,7 @@ async def save_statement(booking_id, account, body: SubmitBookingDispute, files,
         async with booking_transaction(write=True) as db:
             await _validate_submission(db, booking_id, account, dispute_id)
         (content, kind, extension), = await validate_problem_images(files)
+        await to_thread(validate_still_image, content, kind)
         bucket = await _private_image_bucket(supabase)
         if bucket is None:
             raise HTTPException(503, "Private image storage is unavailable.")
@@ -334,29 +337,32 @@ async def _admin_dispute_location(connection, dispute_id: UUID):
     return location
 
 
+async def _read_admin_dispute(connection, dispute_id):
+    # Read the settlement and its refund from the same database snapshot.
+    result = await connection.execute(text("""
+        SELECT d.*, p.total_amount_poisha, p.service_subtotal_poisha -
+            round(p.service_subtotal_poisha::numeric*p.commission_bps/10000)::bigint AS partial_limit_poisha,
+            r.id AS refund_request_id, r.status AS refund_status, r.amount_poisha AS refund_amount_poisha
+        FROM public.booking_disputes d
+        LEFT JOIN payments p ON p.id=d.payment_id
+        LEFT JOIN refund_requests r ON r.dispute_id=d.dispute_id AND r.payment_id=p.id
+        WHERE d.dispute_id=:id
+    """), {"id": dispute_id})
+    dispute = result.mappings().one_or_none()
+    if dispute is None:
+        raise HTTPException(404, "Dispute not found.")
+    return dispute
+
+
 async def get_admin_dispute(account: BookingAccount, dispute_id: UUID, supabase):
     _require_admin(account)
     async with booking_transaction() as connection:
-        location = await _admin_dispute_location(connection, dispute_id)
-        dispute = await _read_dispute(connection, location["booking_id"], dispute_id)
+        dispute = await _read_admin_dispute(connection, dispute_id)
     return await _admin_detail(dispute, supabase)
 
 
-async def _financial_details(db, payment_id):
-    return (await db.execute(text("""
-        SELECT p.total_amount_poisha, p.service_subtotal_poisha -
-            round(p.service_subtotal_poisha::numeric*p.commission_bps/10000)::bigint AS partial_limit_poisha,
-            r.id AS refund_request_id,r.status AS refund_status,r.amount_poisha AS refund_amount_poisha
-        FROM payments p LEFT JOIN refund_requests r ON r.payment_id=p.id AND r.dispute_id IS NOT NULL
-        WHERE p.id=:payment
-    """), {"payment": payment_id})).mappings().one()
-
-
 async def _admin_detail(dispute, supabase):
-    details = {}
-    if dispute.get("payment_id"):
-        async with booking_transaction() as db:
-            details = await _financial_details(db, dispute["payment_id"])
+    details = {key: dispute[key] for key in ("total_amount_poisha", "partial_limit_poisha", "refund_request_id")}
     bucket = await _private_image_bucket(supabase) if dispute["attachment_paths"] or dispute.get("provider_attachment_path") else None
     return {
         **await _detail(dispute, bucket, privileged=True), **details,
@@ -369,7 +375,7 @@ async def _admin_detail(dispute, supabase):
 async def _lock_review_target(connection, dispute_id: UUID):
     location = await _admin_dispute_location(connection, dispute_id)
     await lock_booking_row(connection, location["booking_id"], location["provider_id"])
-    return await _read_dispute(connection, location["booking_id"], dispute_id)
+    return await _read_admin_dispute(connection, dispute_id)
 
 
 async def start_dispute_review(account: BookingAccount, dispute_id: UUID, supabase=None):
@@ -392,7 +398,7 @@ async def start_dispute_review(account: BookingAccount, dispute_id: UUID, supaba
             "history": _history("review_started", account, now, status="under_review"),
         })
         updated = result.mappings().one()
-    return await _admin_detail(updated, supabase)
+    return await _admin_detail({**dispute, **updated}, supabase)
 
 
 async def resolve_dispute(account: BookingAccount, dispute_id: UUID, body: ResolveBookingDispute, supabase=None):
@@ -405,9 +411,8 @@ async def resolve_dispute(account: BookingAccount, dispute_id: UUID, body: Resol
         payment_id = dispute["payment_id"]
         if not payment_id or not await verified_payment_intent(connection, payment_id):
             raise HTTPException(409, "Settlement requires a confirmed payment.")
-        amounts = await _financial_details(connection, payment_id)
-        if body.amount_poisha and (body.amount_poisha > amounts["partial_limit_poisha"]
-                                   or body.amount_poisha >= amounts["total_amount_poisha"]):
+        if body.amount_poisha and (body.amount_poisha > dispute["partial_limit_poisha"]
+                                   or body.amount_poisha >= dispute["total_amount_poisha"]):
             raise HTTPException(422, "Partial refund exceeds the original provider net or reaches the full payment.")
         refund = body.resolution != "no_refund"
         status = "refund_pending" if refund else "resolved"
@@ -426,7 +431,7 @@ async def resolve_dispute(account: BookingAccount, dispute_id: UUID, body: Resol
                     reviewed_by,reviewed_by_admin_id,reviewed_at)
                 VALUES (:payment,:customer,:id,:reason,:amount,'approved',:reviewer,:admin,:now) RETURNING id
             """), {"payment": payment_id, "customer": dispute["customer_id"], "id": dispute_id,
-                   "reason": body.resolution_note, "amount": body.amount_poisha or amounts["total_amount_poisha"],
+                   "reason": body.resolution_note, "amount": body.amount_poisha or dispute["total_amount_poisha"],
                    "reviewer": str(account.account_id), "admin": account.account_id, "now": now})
         else:
             await finalize_settlement(connection, dispute_id)

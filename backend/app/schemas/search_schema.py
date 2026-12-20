@@ -2,7 +2,11 @@
 
 from datetime import datetime
 from uuid import UUID
+from typing import Literal
 from pydantic import BaseModel
+
+
+MarketplaceSort = Literal["recommended", "nearest", "lowest_price"]
 
 
 class CategoryItem(BaseModel):
@@ -19,6 +23,9 @@ class CategoryListResponse(BaseModel):
 
 
 class ServiceSearchItem(BaseModel):
+    distance_km: float | None = None
+    is_verified: bool
+    average_rating: float
     service_id: UUID
     service_name: str
     description: str | None = None
@@ -39,6 +46,8 @@ class ServiceSearchResponse(BaseModel):
 
 
 class ProviderSummaryItem(BaseModel):
+    is_verified: bool
+    average_rating: float
     id: UUID
     name: str
     address: str | None = None
@@ -75,6 +84,8 @@ class ProviderServiceDetail(BaseModel):
 
 
 class ProviderProfileResponse(BaseModel):
+    is_verified: bool
+    average_rating: float
     id: UUID
     name: str
     email: str

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { watchBookingProgress } from "../src/services/bookingProgressConnection.js";
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../src/utils/bookingAccess.js";
-import { getCheckoutReturnLocation } from "../src/routes/bookingPaths.js";
+import { getCheckoutReturnLocation, getSubscriptionReturnLocation } from "../src/routes/bookingPaths.js";
 import { canSubmitBookingDispute } from "../src/utils/customerBookingDisputes.js";
 import { disputeResolutionLabel, settlementOptions } from "../src/utils/adminDisputes.js";
 import { formatPaymentAmount } from "../src/utils/bookingFormatting.js";
@@ -18,6 +18,19 @@ test("sign-in only restores a recognized checkout return on a customer booking",
   assert.equal(getCheckoutReturnLocation({ pathname: bookingPath, search: "?checkout=paid" }), null);
   assert.equal(getCheckoutReturnLocation({ pathname: "//example.com/customer/bookings/123", search: "?checkout=returned" }), null);
   assert.equal(getCheckoutReturnLocation({ pathname: "/provider/bookings/123", search: "?checkout=returned" }), null);
+});
+
+test("provider sign-in restores only verified subscription return paths and strips unrelated parameters", () => {
+  const pathname = "/provider/verification";
+  for (const result of ["returned", "cancelled"]) {
+    const search = `?checkout=${result}`;
+    assert.deepEqual(getSubscriptionReturnLocation({ pathname, search: search + "&extra=1" }), { pathname, search });
+    assert.equal(getCheckoutReturnLocation({ pathname, search }), null);
+  }
+  assert.equal(getSubscriptionReturnLocation({ pathname, search: "?checkout=paid" }), null);
+  for (const other of ["/customer/bookings/123", "/provider/profile", "//example.org/provider/verification"]) {
+    assert.equal(getSubscriptionReturnLocation({ pathname: other, search: "?checkout=returned" }), null);
+  }
 });
 
 test("checkout amounts keep both poisha digits", () => {

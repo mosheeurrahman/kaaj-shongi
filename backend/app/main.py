@@ -17,11 +17,13 @@ async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(timeout=60.0) as http_client:
         app.state.supabase = await create_supabase_client(http_client)
         stop = asyncio.Event()
-        worker = asyncio.create_task(run_worker(False, stop))
+        app.state.queue_wake = asyncio.Event()
+        worker = asyncio.create_task(run_worker(False, stop, app.state.queue_wake))
         try:
             yield
         finally:
             stop.set()
+            app.state.queue_wake.set()
             with suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(worker, timeout=35)
 

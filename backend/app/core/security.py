@@ -4,11 +4,19 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import jwt
+from anyio import CapacityLimiter, to_thread
 from app.config import settings
 from pwdlib import PasswordHash
 
 
 password_hash = PasswordHash.recommended()
+# Bound memory-intensive password work without blocking the event loop.
+_password_slots = CapacityLimiter(2)
+
+
+async def run_password_task(func, *args):
+    return await to_thread.run_sync(func, *args, limiter=_password_slots)
+
 
 AuthRole = Literal["customer", "provider", "admin"]
 MEMBER_ROLES: tuple[AuthRole, ...] = ("customer", "provider")
@@ -30,7 +38,8 @@ def verify_password(
 def create_access_token(
     user_id: str,
     role: str,
-    session_id: str
+    session_id: str,
+    customer_name: str | None = None,
 ) -> str:
     now = datetime.now(timezone.utc)
 
@@ -44,6 +53,9 @@ def create_access_token(
             minutes=settings.access_token_expire_minutes
         ),
     }
+
+    if role == "customer" and customer_name:
+        payload["name"] = customer_name
 
     return jwt.encode(
         payload,

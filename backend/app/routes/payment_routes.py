@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, wake_queue_after_success
 from app.database import get_db
 from app.schemas.payment_schema import (
     CancelCheckout, CheckoutSession, CheckoutSummary, CreateRefundRequest,
@@ -62,7 +62,7 @@ async def check_checkout_status(
     return await stripe_webhook_service.check_checkout_status(db, booking_id, customer_id)
 
 
-@router.post("/stripe/webhook", summary="Receive signed Stripe Sandbox payment events")
+@router.post("/stripe/webhook", dependencies=[Depends(wake_queue_after_success)], summary="Receive signed Stripe Sandbox payment events")
 async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):
     event = stripe_webhook_service.verify_event(await request.body(), request.headers.get("Stripe-Signature"))
     return await stripe_webhook_service.process_webhook(db, event)

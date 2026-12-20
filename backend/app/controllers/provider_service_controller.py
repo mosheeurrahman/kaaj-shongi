@@ -23,7 +23,7 @@ async def get_provider_service_dashboard(
 
     provider_result = await db.execute(
         text("""
-            SELECT name
+            SELECT name, profile_pic_path
             FROM providers
             WHERE id = :provider_id
         """),
@@ -61,11 +61,14 @@ async def get_provider_service_dashboard(
 
     services = result.mappings().all()
 
+    bucket = request.app.state.supabase.storage.from_("portfolio_image")
+    photo = provider["profile_pic_path"]
+    identity = {
+        "name": provider["name"],
+        "profile_pic_path": await get_public_image_url(bucket, photo) if photo else None,
+    }
     if not services:
-        return {
-            "name": provider["name"],
-            "services": [],
-        }
+        return {**identity, "services": []}
 
     service_ids = [
         service["service_id"]
@@ -88,10 +91,6 @@ async def get_provider_service_dashboard(
 
     portfolios = portfolio_result.mappings().all()
 
-    bucket = request.app.state.supabase.storage.from_(
-        "portfolio_image"
-    )
-
     portfolio_by_service = {}
 
     for portfolio in portfolios:
@@ -111,7 +110,7 @@ async def get_provider_service_dashboard(
         })
 
     return {
-        "name": provider["name"],
+        **identity,
         "services": [
             {
                 **dict(service),
@@ -151,12 +150,13 @@ async def get_provider_service_details(
                 s.included_details,
                 s.excluded_details,
                 s.active,
-                p.name AS provider_name,
+                p.name AS provider_name, m.is_verified,
                 p.phone_no AS provider_phone,
                 p.address AS provider_address,
                 c.name AS category_name
             FROM services s
             JOIN providers p ON s.provider_id = p.id
+            JOIN provider_verification_metrics m ON m.provider_id = p.id
             JOIN categories c ON s.category_id = c.id
             WHERE s.service_id = :service_id
               AND s.provider_id = :provider_id

@@ -1,7 +1,8 @@
 .booking-page {
-  max-width: 1300px;
+  max-width: var(--page-width);
   margin: 0 auto;
-  padding: 32px;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
   color: var(--color-text-booking);
 }
 
@@ -25,8 +26,14 @@
 .booking-success {
   background: var(--color-surface);
   border: 1px solid var(--color-border-booking);
-  border-radius: 12px;
-  padding: 28px;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  min-inline-size: 0;
+}
+
+.booking-form-card h1 {
+  font-size: var(--page-title-size);
 }
 
 .booking-form-card h1,
@@ -82,7 +89,7 @@
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--color-border-booking-control);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 12px 14px;
   font: inherit;
   color: var(--color-input-booking-text);
@@ -105,7 +112,7 @@
   display: block;
   width: 100%;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 14px;
   font: inherit;
   font-weight: 600;
@@ -176,7 +183,7 @@
   color: var(--color-text-primary);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1040px) {
   .booking-page {
     padding: 20px 16px;
   }
@@ -226,7 +233,7 @@
 .booking-upload-result {
   margin: 24px 0;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--color-surface-booking-note);
 }
 

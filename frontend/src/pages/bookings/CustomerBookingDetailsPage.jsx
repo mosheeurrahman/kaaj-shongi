@@ -19,7 +19,8 @@ import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths, getCheckoutReturnState } from "../../routes/bookingPaths.js";
 import { getBookingAttachments, getBookingCompletion, getBookingDisputes, getBookingHistory, isBookingId } from "../../services/bookingRequestService.js";
 import { getCustomerBookingDetails, updateCustomerBooking } from "../../services/schedulingService.js";
-import { bookingStatusLabel, formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
+import BookingStatus from "../../components/bookings/BookingStatus.jsx";
+import { formatBookingAmount as formatPrice, formatBookingTime } from "../../utils/bookingFormatting.js";
 import { canRescheduleBooking } from "../../utils/bookingSchedule.js";
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../../utils/bookingAccess.js";
 import { canSubmitBookingDispute } from "../../utils/customerBookingDisputes.js";
@@ -275,8 +276,8 @@ function CustomerBookingDetails({ bookingId, progress }) {
   };
   const canEdit = status === "pending";
   const showPayment = paymentSummaryStatuses.includes(status) || Boolean(returnState);
-  const canReport = !completion.isLoading && !completion.error && !disputes.isLoading && !disputes.error
-    && canSubmitBookingDispute(status, completion.data, disputes.data?.disputes);
+  // Returning from the image picker triggers a focus refresh. Keep the form mounted.
+  const canReport = canSubmitBookingDispute(status, completion.data, disputes.data?.disputes);
   if (isEditing && !canEdit) setIsEditing(false);
 
   return (
@@ -290,9 +291,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
         <h1 ref={bookingHeading} tabIndex={-1}>Booking Details</h1>
 
         <div className="booking-details-heading-actions">
-          <span className={`booking-details-status booking-details-status--${status}`}>
-            {bookingStatusLabel(status)}
-          </span>
+          <BookingStatus status={status} />
           {canRescheduleBooking(booking) && (
             <button type="button" ref={rescheduleTrigger} className="booking-management__button"
               disabled={isLoading || isEditing || isSaving} onClick={() => setIsRescheduling(true)}>Reschedule</button>
@@ -490,6 +489,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
         </>}
       </div>
       <CustomerBookingDisputes bookingId={bookingId} request={disputes} canReport={canReport}
+        completionUnavailable={completion.isLoading || Boolean(completion.error)}
         awaitingOtp={awaitingOtp} onUpdated={refreshBooking} />
       {isRescheduling && canRescheduleBooking(booking) && <CustomerRescheduleModal
         key={details.booking.schedule_history.length} details={{ ...details, booking }} triggerRef={rescheduleTrigger}

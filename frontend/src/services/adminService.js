@@ -1,4 +1,4 @@
-import { getJson, patchJson, postJson } from "./api.js";
+import { getBlob, getJson, patchJson, postJson } from "./api.js";
 
 const sessionKey = "kaajshongi_admin_session";
 const prefix = "/api/admin";
@@ -23,6 +23,10 @@ function readSession() {
     currentSession = null;
   }
   return currentSession;
+}
+
+export function hasAdminSession() {
+  return Boolean(readSession());
 }
 
 function persistSession(session) {
@@ -117,7 +121,12 @@ export async function loginAdmin(credentials) {
 
 export function restoreAdmin({ reload = false } = {}) {
   if (reload) currentSession = undefined;
-  return readSession() ? adminRequest(readIdentity) : Promise.resolve(null);
+  const session = readSession();
+  if (!session) return Promise.resolve(null);
+  session.restoring ??= adminRequest(readIdentity).finally(() => {
+    session.restoring = null;
+  });
+  return session.restoring;
 }
 
 export async function logoutAdmin() {
@@ -175,4 +184,25 @@ export function reviewAdminRefundRequest(requestId, decision, note) {
 export function processAdminRefundRequest(requestId) {
   const path = `${prefix}/refund-requests/${encodeURIComponent(requestId)}/process`;
   return adminRequest((headers) => postJson(path, undefined, { headers }));
+}
+
+export function getAdminVerifications({ page, status }, signal) {
+  const query = new URLSearchParams({ page, limit: 10 });
+  if (status) query.set("status", status);
+  return adminRequest((headers) => getJson(`${prefix}/verifications?${query}`, { headers, signal }), signal);
+}
+
+export function getAdminVerification(id, signal) {
+  const path = `${prefix}/verifications/${encodeURIComponent(id)}`;
+  return adminRequest((headers) => getJson(path, { headers, signal }), signal);
+}
+
+export function getAdminVerificationDocument(id, kind, signal) {
+  const path = `${prefix}/verifications/${encodeURIComponent(id)}/documents/${encodeURIComponent(kind)}`;
+  return adminRequest((headers) => getBlob(path, { headers, signal }), signal);
+}
+
+export function reviewVerification(id, decision, reason) {
+  const path = `${prefix}/verifications/${encodeURIComponent(id)}`;
+  return adminRequest((headers) => patchJson(path, { decision, reason: reason || undefined }, { headers }));
 }

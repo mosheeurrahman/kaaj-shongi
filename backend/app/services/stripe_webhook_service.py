@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.services import checkout_service, payment_service, refund_processing_service, refund_service, stripe_checkout_service
+from app.services import subscription_service
 from app.services.invoice_service import create_paid_booking_invoice
 from app.services.provider_earnings_service import record_earning
 from app.services.stripe_checkout_service import StripeSession
@@ -57,6 +58,16 @@ async def check_checkout_status(db: AsyncSession, booking_id: UUID, customer_id:
     return await payment_service.get_checkout_summary(db, booking_id, customer_id)
 
 
+async def claim_event(db, event):
+    # The receipt and the payment updates commit together so a failed delivery can be retried.
+    return await db.scalar(text("""
+        INSERT INTO stripe_webhook_events (stripe_event_id, event_type)
+        VALUES (:event_id, :event_type)
+        ON CONFLICT (stripe_event_id) DO NOTHING
+        RETURNING stripe_event_id
+    """), {"event_id": event["id"], "event_type": event["type"]})
+
+
 async def process_webhook(db: AsyncSession, event: dict) -> dict[str, str]:
     event_type = event.get("type")
     if not isinstance(event_type, str) or event_type not in CHECKOUT_EVENTS | REFUND_EVENTS:
@@ -67,7 +78,18 @@ async def process_webhook(db: AsyncSession, event: dict) -> dict[str, str]:
         raise HTTPException(400, "Stripe webhook is missing its payment details.")
     payment_object = data["object"]
     metadata = payment_object.get("metadata")
-    if not isinstance(metadata, dict) or "booking_id" not in metadata or "transaction_id" not in metadata:
+    if not isinstance(metadata, dict):
+        return {"status": "ignored"}
+    if event_type in CHECKOUT_EVENTS and metadata.get("checkout_purpose") == stripe_checkout_service.SUBSCRIPTION_PURPOSE:
+        validate_sandbox_event(event)
+        async with db.begin():
+            if not await claim_event(db, event):
+                return {"status": "duplicate"}
+            notification = await subscription_service.apply_event(db, event, payment_object)
+        if notification:
+            await subscription_service.notify_paid(*notification)
+        return {"status": "processed"}
+    if "booking_id" not in metadata or "transaction_id" not in metadata:
         return {"status": "ignored"}
 
     try:
@@ -77,14 +99,7 @@ async def process_webhook(db: AsyncSession, event: dict) -> dict[str, str]:
         raise HTTPException(400, "Invalid booking or payment attempt reference.") from None
 
     async with db.begin():
-        # The receipt and the payment updates commit together so a failed delivery can be retried.
-        receipt = await db.scalar(text("""
-            INSERT INTO stripe_webhook_events (stripe_event_id, event_type)
-            VALUES (:event_id, :event_type)
-            ON CONFLICT (stripe_event_id) DO NOTHING
-            RETURNING stripe_event_id
-        """), {"event_id": event["id"], "event_type": event_type})
-        if receipt is None:
+        if not await claim_event(db, event):
             return {"status": "duplicate"}
 
         if event_type in REFUND_EVENTS:
@@ -196,12 +211,14 @@ async def mark_payment_paid(db, attempt, event) -> None:
     review_code = None
     review_reason = None
     intent = booking.get("dispute_intent_id")
+    metadata = event["data"]["object"]["metadata"]
     if intent:
-        metadata = event["data"]["object"]["metadata"]
         if (metadata.get("checkout_purpose") != "dispute" or metadata.get("dispute_intent_id") != str(intent)
                 or booking["booking_status"] != "awaiting_otp" or booking["completion_verified_at"]
                 or booking["checkout_attempt_id"] != attempt["id"]):
             raise HTTPException(409, "Dispute checkout requires reconciliation.")
+    elif "checkout_purpose" in metadata or "dispute_intent_id" in metadata:
+        raise HTTPException(409, "Checkout purpose does not match this booking payment.")
     elif not payment_follows_completion(booking, event.get("created")):
         # An old Checkout link can still send a real Sandbox payment event.
         review_code = "payment_before_otp"

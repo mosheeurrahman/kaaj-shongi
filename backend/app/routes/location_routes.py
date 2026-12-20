@@ -10,6 +10,14 @@ from app.schemas.location_schema import LocationUpdateRequest
 router = APIRouter(prefix="/api/location", tags=["Location"])
 
 
+@router.get("/me")
+async def read_my_location(
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    return await location_controller.get_customer_location(db, current_user)
+
+
 @router.put("/me")
 async def update_my_location(
     location_data: LocationUpdateRequest,

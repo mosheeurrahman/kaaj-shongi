@@ -1,7 +1,7 @@
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.dependencies import get_current_user
+from app.core.dependencies import auth_deadline, get_current_user
 
 from app.database import get_db
 from app.schemas.auth_schema import (
@@ -24,6 +24,7 @@ from app.controllers.auth_controller import (
 router = APIRouter(
     prefix="/api/auth",
     tags=["Authentication"],
+    dependencies=[Depends(auth_deadline, scope="function")],
 )
 
 

@@ -1,7 +1,8 @@
 .booking-details-page {
-  max-width: 1250px;
+  max-width: var(--page-width);
   margin: 0 auto;
-  padding: 32px;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
   color: var(--color-text-booking);
 }
 
@@ -32,26 +33,7 @@
 .booking-details-heading h1 {
   color: var(--color-text-primary);
   margin: 0;
-}
-
-.booking-details-status {
-  padding: 7px 14px;
-  border-radius: 20px;
-  background: var(--color-booking-pending-background);
-  color: var(--color-booking-pending-text);
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.booking-details-status--accepted {
-  background: var(--color-booking-accepted-background);
-  color: var(--color-booking-accepted-text);
-}
-
-.booking-details-status--declined,
-.booking-details-status--cancelled {
-  background: var(--color-booking-closed-background);
-  color: var(--color-booking-closed-text);
+  font-size: var(--page-title-size);
 }
 
 .booking-details-grid {
@@ -64,14 +46,15 @@
   min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border-booking);
-  border-radius: 12px;
-  padding: 24px;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: clamp(1rem, 3vw, 1.5rem);
 }
 
 .booking-details-card h2 {
   margin: 0 0 20px;
   color: var(--color-text-primary);
-  font-size: 19px;
+  font-size: 1.25rem;
 }
 
 .booking-details-info,
@@ -96,7 +79,7 @@
 .booking-details-total {
   margin-top: 8px;
   border: none;
-  font-size: 19px;
+  font-size: 1.25rem;
   font-weight: 700;
   color: var(--color-text-primary);
 }
@@ -136,7 +119,7 @@
   margin-top: 18px;
   display: inline-block;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 12px 18px;
   font: inherit;
   font-weight: 600;
@@ -181,7 +164,7 @@
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--color-border-booking-control);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 12px;
   font: inherit;
 }
@@ -206,7 +189,7 @@
   margin-top: 18px;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1040px) {
   .booking-details-page {
     padding: 20px 16px;
   }
@@ -233,7 +216,7 @@
 .booking-details-image-link {
   display: block;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   border: 1px solid var(--color-border-booking);
   aspect-ratio: 1;
 }
