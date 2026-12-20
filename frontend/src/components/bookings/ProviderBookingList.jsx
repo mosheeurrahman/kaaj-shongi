@@ -64,7 +64,7 @@ export default function ProviderBookingList({ data, status, search, onPageChange
                   <span className="booking-management__details-link">View Details</span>
                 </div>
               </Link>
-              <ProviderBookingActions
+              <ProviderBookingActions booking={booking}
                 bookingId={booking.booking_id}
                 status={booking.status}
                 returnFocusRef={returnFocusRef}

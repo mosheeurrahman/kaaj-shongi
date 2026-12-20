@@ -58,6 +58,7 @@ function renderInvoice(invoice) {
   }
 
   function addField(label, value) {
+    if (y + 35 + doc.fontSize(10).heightOfString(value, { width }) > bodyBottom) addPage();
     write(label, margin, y, { size: 9, color: muted });
     write(value, margin, y + 16);
     y = doc.y + 10;
@@ -76,9 +77,12 @@ function renderInvoice(invoice) {
   addField("Customer", `${invoice.customer_name}\n${invoice.customer_email}`);
   addField("Service provider", invoice.provider_name);
   addField("Booking reference", invoice.booking_id);
+  addField("Appointment (Dhaka time)", invoice.appointment);
   addField("Service completed (Dhaka time)", dateTime.format(new Date(invoice.completed_at)));
   addField("Invoice issued (Dhaka time)", dateTime.format(new Date(invoice.issued_at)));
   addField("Stripe payment reference", invoice.stripe_payment_intent_id);
+  if (invoice.stripe_refund_id) addField("Stripe refund reference", invoice.stripe_refund_id);
+  if (y + 70 > bodyBottom) addPage();
   y += 10;
   tableHeader();
 
@@ -97,18 +101,28 @@ function renderInvoice(invoice) {
     doc.moveTo(margin, y).lineTo(margin + width, y).strokeColor(border).stroke();
   }
 
-  if (y + 130 > bodyBottom) addPage();
+  if (y + 180 > bodyBottom) addPage();
   y += 16;
   for (const [label, amount] of [
     ["Service fee", invoice.service_fee_poisha],
     ["Platform fee", invoice.platform_fee_poisha],
     ["Tax", invoice.tax_poisha],
-    ["Total paid", invoice.total_paid_poisha],
+    ["Original payment", invoice.total_paid_poisha],
+    ["Refund", invoice.refund],
+    ["Net payment", invoice.net],
   ]) {
-    if (label === "Total paid") doc.roundedRect(margin + width - 242, y - 3, 242, 27, 4).fill(pale);
+    if (label === "Net payment") doc.roundedRect(margin + width - 242, y - 3, 242, 27, 4).fill(pale);
     write(label, margin + width - 233, y + 3, { width: 104 });
     write(formatAmount(amount), margin + width - 121, y + 3, { width: 112, align: "right" });
     y += 24;
+  }
+  if (invoice.resolution) {
+    y += 12;
+    addField("Settlement", invoice.resolution.replaceAll("_", " "));
+    const explanation = invoice.resolution_note.replace(/\s+/gu, " ");
+    for (const paragraph of explanation.match(/.{1,500}(?: |$)|.{1,500}/gu) ?? []) {
+      addField("Decision explanation", paragraph);
+    }
   }
   doc.end();
 }

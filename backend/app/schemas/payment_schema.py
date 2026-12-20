@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 from app.core.booking_lifecycle import BookingStatus
 
 
-PaymentStatus = Literal["unpaid", "pending", "paid", "refunded"]
+PaymentStatus = Literal["unpaid", "pending", "paid", "partially_refunded", "refunded"]
 
 
 class CheckoutSummary(BaseModel):
@@ -76,6 +76,7 @@ class PaymentTransaction(BaseModel):
     booking_id: UUID
     refund_request_id: UUID | None
     kind: Literal["checkout", "refund"]
+    dispute_related: bool
     status: Literal["pending", "succeeded", "failed", "cancelled", "expired"]
     payment_status: PaymentStatus
     amount_poisha: int

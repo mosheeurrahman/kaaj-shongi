@@ -25,7 +25,7 @@ function CheckoutAmounts({ summary }) {
   );
 }
 
-export default function CustomerBookingPayment({ bookingId, bookingStatus, accessToken, returnState }) {
+export default function CustomerBookingPayment({ bookingId, bookingStatus, accessToken, returnState, onUpdated }) {
   const { search } = useLocation();
   const headingId = useId();
   const heading = useRef(null);
@@ -37,10 +37,17 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
   const [checks, setChecks] = useState(0);
   const load = useCallback((signal) => getCheckoutSummary(bookingId, signal), [bookingId]);
   const { data: summary, error, isLoading, retry } = useBookingRequest(load, {
-    keepData: true, refreshKey: `${bookingStatus}:${accessToken}`,
+    keepData: true, refreshKey: `${bookingStatus}:${accessToken}`, refreshIntervalMs: bookingStatus === "awaiting_otp" ? 15000 : 0,
   });
   const paymentStatus = summary?.payment_status;
-  const canCheckInvoice = !error && summary?.booking_status === "completed" && (paymentStatus === "paid" || paymentStatus === "refunded");
+  const previousStatus = useRef();
+  useEffect(() => {
+    if (!paymentStatus) return;
+    const changed = previousStatus.current === "pending" && paymentStatus !== "pending";
+    previousStatus.current = paymentStatus;
+    if (changed && bookingStatus === "awaiting_otp") onUpdated();
+  }, [paymentStatus, bookingStatus, onUpdated]);
+  const canCheckInvoice = !error && summary?.booking_status === "completed" && (["paid", "partially_refunded", "refunded"].includes(paymentStatus));
   const loadInvoice = useCallback((signal) => findCustomerInvoiceForBooking(bookingId, signal), [bookingId]);
   let invoiceLoader = null;
   if (canCheckInvoice) invoiceLoader = loadInvoice;
@@ -165,6 +172,17 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
     if (!canPay && summary.checkout_blocked_reason) message = summary.checkout_blocked_reason;
   }
 
+  if (bookingStatus === "awaiting_otp" && !verifying) {
+    if (paymentStatus === "pending") message = "OTP verification is paused. Resume payment in Disputes or cancel checkout here.";
+    if (paymentStatus === "paid") message = "Payment confirmed. Follow the dispute below.";
+    if (paymentStatus === "unpaid") message = checkoutClosed || returnState
+      ? "Checkout closed without payment. Check your draft or start again below."
+      : "For normal completion, pay after OTP verification. To dispute this service, save a complaint below first.";
+  }
+  if (paymentStatus === "partially_refunded") {
+    statusLabel = "Partially refunded";
+    message = "Your invoice shows the confirmed refund and final payment.";
+  }
   return (<>
     <section className="booking-details-card booking-payment" aria-labelledby={headingId}>
       <h2 id={headingId} ref={heading} tabIndex={-1}>Payment</h2>
@@ -212,7 +230,7 @@ export default function CustomerBookingPayment({ bookingId, bookingStatus, acces
         </div>
       )}
     </section>
-    {!error && (paymentStatus === "paid" || paymentStatus === "refunded") && (
+    {!error && (["paid", "partially_refunded", "refunded"].includes(paymentStatus)) && (
       <CustomerBookingRefunds summary={summary} accessToken={accessToken} onPaymentRefresh={retry} />
     )}
   </>);

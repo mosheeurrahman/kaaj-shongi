@@ -45,8 +45,19 @@ async def get_completion_status(booking_id, account):
     return await completion.get_completion_status(booking_id, account)
 
 
-async def submit_dispute(booking_id, account, body):
-    return await disputes.submit_dispute(booking_id, account, body)
+async def save_statement(booking_id, account, body, files, supabase, dispute_id=None):
+    return await disputes.save_statement(booking_id, account, body, files or [], supabase, dispute_id=dispute_id)
+
+
+async def current_draft(booking_id, account, discard=None):
+    return await disputes.current_draft(booking_id, account, discard=discard)
+
+
+async def dispute_checkout(db, booking_id, account, intent_id):
+    from app.services.checkout_service import start_checkout
+
+    disputes.require_customer(account)
+    return await start_checkout(db, booking_id, account.account_id, intent_id=intent_id)
 
 
 async def get_booking_disputes(booking_id, account, supabase):

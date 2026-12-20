@@ -6,21 +6,50 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.schemas.booking_request_schema import BookingAccount
 from app.schemas.payment_schema import CheckoutSession, CheckoutSummary
 from app.services import payment_service, stripe_checkout_service
+from app.services.booking_request_service import completion_dispute_state, completion_dispute_error
+from app.services.otp_service import invalidate_booking_otp
+from app.services.scheduling_service import lock_booking, clock
 
 
-async def start_checkout(db: AsyncSession, booking_id: UUID, customer_id: UUID) -> CheckoutSession:
+async def start_checkout(db: AsyncSession, booking_id: UUID, customer_id: UUID, *, intent_id: UUID | None = None) -> CheckoutSession:
     async with db.begin():
-        await lock_customer_booking(db, booking_id, customer_id)
+        account = BookingAccount(account_type="customer", account_id=customer_id)
+        await lock_booking(db, booking_id, account, hide_ownership=True)
         booking = await payment_service.load_checkout_booking(db, booking_id, customer_id)
-        summary = payment_service.build_checkout_summary(booking)
+        if intent_id:
+            intent = (await db.execute(text("""
+                SELECT status, expires_at > clock_timestamp() AS valid FROM booking_dispute_intents
+                WHERE intent_id=:intent AND customer_id=:customer AND booking_id=:booking FOR UPDATE
+            """), {"intent": intent_id, "customer": customer_id, "booking": booking_id})).mappings().one_or_none()
+            if not intent:
+                raise HTTPException(404, "Complaint not found.")
+            if booking["booking_status"] != "awaiting_otp" or booking["completion_verified_at"]:
+                raise HTTPException(409, "This booking no longer accepts complaints.")
+            if intent["status"] == "draft" and intent["valid"]:
+                if booking["payment_status"] != "unpaid" or completion_dispute_error(await completion_dispute_state(db, booking_id)):
+                    raise HTTPException(409, "Another checkout or dispute already exists.")
+            elif intent["status"] != "checkout_pending" or booking["dispute_intent_id"] != intent_id:
+                raise HTTPException(409, "This checkout is no longer available.")
+        summary = payment_service.build_checkout_summary(booking, dispute=bool(intent_id))
         if not summary.can_checkout:
             raise HTTPException(409, summary.checkout_blocked_reason)
         key = stripe_checkout_service.sandbox_key()
         if not settings.frontend_urls:
             raise HTTPException(503, "The checkout return address is not configured.")
         attempt = await reserve_checkout(db, summary, booking["payment_id"])
+        if intent_id:
+            attempt = {**attempt, "intent_id": intent_id}
+            if intent["status"] == "draft":
+                now, _ = await clock(db)
+                await db.execute(text("""
+                    UPDATE booking_dispute_intents SET status='checkout_pending', updated_at=:now,
+                        payment_id=t.payment_id, checkout_transaction_id=t.id, expires_at=clock_timestamp()+INTERVAL '5 minutes'
+                    FROM transactions t WHERE intent_id=:intent AND t.id=:attempt
+                """), {"intent": intent_id, "attempt": attempt["id"], "now": now})
+                await invalidate_booking_otp(db, booking_id, account, now, reason="dispute_checkout")
         if not attempt["stripe_checkout_session_id"] and not payment_service.checkout_price_matches(booking, summary):
             raise HTTPException(409, "The booking price changed while checkout was open.")
 
@@ -39,7 +68,7 @@ async def start_checkout(db: AsyncSession, booking_id: UUID, customer_id: UUID) 
         raise HTTPException(409, "The Checkout Session expired. Start checkout again.")
     if session.status == "complete" or session.payment_status != "unpaid" or booking["checkout_waiting_confirmation"]:
         raise HTTPException(409, "Checkout has finished and the payment is awaiting verification.")
-    if not payment_service.booking_ready_for_payment(booking) or booking["checkout_attempt_id"] != attempt["id"]:
+    if booking["checkout_attempt_id"] != attempt["id"] or (intent_id is None and not payment_service.booking_ready_for_payment(booking)):
         raise HTTPException(409, "This booking is no longer available for checkout.")
     if booking["checkout_cancel_requested_at"] is not None:
         raise HTTPException(409, "This Checkout Session is being cancelled.")
@@ -169,14 +198,14 @@ async def reserve_checkout(db: AsyncSession, summary: CheckoutSummary, payment_i
 async def save_payment_snapshot(db: AsyncSession, summary: CheckoutSummary) -> UUID:
     result = await db.execute(text("""
         INSERT INTO payments (
-            booking_id, status, currency, service_subtotal_poisha,
+            booking_id, status, currency, commission_bps, service_subtotal_poisha,
             platform_fee_poisha, tax_amount_poisha, total_amount_poisha
         ) VALUES (
-            :booking_id, 'pending', :currency, :service_subtotal_poisha,
+            :booking_id, 'pending', :currency, :commission, :service_subtotal_poisha,
             :platform_fee_poisha, :tax_amount_poisha, :total_amount_poisha
         )
         ON CONFLICT (booking_id) DO UPDATE SET
-            status = 'pending', currency = EXCLUDED.currency,
+            status = 'pending', currency = EXCLUDED.currency, commission_bps=EXCLUDED.commission_bps,
             service_subtotal_poisha = EXCLUDED.service_subtotal_poisha,
             platform_fee_poisha = EXCLUDED.platform_fee_poisha,
             tax_amount_poisha = EXCLUDED.tax_amount_poisha,
@@ -185,7 +214,7 @@ async def save_payment_snapshot(db: AsyncSession, summary: CheckoutSummary) -> U
         WHERE payments.status = 'unpaid'
         RETURNING id
     """), {
-        "booking_id": summary.booking_id,
+        "booking_id": summary.booking_id, "commission": settings.provider_commission_bps,
         "currency": summary.currency,
         "service_subtotal_poisha": summary.service_subtotal_poisha,
         "platform_fee_poisha": summary.platform_fee_poisha,
@@ -226,6 +255,11 @@ async def close_checkout(db: AsyncSession, attempt_id: UUID, status: str, *, eve
     """), {"attempt_id": attempt_id, "status": status})
     if payment_id is None:
         return
+    await db.execute(text("""
+        UPDATE booking_dispute_intents i SET status=t.status,closed_at=clock_timestamp(),updated_at=clock_timestamp()
+        FROM transactions t WHERE i.checkout_transaction_id=t.id AND t.id=:attempt_id
+          AND i.status IN ('checkout_pending','reconciliation_required')
+    """), {"attempt_id": attempt_id})
     reopened = await db.scalar(text("""
         UPDATE payments SET status = 'unpaid', updated_at = clock_timestamp()
         WHERE id = :payment_id AND status = 'pending'

@@ -24,6 +24,7 @@ function EarningDetails({ job }) {
   const refunded = job.payment_status === "refunded";
   const recordedDates = [
     ["Completed", <time key="completed" dateTime={job.completed_at}>{formatBookingTime(job.completed_at)}</time>],
+    ["Earnings recognized", formatBookingTime(job.recognized_at)],
     ["Payment confirmed", <time key="paid" dateTime={job.paid_at}>{formatBookingTime(job.paid_at)}</time>],
   ];
   if (job.refunded_at) {
@@ -42,6 +43,7 @@ function EarningDetails({ job }) {
           <DetailList rows={[
             ["Gross service earnings", money(job.gross_poisha)],
             [`Commission (${percentage.format(job.commission_bps / 10_000)})`, money(job.commission_poisha)],
+            ["Original provider net", money(job.original_net_poisha)],
             ["Refund adjustment", money(job.refund_poisha)],
             ["Net earnings", <strong key="net">{money(job.net_poisha)}</strong>],
           ]} />
@@ -53,6 +55,7 @@ function EarningDetails({ job }) {
             ["Checkout platform fee", money(job.platform_fee_poisha)],
             ["Tax", money(job.tax_amount_poisha)],
             ["Original checkout total", <strong key="checkout-total">{money(job.customer_total_paid_poisha)}</strong>],
+            ...(job.payment_status === "partially_refunded" ? [["Customer refund", money(job.refund_poisha)]] : []),
             ...(refunded ? [["Customer refund", money(job.customer_total_paid_poisha)]] : []),
           ]} />
         </section>

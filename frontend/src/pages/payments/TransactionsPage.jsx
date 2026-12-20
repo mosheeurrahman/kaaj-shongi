@@ -14,6 +14,7 @@ const maximumPage = 1_000_000;
 function TransactionRow({ transaction, bookingsPath }) {
   let title = "Checkout";
   if (transaction.kind === "refund") title = "Refund";
+  if (transaction.dispute_related) title = `Dispute · ${title}`;
   const bookingPath = `${bookingsPath}/${transaction.booking_id}`;
   const hasStripeReference = Boolean(
     transaction.stripe_checkout_session_id || transaction.stripe_payment_intent_id || transaction.stripe_refund_id,

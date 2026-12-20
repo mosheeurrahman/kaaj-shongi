@@ -132,6 +132,7 @@ class CompletionOtpError(BaseModel):
 
 
 class BookingCompletionStatus(BookingStatusUpdate):
+    completion_method: Literal["otp", "admin_settlement", "legacy"] | None = None
     otp_status: Literal["none", "active", "expired", "blocked", "invalidated", "verified"]
     delivery_status: OtpDeliveryStatus | None
     expires_at: datetime | None
@@ -162,7 +163,7 @@ class BookingStatusUpdateWithReason(BookingStatusUpdate):
 class BookingHistoryRecord(BaseModel):
     id: UUID
     status: BookingStatus
-    changed_by: Literal["customer", "provider"]
+    changed_by: Literal["customer", "provider", "admin"]
     changed_at: datetime
     reason: str | None
 

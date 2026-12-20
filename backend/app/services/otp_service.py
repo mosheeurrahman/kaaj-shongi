@@ -105,7 +105,7 @@ async def get_invalidated_predecessor(connection: AsyncConnection, booking_id: U
     return result.mappings().one_or_none()
 
 
-async def invalidate_booking_otp(connection: AsyncConnection, booking_id: UUID, account: BookingAccount, now: datetime):
+async def invalidate_booking_otp(connection: AsyncConnection, booking_id: UUID, account: BookingAccount, now: datetime, *, reason="dispute_opened"):
     """Retire a booking's current code in the caller's locked transaction."""
     await connection.execute(text("""
         UPDATE public.otps
@@ -113,7 +113,7 @@ async def invalidate_booking_otp(connection: AsyncConnection, booking_id: UUID, 
             attempt_history = attempt_history || CAST(:history AS jsonb)
         WHERE booking_id = :booking_id AND type = 'booking_completion'
           AND deleted_at IS NULL AND status IN ('active', 'blocked')
-    """), {"booking_id": booking_id, "now": now, "history": _attempt_event("invalidated", "dispute_opened", now, account)})
+    """), {"booking_id": booking_id, "now": now, "history": _attempt_event("invalidated", reason, now, account)})
 
 
 def otp_state(otp: RowMapping, now: datetime) -> Literal["active", "expired", "blocked"]:

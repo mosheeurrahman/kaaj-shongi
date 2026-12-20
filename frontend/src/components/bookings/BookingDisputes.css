@@ -6,6 +6,13 @@
   gap: 0.75rem 1rem;
 }
 
+form.booking-disputes__item {
+  display: grid;
+  gap: 1rem;
+  margin-block-start: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .booking-disputes__item h4 {
   margin: 1rem 0 0.5rem;
   font-size: 1rem;

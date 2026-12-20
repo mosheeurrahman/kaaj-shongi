@@ -82,7 +82,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
     keepData: true, refreshIntervalMs: 15000, refreshKey: JSON.stringify([accessToken, latestActivity]),
   });
   const disputes = useBookingRequest(canReadBooking ? loadDisputes : null, {
-    keepData: true,
+    keepData: true, refreshIntervalMs: completion.data?.dispute_active ? 30000 : 0,
     refreshKey: JSON.stringify([
       accessToken, bookingStatus, latestActivity,
       Boolean(completion.data?.dispute_active), Boolean(completion.data?.rework_required), Boolean(completion.data?.refund_referral),
@@ -313,7 +313,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
       {status === "awaiting_otp" && <CustomerBookingCompletion request={completion}
         latestDispute={disputes.data?.disputes[0]} onRefresh={refreshDisputeStatus} />}
       {showPayment && <CustomerBookingPayment key={returnState || "booking"} bookingId={bookingId}
-        bookingStatus={status} accessToken={accessToken} returnState={returnState} />}
+        bookingStatus={status} onUpdated={refreshDisputeStatus} accessToken={accessToken} returnState={returnState} />}
 
       <div className="booking-details-grid">
         <section className="booking-details-card">
@@ -490,7 +490,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
         </>}
       </div>
       <CustomerBookingDisputes bookingId={bookingId} request={disputes} canReport={canReport}
-        onRefresh={refreshDisputeStatus} onUpdated={refreshBooking} onAccessDenied={denyAccess} returnFocusRef={bookingHeading} />
+        awaitingOtp={awaitingOtp} onUpdated={refreshBooking} />
       {isRescheduling && canRescheduleBooking(booking) && <CustomerRescheduleModal
         key={details.booking.schedule_history.length} details={{ ...details, booking }} triggerRef={rescheduleTrigger}
         onClose={() => setIsRescheduling(false)} onSuccess={handleRescheduleSuccess} onAccessDenied={denyAccess} />}

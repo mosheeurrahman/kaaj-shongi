@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -16,6 +16,8 @@ class InvoiceSummary(BaseModel):
     issued_at: datetime
     currency: Literal["bdt"]
     total_paid_poisha: int
+    refund_amount_poisha: int
+    net_paid_poisha: int
     pdf_status: InvoicePdfStatus
     email_status: InvoiceEmailStatus | None
     is_test: Literal[True] = True
@@ -37,6 +39,12 @@ class InvoiceServiceItem(BaseModel):
 
 
 class InvoiceDetails(InvoiceSummary):
+    appointment_date: date | None
+    slot_numbers: list[int] | None
+    resolution: str | None
+    resolution_note: str | None
+    dispute_resolved_at: datetime | None
+    stripe_refund_id: str | None
     customer_name: str
     customer_email: str
     provider_name: str

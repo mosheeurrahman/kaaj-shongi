@@ -168,7 +168,7 @@ function SummaryMetrics({ summary }) {
         {jobs.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
       <p className="earnings-metrics__note">
-        Earnings use the payment date. Completed jobs use the completion date.
+        Earnings use the payment date for normal bookings and the settlement date for disputes. Completed jobs use the completion date.
       </p>
     </>
   );
@@ -184,7 +184,7 @@ function JobHistory({ data, page, search, onPage }) {
           <table className="earnings-table" aria-label="Booking earnings" role="table">
             <thead role="rowgroup">
               <tr role="row">
-                {["Booking", "Payment date", "Gross", "Commission", "Refund adjustment", "Net", "Status"].map((label) => (
+                {["Booking", "Earnings date", "Gross", "Commission", "Refund adjustment", "Net", "Status"].map((label) => (
                   <th key={label} role="columnheader" scope="col">{label}</th>
                 ))}
               </tr>
@@ -198,7 +198,7 @@ function JobHistory({ data, page, search, onPage }) {
                       #{job.booking_id.slice(-8).toUpperCase()}
                     </Link>
                   </th>
-                  <td role="cell" data-label="Payment date"><time dateTime={job.paid_at}>{formatBookingTime(job.paid_at)}</time></td>
+                  <td role="cell" data-label="Earnings date"><time dateTime={job.recognized_at}>{formatBookingTime(job.recognized_at)}</time></td>
                   <td role="cell" data-label="Gross">{money(job.gross_poisha)}</td>
                   <td role="cell" data-label="Commission">{money(job.commission_poisha)}</td>
                   <td role="cell" data-label="Refund adjustment">{job.refund_poisha ? money(job.refund_poisha) : "—"}</td>

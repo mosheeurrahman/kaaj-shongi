@@ -84,7 +84,11 @@ async def open_checkout(key: str, summary: CheckoutSummary, attempt) -> StripeSe
             else:
                 # Stripe can recognize a retry even if the first response was lost.
                 headers["Idempotency-Key"] = attempt_id
-                response = await client.post(CHECKOUT_URL, data=checkout_form(summary, attempt_id), headers=headers)
+                form = checkout_form(summary, attempt_id)
+                if attempt.get("intent_id"):
+                    form["metadata[checkout_purpose]"] = "dispute"
+                    form["metadata[dispute_intent_id]"] = str(attempt["intent_id"])
+                response = await client.post(CHECKOUT_URL, data=form, headers=headers)
         payload = response.json()
     except (httpx.RequestError, ValueError):
         raise HTTPException(503, "Stripe checkout could not be reached. Try again shortly.") from None

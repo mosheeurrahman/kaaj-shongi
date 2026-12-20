@@ -100,7 +100,7 @@ async def start_review(dispute_id: UUID, account: AdminAccount, request: Request
 @router.patch(
     "/disputes/{dispute_id}/resolve", response_model=AdminBookingDispute,
     responses={404: {"model": BookingError}, 409: {"model": BookingError}},
-    summary="Resolve a reviewed dispute, or reject it with dismissed",
+    summary="Record the final settlement of a reviewed dispute",
 )
 async def resolve_dispute(dispute_id: UUID, account: AdminAccount, body: ResolveBookingDispute, request: Request):
     return await admin_controller.resolve_dispute(account, dispute_id, body, getattr(request.app.state, "supabase", None))

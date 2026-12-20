@@ -44,5 +44,7 @@ async def validate_problem_images(files: list[UploadFile]) -> list[tuple[bytes, 
 
 
 async def sign_problem_image(bucket, path: str) -> str:
+    if path.startswith("provider-responses/"):
+        raise HTTPException(403, "Confidential response evidence cannot be shared by link.")
     signed = await bucket.create_signed_url(path, 3600)
     return signed["signedURL"]

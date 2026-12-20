@@ -26,6 +26,7 @@ export function formatBookingTime(value) {
 }
 
 export function bookingStatusLabel(status) {
+  if (status === "partially_refunded") return "Partially refunded";
   if (status === "on_the_way") return "On the Way";
   if (status === "in_progress") return "In Progress";
   if (status === "awaiting_otp") return "Awaiting OTP Verification";

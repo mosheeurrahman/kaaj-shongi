@@ -309,6 +309,9 @@ class Connection:
 
     async def execute(self, statement, params=None):
         sql = str(statement)
+        if "UPDATE booking_dispute_intents" in sql:
+            assert "status='draft'" in sql
+            return Result()
         if "clock_timestamp() AS instant" in sql:
             return Result((self.store.clock, self.store.clock.replace(tzinfo=None) + timedelta(hours=6)))
         if "SELECT customer_id, provider_id FROM bookings" in sql or "FROM bookings AS b WHERE b.booking_id = :booking_id FOR UPDATE" in sql:
@@ -394,7 +397,7 @@ class Connection:
                  "changed_at": entry["changed_at"], "reason": entry["reason"]}
                 for entry in self.status_history()
             ))
-        if "h.changed_by_customer IS FALSE" in sql:
+        if "h.changed_by_customer IS NOT TRUE" in sql:
             if params["account_id"] != self.booking["customer_id"]:
                 return Result()
             notices = [
@@ -614,6 +617,9 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         booking_id = self.store.booking_id
         await service.accept_booking(booking_id, self.provider)
         self.calendar_sync.assert_awaited_once_with(booking_id)
+        with self.assertRaisesRegex(HTTPException, "one hour"):
+            await service.update_service_progress(booking_id, self.provider, "on_the_way")
+        self.store.clock = APPOINTMENT - timedelta(hours=1)
         await service.update_service_progress(booking_id, self.provider, "on_the_way")
         self.assertIsNone(self.store.execution)
         self.store.clock = APPOINTMENT
@@ -672,27 +678,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["verified_by_provider_id"], self.provider.account_id)
         self.assertEqual(self.store.execution["completed_at"], row["verified_at"])
 
-    async def test_dispute_and_verification_race_has_one_winner(self):
-        for dispute_first in (True, False):
-            with self.subTest(dispute_first=dispute_first):
-                store = Store("in_progress")
-                store.clock = APPOINTMENT
-                store.execution = {"started_at": APPOINTMENT, "completed_at": None}
-                provider, customer = store.account("provider"), store.account("customer")
-                with completion_fixture(store):
-                    await completion.request_completion(store.booking_id, provider)
-                    report = disputes.submit_dispute(store.booking_id, customer, SubmitBookingDispute(description="Unfinished"))
-                    check = completion.verify_completion(store.booking_id, provider, COMPLETION_CODE)
-                    operations = (report, check) if dispute_first else (check, report)
-                    winner, denied = await asyncio.gather(*operations, return_exceptions=True)
-                self.assertEqual(denied.status_code, 409)
-                row, = store.otps.values()
-                if dispute_first:
-                    self.assertEqual((winner["status"], store.booking["status"], row["status"]),
-                                     ("pending", "awaiting_otp", "invalidated"))
-                else:
-                    self.assertEqual((winner["status"], row["status"], store.disputes), ("completed", "verified", {}))
-
     async def test_review_decisions_and_fresh_otp_keep_security_history(self):
         for resolution in ("resume_completion", "rework_required", "refund_referral", "dismissed"):
             with self.subTest(resolution=resolution):
@@ -702,55 +687,25 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 store.execution = {"started_at": started_at, "completed_at": None}
                 provider, customer = store.account("provider"), store.account("customer")
                 admin = BookingAccount(account_type="admin", account_id=uuid4())
-                queue_refund = AsyncMock()
-                with (
-                    completion_fixture(store) as (payment, _),
-                    patch.object(service, "booking_transaction", store.transaction),
-                    patch.object(disputes, "queue_dispute_refund", queue_refund),
-                ):
+                with completion_fixture(store), patch.object(service, "booking_transaction", store.transaction):
                     await completion.request_completion(store.booking_id, provider)
                     original, = store.otps.values()
                     original["wrong_attempt_count"] = 3
-                    payment.reset_mock()
-                    payment.return_value = None
-                    opened = await disputes.submit_dispute(store.booking_id, customer, SubmitBookingDispute(description="Unfinished"))
-                    payment.assert_not_awaited()
-                    payment.return_value = True
-                    dispute_id = opened["dispute_id"]
-                    with self.assertRaises(HTTPException) as forbidden:
-                        await disputes.start_dispute_review(provider, dispute_id)
-                    self.assertEqual(forbidden.exception.status_code, 403)
-                    for note in (" ", "..."):
-                        with self.assertRaises(ValidationError):
-                            ResolveBookingDispute(resolution=resolution, resolution_note=note)
-                    decision = ResolveBookingDispute(resolution=resolution, resolution_note="Reviewed the evidence.")
-                    with self.assertRaisesRegex(HTTPException, "Start review"):
-                        await disputes.resolve_dispute(admin, dispute_id, decision)
-                    listed = await disputes.list_admin_disputes(admin, "pending", page=1, limit=10)
-                    self.assertEqual([row["dispute_id"] for row in listed["disputes"]], [dispute_id])
-                    reviewed = await disputes.start_dispute_review(admin, dispute_id)
-                    self.assertEqual(reviewed["reviewed_by_admin_id"], admin.account_id)
-                    self.assertEqual(reviewed["review_started_at"], APPOINTMENT)
-                    with self.assertRaisesRegex(HTTPException, "Only a pending"):
-                        await disputes.start_dispute_review(admin, dispute_id)
-                    store.clock += timedelta(seconds=30)
-                    resolved = await disputes.resolve_dispute(admin, dispute_id, decision)
-                    detail = await disputes.get_admin_dispute(admin, dispute_id, None)
-                    self.assertEqual(detail["resolution"], resolution)
-                    self.assertEqual(resolved["status"], "rejected" if resolution == "dismissed" else "resolved")
-                    self.assertEqual(resolved["history"][-1]["actor_role"], "admin")
-                    with self.assertRaisesRegex(HTTPException, "Start review"):
-                        await disputes.resolve_dispute(admin, dispute_id, decision)
-                    self.assertEqual(store.booking["status"], "awaiting_otp")
-                    self.assertEqual([row["status"] for row in store.history], ["awaiting_otp"])
+                    async with store.transaction(write=True) as connection:
+                        await otp.invalidate_booking_otp(connection, store.booking_id, customer, store.clock)
+                    dispute_id = uuid4()
+                    store.disputes[dispute_id] = {
+                        **store.booking, "dispute_id": dispute_id, "status": "resolved", "resolution": resolution,
+                        "history": [], "resolution_note": "Historical decision", "resolved_at": store.clock,
+                    }
+                    with self.assertRaises(ValidationError):
+                        ResolveBookingDispute(resolution=resolution, resolution_note="No new legacy decisions.")
+                    store.clock += timedelta(seconds=31)
                     if resolution == "refund_referral":
-                        queue_refund.assert_awaited_once()
-                        self.assertEqual(queue_refund.await_args.args[1], store.booking_id)
                         with self.assertRaisesRegex(HTTPException, "refund referral"):
                             await otp.request_booking_otp(store.booking_id, provider)
                         self.assertTrue((await completion.get_completion_status(store.booking_id, provider))["refund_referral"])
                         continue
-                    queue_refund.assert_not_awaited()
                     if resolution == "rework_required":
                         with self.assertRaisesRegex(HTTPException, "Additional work"):
                             await otp.request_booking_otp(store.booking_id, provider)
@@ -788,12 +743,8 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                     row.update(otp_count=5, resend_count=4, wrong_attempt_count=3)
                     if already_blocked:
                         row.update(status="blocked", blocked_at=APPOINTMENT, blocked_until=APPOINTMENT + timedelta(seconds=300))
-                    opened = await disputes.submit_dispute(store.booking_id, customer, SubmitBookingDispute(description="Unfinished"))
-                    dispute_id = opened["dispute_id"]
-                    await disputes.start_dispute_review(admin, dispute_id)
-                    await disputes.resolve_dispute(admin, dispute_id, ResolveBookingDispute(
-                        resolution="resume_completion", resolution_note="Resume after review.",
-                    ))
+                    async with store.transaction(write=True) as connection:
+                        await otp.invalidate_booking_otp(connection, store.booking_id, customer, store.clock)
                     store.clock += timedelta(seconds=30)
                     blocked = await otp.request_booking_otp(store.booking_id, provider)
                     self.assertEqual((blocked.outcome, blocked.retry_after_seconds), ("blocked", 270 if already_blocked else 300))
@@ -806,6 +757,13 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                     await otp.request_booking_otp(store.booking_id, provider)
                     previous, fresh = store.otps.values()
                     self.assertEqual((fresh["previous_otp_id"], fresh["wrong_attempt_count"]), (previous["otp_id"], 0))
+
+    async def test_cannot_start_after_last_reserved_slot(self):
+        self.store.booking["status"] = "on_the_way"
+        self.store.clock = APPOINTMENT + timedelta(hours=5)
+        with self.assertRaisesRegex(HTTPException, "slots have ended"):
+            await service.update_service_progress(self.store.booking_id, self.provider, "in_progress")
+        self.assertIsNone(self.store.execution)
 
     async def test_start_requires_scheduled_time_and_allows_unpaid_booking(self):
         self.store.booking["status"] = "on_the_way"
@@ -1056,6 +1014,7 @@ class CalendarSyncTests(unittest.IsolatedAsyncioTestCase):
 class ProgressAPITests(unittest.TestCase):
     def setUp(self):
         self.store = Store("accepted")
+        self.store.clock = APPOINTMENT - timedelta(minutes=45)
         self.customer = self.store.account("customer")
         self.provider = self.store.account("provider")
         self.path = f"{BASE}/{self.store.booking_id}/progress"
@@ -1087,54 +1046,32 @@ class ProgressAPITests(unittest.TestCase):
     def verify_completion(self, code=COMPLETION_CODE):
         return self.client.post(f"{self.completion_path}/verify", headers=self.provider_headers, json={"otp": code})
 
-    def test_dispute_submission_auth_invalidation_and_rollback(self):
-        payment, send = self.completion_setup()
-        self.assertEqual(self.request_completion().status_code, 200)
-        path = f"{BASE}/{self.store.booking_id}/disputes"
-        body = {"description": "  The service is incomplete.  "}
-        customer_headers = self.store.headers(self.customer)
-        other_headers = self.store.headers(self.store.account("customer", own=False))
-        self.assertEqual(self.client.post(path, json=body).status_code, 401)
-        self.assertEqual(self.client.post(path, headers=self.provider_headers, json=body).status_code, 403)
-        self.assertEqual(self.client.post(path, headers=other_headers, json=body).status_code, 403)
-        self.assertEqual(self.client.get(path, headers=other_headers).status_code, 404)
-        self.assertEqual(self.client.post(path, headers=customer_headers, json={"description": " \n "}).status_code, 422)
-        self.assertEqual(self.client.post(path, headers=customer_headers, json={**body, "provider_id": str(uuid4())}).status_code, 422)
-        self.store.fail_invalidation = True
-        self.assertEqual(self.client.post(path, headers=customer_headers, json=body).status_code, 500)
-        self.assertEqual(self.store.disputes, {})
-        self.assertEqual(next(iter(self.store.otps.values()))["status"], "active")
-
-        self.store.fail_invalidation = False
-        payment.reset_mock()
-        payment.return_value = None
-        created = self.client.post(path, headers=customer_headers, json=body)
-        self.assertEqual(created.status_code, 201, created.text)
-        self.assertEqual(created.json()["description"], body["description"].strip())
-        self.assertEqual(created.json()["status"], "pending")
-        self.assertNotIn("actor_id", created.json()["history"][0])
-        payment.assert_not_awaited()
-        row, = self.store.otps.values()
-        self.assertEqual((row["status"], row["deleted_at"]), ("invalidated", self.store.clock))
-        self.assertEqual(row["history"][-1]["event"], "invalidated")
-        self.assertEqual(self.client.post(path, headers=customer_headers, json=body).status_code, 409)
-        self.assertEqual(self.client.get(path, headers=self.provider_headers).json()["disputes"], [created.json()])
-        flags = self.client.get(self.completion_path, headers=self.provider_headers).json()
-        self.assertEqual(flags["otp_status"], "invalidated")
-        self.assertTrue(flags["dispute_active"])
-        self.assertFalse(flags["fresh_otp_allowed"])
-        self.assertEqual(self.verify_completion().status_code, 409)
-        self.assertEqual(self.client.post(f"{self.completion_path}/resend", headers=self.provider_headers).status_code, 409)
-        send.assert_awaited_once()
-        paths = self.client.get("/openapi.json").json()["paths"]
-        self.assertFalse(any("admin" in path and "dispute" in path for path in paths))
+    def test_dispute_draft_auth_and_validation(self):
+        self.completion_setup()
+        self.store.booking["status"] = "awaiting_otp"
+        path = f"{BASE}/{self.store.booking_id}/dispute-intents"
+        data = {"description": "Unfinished"}
+        self.assertEqual(self.client.post(path, data=data).status_code, 401)
+        for account in (self.provider, self.store.account("customer", own=False)):
+            self.assertEqual(self.client.post(path, data=data, headers=self.store.headers(account)).status_code, 403)
+        headers = self.store.headers(self.customer)
+        self.assertEqual(self.client.post(path, data={"description": "  "}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.post(f"{BASE}/{self.store.booking_id}/disputes", headers=headers, json=data).status_code, 405)
+        files = [("files", ("file.png", b"bad", "image/png"))]
+        self.assertEqual(self.client.post(path, headers=headers, data=data, files=files*2).status_code, 422)
+        self.assertEqual(self.client.post(path, headers=headers, data=data, files=files).status_code, 400)
 
     def test_dispute_images_require_private_storage_and_booking_ownership(self):
         self.completion_setup()
         self.store.booking["status"] = "awaiting_otp"
         path = f"{BASE}/{self.store.booking_id}/disputes"
         customer_headers = self.store.headers(self.customer)
-        created = self.client.post(path, headers=customer_headers, json={"description": "Unfinished"}).json()
+        created = {
+            **self.store.booking, "dispute_id": uuid4(), "status": "pending", "description": "Legacy",
+            "created_at": APPOINTMENT, "updated_at": APPOINTMENT, "history": [], "attachment_paths": [],
+            "review_started_at": None, "resolution": None, "resolution_note": None, "resolved_at": None,
+        }
+        self.store.disputes[created["dispute_id"]] = created
         attachments = f"{path}/{created['dispute_id']}/attachments"
         image = ("evidence.png", b"\x89PNG\r\n\x1a\n" + b"example", "image/png")
         bucket = SimpleNamespace(

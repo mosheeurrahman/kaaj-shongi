@@ -5,12 +5,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.schemas.payment_schema import ReviewRefundRequest
-from app.services import checkout_service, payment_service
+from app.services import payment_service
+from app.services.scheduling_service import lock_booking_row
 
 
 REFUND_REQUEST_QUERY = """
-    SELECT refund_requests.*, payments.booking_id, payments.status AS payment_status,
-           payments.total_amount_poisha AS amount_poisha, payments.currency
+    SELECT refund_requests.id, refund_requests.payment_id, refund_requests.customer_id, refund_requests.reason,
+           refund_requests.status, refund_requests.review_note, refund_requests.reviewed_at,refund_requests.created_at,
+           refund_requests.updated_at,refund_requests.dispute_id,payments.booking_id,payments.status AS payment_status,
+           COALESCE(refund_requests.amount_poisha,payments.total_amount_poisha) AS amount_poisha,payments.currency
     FROM refund_requests JOIN payments ON payments.id = refund_requests.payment_id
 """
 
@@ -26,17 +29,17 @@ async def get_refund_request(db: AsyncSession, request_id: UUID):
 
 
 async def lock_refund_booking(db: AsyncSession, request_id: UUID) -> UUID:
-    booking_id = await db.scalar(text("""
-        SELECT bookings.booking_id
+    location = (await db.execute(text("""
+        SELECT bookings.booking_id, bookings.provider_id
         FROM bookings
         JOIN payments ON payments.booking_id = bookings.booking_id
         JOIN refund_requests ON refund_requests.payment_id = payments.id
         WHERE refund_requests.id = :request_id
-        FOR UPDATE OF bookings
-    """), {"request_id": request_id})
-    if booking_id is None:
+    """), {"request_id": request_id})).first()
+    if location is None:
         raise HTTPException(404, "Refund request was not found.")
-    return booking_id
+    await lock_booking_row(db, *location)
+    return location.booking_id
 
 
 async def active_request_id(db: AsyncSession, payment_id: UUID):
@@ -64,23 +67,7 @@ async def verified_payment_intent(db: AsyncSession, payment_id: UUID):
 
 
 async def create_customer_request(db: AsyncSession, booking_id: UUID, customer_id: UUID, reason: str):
-    async with db.begin():
-        await checkout_service.lock_customer_booking(db, booking_id, customer_id)
-        booking = await payment_service.load_checkout_booking(db, booking_id, customer_id)
-        payment_id = booking["payment_id"]
-        if payment_id is None:
-            raise HTTPException(409, "Only bookings with a verified Stripe payment are eligible for a refund.")
-        request_id = await active_request_id(db, payment_id)
-        if request_id is not None:
-            return await get_refund_request(db, request_id)
-        if not payment_service.booking_ready_for_payment(booking) or not await verified_payment_intent(db, payment_id):
-            raise HTTPException(409, "Only completed bookings with a verified Stripe payment are eligible for a refund.")
-        request_id = await db.scalar(text("""
-            INSERT INTO refund_requests (payment_id, customer_id, reason)
-            VALUES (:payment_id, :customer_id, :reason)
-            RETURNING id
-        """), {"payment_id": payment_id, "customer_id": customer_id, "reason": reason})
-        return await get_refund_request(db, request_id)
+    raise HTTPException(409, "New refunds require a dispute before completion.")
 
 
 async def list_customer_requests(db: AsyncSession, booking_id: UUID, customer_id: UUID, page: int, limit: int):

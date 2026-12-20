@@ -23,7 +23,7 @@ JOB_TOTALS = f"""
     count(*) AS paid_completed_jobs,
     COALESCE(round(avg(net_poisha)), 0) AS average_net_poisha
 """
-HISTORY_ORDER = "ORDER BY paid_at DESC, booking_id DESC"
+HISTORY_ORDER = "ORDER BY recognized_at DESC, booking_id DESC"
 
 
 async def record_earning(db: AsyncSession, payment_id: UUID) -> None:
@@ -62,27 +62,30 @@ def _date_conditions(column: str, filters: EarningsFilters) -> str:
 
 
 def _job_rows(filters: EarningsFilters) -> str:
+    recognized = "(CASE WHEN e.settlement_dispute_id IS NULL THEN e.paid_at ELSE e.completed_at END)"
+    deduction = "COALESCE(r.deduction_poisha,0)"
     amounts = "e"
     category_join = ""
     if filters.category_id is not None:
+        deduction = "c.refund_poisha"
         amounts = "c"
         category_join = """
             JOIN provider_earning_categories c ON c.booking_id = e.booking_id AND c.category_id = :category_id
         """
     return f"""
         SELECT e.booking_id, e.payment_id, e.checkout_transaction_id, r.refund_transaction_id,
-               e.currency, CASE WHEN r.booking_id IS NULL THEN 'paid' ELSE 'refunded' END AS payment_status,
+               e.currency, payment.status AS payment_status, {recognized} AS recognized_at,
                e.completed_at, e.paid_at, r.refunded_at, e.commission_bps,
                {amounts}.gross_poisha, {amounts}.commission_poisha,
-               CASE WHEN r.booking_id IS NOT NULL
-                    THEN {amounts}.gross_poisha - {amounts}.commission_poisha ELSE 0 END AS refund_poisha,
-               CASE WHEN r.booking_id IS NULL
-                    THEN {amounts}.gross_poisha - {amounts}.commission_poisha ELSE 0 END AS net_poisha
+               {amounts}.gross_poisha - {amounts}.commission_poisha AS original_net_poisha,
+               {deduction} AS refund_poisha,
+               {amounts}.gross_poisha - {amounts}.commission_poisha - {deduction} AS net_poisha
         FROM provider_earnings e
-        LEFT JOIN provider_earning_refunds r USING (booking_id)
+        JOIN payments payment ON payment.id=e.payment_id
+        LEFT JOIN provider_earning_refunds r ON r.booking_id=e.booking_id
         {category_join}
         WHERE e.provider_id = :provider_id
-        {_date_conditions("e.paid_at", filters)}
+        {_date_conditions(recognized, filters)}
     """
 
 
@@ -130,7 +133,7 @@ async def get_summary(db: AsyncSession, provider_id: UUID, filters: EarningsFilt
 
 async def get_series(db: AsyncSession, provider_id: UUID, filters: EarningsFilters, period: EarningsPeriod):
     result = await db.execute(text(f"""
-        SELECT date_trunc(:period, paid_at AT TIME ZONE '{APPOINTMENT_TIMEZONE}')::date AS period_start,
+        SELECT date_trunc(:period, recognized_at AT TIME ZONE '{APPOINTMENT_TIMEZONE}')::date AS period_start,
                {AMOUNT_TOTALS}, count(*) AS paid_completed_jobs
         FROM ({_job_rows(filters)}) AS jobs
         GROUP BY period_start ORDER BY period_start
@@ -141,13 +144,11 @@ async def get_series(db: AsyncSession, provider_id: UUID, filters: EarningsFilte
 async def get_categories(db: AsyncSession, provider_id: UUID, filters: EarningsFilters, limit: int):
     category_condition = "WHERE c.category_id = :category_id" if filters.category_id is not None else ""
     result = await db.execute(text(f"""
-        SELECT c.category_id, (array_agg(c.category_name ORDER BY jobs.paid_at DESC, jobs.booking_id DESC))[1]
+        SELECT c.category_id, (array_agg(c.category_name ORDER BY jobs.recognized_at DESC, jobs.booking_id DESC))[1]
                    AS category_name,
                sum(c.gross_poisha) AS gross_poisha, sum(c.commission_poisha) AS commission_poisha,
-               sum(CASE WHEN jobs.payment_status = 'refunded'
-                        THEN c.gross_poisha - c.commission_poisha ELSE 0 END) AS refund_poisha,
-               sum(CASE WHEN jobs.payment_status = 'paid'
-                        THEN c.gross_poisha - c.commission_poisha ELSE 0 END) AS net_poisha,
+               sum(c.refund_poisha) AS refund_poisha,
+               sum(c.gross_poisha - c.commission_poisha - c.refund_poisha) AS net_poisha,
                count(*) AS paid_completed_jobs
         FROM ({_job_rows(filters)}) AS jobs
         JOIN provider_earning_categories c USING (booking_id)
@@ -179,10 +180,7 @@ async def get_job(db: AsyncSession, provider_id: UUID, booking_id: UUID):
             SELECT jsonb_agg(to_jsonb(details) ORDER BY details.category_name, details.category_id) AS items
             FROM (
                 SELECT c.category_id, c.category_name, c.gross_poisha, c.commission_poisha,
-                       CASE WHEN jobs.payment_status = 'refunded'
-                            THEN c.gross_poisha - c.commission_poisha ELSE 0 END AS refund_poisha,
-                       CASE WHEN jobs.payment_status = 'paid'
-                            THEN c.gross_poisha - c.commission_poisha ELSE 0 END AS net_poisha
+                       c.refund_poisha,c.gross_poisha - c.commission_poisha - c.refund_poisha AS net_poisha
                 FROM provider_earning_categories c WHERE c.booking_id = jobs.booking_id
             ) AS details
         ) AS categories
