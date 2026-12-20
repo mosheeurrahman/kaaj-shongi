@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { watchBookingProgress } from "../src/services/bookingProgressConnection.js";
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../src/utils/bookingAccess.js";
 import { getCheckoutReturnLocation } from "../src/routes/bookingPaths.js";
+import { canSubmitBookingDispute } from "../src/utils/customerBookingDisputes.js";
+import { disputeResolutionLabel, settlementOptions } from "../src/utils/adminDisputes.js";
 import { formatPaymentAmount } from "../src/utils/bookingFormatting.js";
 
 test("sign-in only restores a recognized checkout return on a customer booking", () => {
@@ -135,4 +137,19 @@ test("detail pricing is shown with the matching schedule revision only", () => {
   assert.equal(isScheduleBehind(rescheduled, next), false);
   assert.equal(matchingBookingProgress(rescheduled, next), next);
   assert.equal(matchingBookingProgress(rescheduled, { schedule_revision: 0 }), null);
+});
+
+test("complaints require an unrestricted booking awaiting verification", () => {
+  const state = { status: "awaiting_otp", dispute_active: false };
+  assert.equal(canSubmitBookingDispute(state.status, state, []), true);
+  assert.equal(canSubmitBookingDispute("completed", state, []), false);
+  assert.equal(canSubmitBookingDispute(state.status, { ...state, dispute_active: true }, []), false);
+  for (const status of ["awaiting_provider_response", "pending", "under_review", "refund_pending"]) {
+    assert.equal(canSubmitBookingDispute(state.status, state, [{ status }]), false);
+  }
+});
+
+test("historical decisions remain readable and excluded from settlement options", () => {
+  assert.equal(disputeResolutionLabel("rework_required"), "Require Additional Work");
+  assert.deepEqual(Object.keys(settlementOptions), ["no_refund", "partial_refund", "full_refund"]);
 });

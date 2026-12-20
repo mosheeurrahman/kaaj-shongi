@@ -23,6 +23,9 @@ async def list_transactions(db: AsyncSession, account: dict, page: int, limit: i
     result = await db.execute(text("""
         SELECT transactions.id, bookings.booking_id, transactions.refund_request_id, transactions.kind,
                transactions.status, payments.status AS payment_status, transactions.amount_poisha,
+               EXISTS (SELECT FROM booking_dispute_intents i WHERE i.checkout_transaction_id=transactions.id)
+                 OR EXISTS (SELECT FROM refund_requests r WHERE r.id=transactions.refund_request_id
+                     AND r.dispute_id IS NOT NULL) AS dispute_related,
                transactions.currency, transactions.stripe_checkout_session_id,
                transactions.stripe_payment_intent_id, transactions.stripe_refund_id,
                transactions.last_error_message, transactions.created_at, transactions.updated_at,
@@ -53,6 +56,7 @@ async def load_checkout_booking(db: AsyncConnection | AsyncSession, booking_id: 
                COALESCE(items.service_count, 0) AS service_count,
                COALESCE(payments.status, 'unpaid') AS payment_status,
                payments.id AS payment_id,
+               intent.intent_id AS dispute_intent_id,
                payments.currency, payments.service_subtotal_poisha, payments.platform_fee_poisha,
                payments.tax_amount_poisha, payments.total_amount_poisha,
                completion_otp.verified_at AS completion_verified_at,
@@ -76,6 +80,7 @@ async def load_checkout_booking(db: AsyncConnection | AsyncSession, booking_id: 
         LEFT JOIN payments ON payments.booking_id = bookings.booking_id
         LEFT JOIN transactions AS checkout ON checkout.payment_id = payments.id
             AND checkout.kind = 'checkout' AND checkout.status IN ('pending', 'succeeded')
+        LEFT JOIN booking_dispute_intents intent ON intent.checkout_transaction_id=checkout.id
         WHERE bookings.booking_id = :booking_id AND bookings.customer_id = :customer_id
     """), {"booking_id": booking_id, "customer_id": customer_id, "waiting_code": CHECKOUT_WAITING_CONFIRMATION})
     booking = result.mappings().one_or_none()
@@ -108,7 +113,7 @@ def booking_ready_for_payment(booking) -> bool:
     return booking["booking_status"] == "completed" and booking["completion_verified_at"] is not None
 
 
-def build_checkout_summary(booking) -> CheckoutSummary:
+def build_checkout_summary(booking, *, dispute=False) -> CheckoutSummary:
     if booking["payment_status"] == "unpaid":
         currency = "bdt"
         amounts = current_price_in_poisha(booking)
@@ -122,7 +127,7 @@ def build_checkout_summary(booking) -> CheckoutSummary:
             "total_amount_poisha": booking["total_amount_poisha"],
         }
 
-    reason = checkout_blocked_reason(booking, amounts["total_amount_poisha"])
+    reason = checkout_blocked_reason(booking, amounts["total_amount_poisha"], dispute=dispute)
     if booking["payment_status"] == "paid" and booking["payment_review_reason"]:
         reason = booking["payment_review_reason"]
     return CheckoutSummary(
@@ -145,12 +150,12 @@ def checkout_retry_window_closed(created_at: datetime | None) -> bool:
     return datetime.now(timezone.utc) - created_at >= timedelta(hours=23, minutes=59)
 
 
-def checkout_blocked_reason(booking, total_poisha: int) -> str | None:
+def checkout_blocked_reason(booking, total_poisha: int, *, dispute=False) -> str | None:
     if booking["payment_status"] == "paid":
         return "This booking has already been paid."
-    if booking["payment_status"] == "refunded":
+    if booking["payment_status"] in ("refunded", "partially_refunded"):
         return "This booking has been refunded."
-    if not booking_ready_for_payment(booking):
+    if not dispute and not booking_ready_for_payment(booking):
         return "Payment becomes available after the job is finished and the completion OTP is verified."
     if booking["payment_status"] == "pending":
         if booking.get("checkout_waiting_confirmation"):

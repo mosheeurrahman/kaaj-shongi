@@ -267,7 +267,9 @@ async def get_booking_details(booking_id, db, user):
         raise HTTPException(404, "Booking not found")
     services, amounts = booked_prices(await load_items(db, booking_id, include_details=True), booking)
     history = await db.execute(text("""
-        SELECT status, changed_by_customer, changed_at, reason
+        SELECT status, changed_by_customer, changed_at, reason,
+               CASE WHEN admin_id IS NOT NULL THEN 'admin' WHEN changed_by_customer THEN 'customer'
+                    ELSE 'provider' END AS changed_by
         FROM booking_status_history WHERE booking_id = :id ORDER BY changed_at, transition_order
     """), {"id": booking_id})
     return {

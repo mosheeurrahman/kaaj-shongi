@@ -148,6 +148,8 @@ async def process_checkout_event(db, event, attempt, payment_object) -> None:
     ):
         raise HTTPException(409, "Stripe Checkout Session does not match the saved attempt.")
     if attempt["status"] != "pending" or attempt["payment_status"] != "pending":
+        if session.payment_status == "paid" and attempt["status"] != "succeeded":
+            raise HTTPException(409, "Payment for closed checkout requires reconciliation.")
         return
 
     if event["type"] == "checkout.session.expired" and session.status == "expired" and session.payment_status == "unpaid":
@@ -193,7 +195,14 @@ async def mark_payment_paid(db, attempt, event) -> None:
     snapshot = payment_service.build_checkout_summary(booking)
     review_code = None
     review_reason = None
-    if not payment_follows_completion(booking, event.get("created")):
+    intent = booking.get("dispute_intent_id")
+    if intent:
+        metadata = event["data"]["object"]["metadata"]
+        if (metadata.get("checkout_purpose") != "dispute" or metadata.get("dispute_intent_id") != str(intent)
+                or booking["booking_status"] != "awaiting_otp" or booking["completion_verified_at"]
+                or booking["checkout_attempt_id"] != attempt["id"]):
+            raise HTTPException(409, "Dispute checkout requires reconciliation.")
+    elif not payment_follows_completion(booking, event.get("created")):
         # An old Checkout link can still send a real Sandbox payment event.
         review_code = "payment_before_otp"
         review_reason = "Review this payment. Stripe payment could not be confirmed as occurring after OTP verification."
@@ -212,6 +221,28 @@ async def mark_payment_paid(db, attempt, event) -> None:
         INSERT INTO payment_status_history (payment_id, previous_status, new_status, source, stripe_event_id)
         VALUES (:payment_id, 'pending', 'paid', 'stripe', :event_id)
     """), {"payment_id": attempt["payment_id"], "event_id": event["id"]})
+    if intent:
+        submitted = await db.scalar(text("""
+            WITH saved AS (
+                UPDATE booking_dispute_intents SET status='submitted',submitted_at=clock_timestamp(),
+                    updated_at=clock_timestamp()
+                WHERE intent_id=:intent AND checkout_transaction_id=:attempt AND status IN ('checkout_pending','reconciliation_required')
+                RETURNING *
+            ), official AS (
+                INSERT INTO booking_disputes(dispute_id,intent_id,payment_id,booking_id,customer_id,provider_id,
+                    description,attachment_paths,status,created_at,updated_at,history)
+                SELECT intent_id,intent_id,payment_id,booking_id,customer_id,provider_id,description,
+                    array_remove(ARRAY[attachment_path],NULL),'awaiting_provider_response',submitted_at,submitted_at,
+                    jsonb_build_array(jsonb_build_object('event','submitted','at',submitted_at,'actor_role','customer',
+                        'actor_id',customer_id,'status','awaiting_provider_response'))
+                FROM saved RETURNING dispute_id
+            )
+            INSERT INTO dispute_notifications(dispute_id,event,recipient)
+            SELECT dispute_id,'submitted','provider' FROM official RETURNING dispute_id
+        """), {"intent": intent, "attempt": attempt["id"]})
+        if not submitted:
+            raise HTTPException(409, "Complaint could not be submitted.")
+        return
     if review_code is None:
         await record_earning(db, attempt["payment_id"])
         await create_paid_booking_invoice(db, attempt["payment_id"], attempt["id"], event["id"])

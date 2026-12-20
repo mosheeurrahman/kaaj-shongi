@@ -1,4 +1,7 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
+from app.invoice_pdf_worker import run_worker
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,7 +16,14 @@ import httpx
 async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(timeout=60.0) as http_client:
         app.state.supabase = await create_supabase_client(http_client)
-        yield
+        stop = asyncio.Event()
+        worker = asyncio.create_task(run_worker(False, stop))
+        try:
+            yield
+        finally:
+            stop.set()
+            with suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(worker, timeout=35)
 
 
 app = FastAPI(

@@ -1,3 +1,4 @@
+import { formatBookingSlot } from "../../utils/bookingSchedule.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
@@ -49,7 +50,9 @@ function InvoiceBreakdown({ invoice }) {
         <InvoiceAmount label="Service fee" poisha={invoice.service_fee_poisha} />
         <InvoiceAmount label="Platform fee" poisha={invoice.platform_fee_poisha} />
         <InvoiceAmount label="Tax" poisha={invoice.tax_poisha} />
-        <InvoiceAmount label="Total paid" poisha={invoice.total_paid_poisha} />
+        <InvoiceAmount label="Original payment" poisha={invoice.total_paid_poisha} />
+        <InvoiceAmount label="Confirmed refund" poisha={invoice.refund_amount_poisha} />
+        <InvoiceAmount label="Net payment" poisha={invoice.net_paid_poisha} />
       </dl>
     </section>
   );
@@ -63,6 +66,9 @@ function InvoiceBookingInfo({ invoice }) {
         <div><dt>Customer</dt><dd>{invoice.customer_name}<br />{invoice.customer_email}</dd></div>
         <div><dt>Provider</dt><dd>{invoice.provider_name}</dd></div>
         <div><dt>Service completed</dt><dd>{formatBookingTime(invoice.completed_at)}</dd></div>
+        {invoice.appointment_date && <div><dt>Appointment</dt><dd>{invoice.appointment_date} · Slots {invoice.slot_numbers.map(formatBookingSlot).join(", ")}</dd></div>}
+        {invoice.stripe_refund_id && <div><dt>Stripe refund</dt><dd>{invoice.stripe_refund_id}</dd></div>}
+        {invoice.resolution && <div><dt>Settlement</dt><dd>{invoice.resolution.replaceAll("_", " ")} · {invoice.resolution_note}</dd></div>}
         <div><dt>Payment confirmed</dt><dd>{formatBookingTime(invoice.paid_at)}</dd></div>
         <div><dt>Payment reference</dt><dd>{invoice.stripe_payment_intent_id}</dd></div>
         <div><dt>Booking reference</dt><dd><Link to={`${bookingPaths.customer}/${invoice.booking_id}`}>{invoice.booking_id}</Link></dd></div>

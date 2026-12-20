@@ -1,4 +1,4 @@
-import { apiWebSocketUrl, getJson, patchJson, postForm, postJson } from "./api.js";
+import { apiWebSocketUrl, deleteJson, getJson, patchJson, postForm, postJson } from "./api.js";
 
 const basePath = "/api/booking-requests";
 const bookingIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -57,14 +57,24 @@ export function getBookingDisputes(bookingId, signal) {
   return getJson(`${bookingPath(bookingId)}/disputes`, { authenticated: true, signal });
 }
 
-export function submitBookingDispute(bookingId, description) {
-  return postJson(`${bookingPath(bookingId)}/disputes`, { description }, { authenticated: true });
+export function getComplaint(bookingId, signal) {
+  return getJson(`${bookingPath(bookingId)}/dispute-intents/current`, { authenticated: true, signal });
 }
 
-export function uploadBookingDisputeImages(bookingId, disputeId, files) {
+export function saveStatement(bookingId, disputeId, description, files) {
   const body = new FormData();
-  files.forEach((file) => body.append("files", file));
-  return postForm(`${bookingPath(bookingId)}/disputes/${encodeURIComponent(disputeId)}/attachments`, body, { authenticated: true });
+  body.append(disputeId ? "explanation" : "description", description);
+  for (const file of files) body.append("files", file);
+  const path = disputeId ? `disputes/${encodeURIComponent(disputeId)}/response` : "dispute-intents";
+  return postForm(`${bookingPath(bookingId)}/${path}`, body, { authenticated: true });
+}
+
+export function startDisputeCheckout(bookingId, intentId) {
+  return postJson(`${bookingPath(bookingId)}/dispute-intents/${encodeURIComponent(intentId)}/checkout`, {}, { authenticated: true });
+}
+
+export function discardComplaint(bookingId, intentId) {
+  return deleteJson(`${bookingPath(bookingId)}/dispute-intents/${encodeURIComponent(intentId)}`, { authenticated: true });
 }
 
 export function getBookingProgressStreamUrl(bookingId) {

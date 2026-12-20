@@ -102,17 +102,19 @@ class ProviderEarningsDatabaseTests(unittest.IsolatedAsyncioTestCase):
                 "provider_earnings": (
                     "booking_id uuid, provider_id uuid, payment_id uuid, checkout_transaction_id uuid, currency text, "
                     "completed_at timestamptz, paid_at timestamptz, gross_poisha bigint, commission_poisha bigint, "
-                    "commission_bps int"
+                    "commission_bps int, settlement_dispute_id uuid"
                 ),
                 "provider_earning_categories": (
-                    "booking_id uuid, category_id uuid, gross_poisha bigint, commission_poisha bigint"
+                    "booking_id uuid, category_id uuid, gross_poisha bigint, commission_poisha bigint, refund_poisha bigint default 0"
                 ),
-                "provider_earning_refunds": "booking_id uuid, refund_transaction_id uuid, refunded_at timestamptz",
+                "provider_earning_refunds": "booking_id uuid, refund_transaction_id uuid, refunded_at timestamptz, deduction_poisha bigint",
+                "payments": "id uuid, status text",
             }.items():
                 await connection.execute(text(f"CREATE TEMP TABLE {table} ({columns}) ON COMMIT DROP"))
 
             params = {"provider": provider_id, "category": category_id, "paid": paid_id, "unpaid": unpaid_id}
             for statement in (
+                "INSERT INTO payments VALUES (:paid, 'paid')",
                 "INSERT INTO bookings VALUES (:paid, :provider, 'completed'), (:unpaid, :provider, 'completed')",
                 "INSERT INTO otps VALUES (:unpaid, 'booking_completion', 'verified', '2024-01-07 17:45+00')",
                 """INSERT INTO provider_earnings VALUES

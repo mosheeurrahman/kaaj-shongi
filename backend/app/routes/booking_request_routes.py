@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, Request, UploadFile, WebSocket
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, Request, UploadFile, WebSocket
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,7 +9,8 @@ from app.controllers import booking_request_controller as controller
 from app.controllers import scheduling_controller
 from app.core.dependencies import get_current_user
 from app.database import get_db
-from app.schemas.booking_dispute_schema import BookingDispute, BookingDisputes, SubmitBookingDispute
+from app.schemas.booking_dispute_schema import BookingDispute, BookingDisputes, SubmitBookingDispute, ComplaintDraft, DisputeText
+from app.schemas.payment_schema import CheckoutSession
 from app.schemas.booking_request_schema import (
     ActiveProviderBookingsResponse,
     BookingAccount,
@@ -229,16 +230,38 @@ async def verify_completion_otp(booking_id: BookingId, account: AuthenticatedAcc
     return await controller.verify_completion_otp(booking_id, account, body.otp)
 
 
-@router.post(
-    "/{booking_id}/disputes", status_code=201, response_model=BookingDispute,
-    responses=BOOKING_CONFLICT, summary="Open a dispute as the booking customer",
-)
-async def submit_dispute(booking_id: BookingId, account: AuthenticatedAccount, body: SubmitBookingDispute):
-    return await controller.submit_dispute(booking_id, account, body)
+@router.post("/{booking_id}/dispute-intents", response_model=ComplaintDraft)
+async def save_draft(booking_id: BookingId, account: AuthenticatedAccount, request: Request,
+                     description: Annotated[DisputeText, Form()], files: list[UploadFile] | None = File(None)):
+    return await controller.save_statement(booking_id, account, SubmitBookingDispute(description=description),
+                                           files, getattr(request.app.state, "supabase", None))
+
+
+@router.get("/{booking_id}/dispute-intents/current", response_model=ComplaintDraft | None)
+async def read_draft(booking_id: BookingId, account: AuthenticatedAccount):
+    return await controller.current_draft(booking_id, account)
+
+
+@router.delete("/{booking_id}/dispute-intents/{intent_id}", response_model=ComplaintDraft | None)
+async def discard_draft(booking_id: BookingId, intent_id: UUID, account: AuthenticatedAccount):
+    return await controller.current_draft(booking_id, account, intent_id)
+
+
+@router.post("/{booking_id}/dispute-intents/{intent_id}/checkout", response_model=CheckoutSession)
+async def dispute_checkout(booking_id: BookingId, intent_id: UUID, account: AuthenticatedAccount,
+                           db: AsyncSession = Depends(get_db)):
+    return await controller.dispute_checkout(db, booking_id, account, intent_id)
+
+
+@router.post("/{booking_id}/disputes/{dispute_id}/response")
+async def provider_response(booking_id: BookingId, dispute_id: DisputeId, account: AuthenticatedAccount, request: Request,
+                            explanation: Annotated[DisputeText, Form()], files: list[UploadFile] | None = File(None)):
+    return await controller.save_statement(booking_id, account, SubmitBookingDispute(description=explanation),
+                                           files, getattr(request.app.state, "supabase", None), dispute_id)
 
 
 @router.get(
-    "/{booking_id}/disputes", response_model=BookingDisputes, responses=BOOKING_NOT_FOUND,
+    "/{booking_id}/disputes", response_model=BookingDisputes, response_model_exclude_unset=True, responses=BOOKING_NOT_FOUND,
     summary="Read dispute details and history as a booking participant",
 )
 async def get_booking_disputes(booking_id: BookingId, account: AuthenticatedAccount, request: Request):

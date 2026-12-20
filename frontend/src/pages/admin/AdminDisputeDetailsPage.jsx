@@ -1,3 +1,4 @@
+import { useCurrentTime } from "../../hooks/useCurrentTime.js";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { AdminRequestStatus } from "../../components/admin/AdminDisputeComponents.jsx";
@@ -5,12 +6,13 @@ import { DisputeStatus } from "../../components/bookings/BookingStatus.jsx";
 import ServiceAttachmentCarousel from "../../components/bookings/ServiceAttachmentCarousel.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { getAdminDispute, resolveAdminDispute, startAdminDisputeReview } from "../../services/adminService.js";
-import { disputeResolutionLabel, disputeResolutions, disputeStatusLabel } from "../../utils/adminDisputes.js";
-import { formatBookingTime } from "../../utils/bookingFormatting.js";
+import { disputeResolutionLabel, settlementOptions, disputeStatusLabel } from "../../utils/adminDisputes.js";
+import { formatBookingTime, formatPaymentAmount } from "../../utils/bookingFormatting.js";
 import "../../components/bookings/BookingActions.css";
 import "./AdminDisputeDetailsPage.css";
 
 const eventLabels = {
+  responded: "Provider responded",
   submitted: "Dispute submitted",
   images_added: "Supporting images added",
   review_started: "Review started",
@@ -81,9 +83,8 @@ function ResolutionDialog({ decision, pending, onCancel, onConfirm }) {
     >
       <form onSubmit={(event) => { event.preventDefault(); onConfirm(); }}>
         <h2 id={titleId}>{label}?</h2>
-        <p>{decision.resolution === "refund_referral"
-          ? "This records a refund referral for follow-up."
-          : "This decision will close the dispute."}</p>
+        <p>This decision is final. {decision.resolution !== "no_refund" &&
+          `Stripe will be asked to refund ${decision.amount_poisha ? formatPaymentAmount(decision.amount_poisha) : "the full payment"}.`}</p>
         <div className="booking-management__actions">
           <button ref={cancelRef} className="admin-button" type="button" onClick={onCancel} disabled={pending}>Cancel</button>
           <button className="admin-button admin-button--primary" type="submit" disabled={pending}>
@@ -101,11 +102,13 @@ export default function AdminDisputeDetailsPage() {
 }
 
 function AdminDisputeDetails({ disputeId }) {
+  const now = useCurrentTime();
   const { state } = useLocation();
   const backSearch = typeof state?.listSearch === "string" && state.listSearch.startsWith("?") ? state.listSearch : "";
   const load = useCallback((signal) => getAdminDispute(disputeId, signal), [disputeId]);
   const request = useBookingRequest(load);
   const dispute = request.data;
+  const [choice, setChoice] = useState("");
   const [decision, setDecision] = useState(null);
   const [notice, setNotice] = useState(null);
   const [actionState, setActionState] = useState(null);
@@ -134,6 +137,7 @@ function AdminDisputeDetails({ disputeId }) {
       }
     } finally {
       setDecision(null);
+      setChoice("");
       setActionState(null);
       pending.current = false;
     }
@@ -145,17 +149,25 @@ function AdminDisputeDetails({ disputeId }) {
     const fields = new FormData(event.currentTarget);
     const resolution = fields.get("resolution");
     const resolution_note = fields.get("resolution_note").trim();
-    if (!Object.hasOwn(disputeResolutions, resolution) || !/[\p{L}\p{N}]/u.test(resolution_note) || resolution_note.includes("\0")) {
+    if (!Object.hasOwn(settlementOptions, resolution) || !/[\p{L}\p{N}]/u.test(resolution_note) || resolution_note.includes("\0")) {
       setNotice({ error: true, message: "Choose a resolution and enter a note explaining the decision." });
       return;
     }
     setNotice(null);
-    setDecision({ resolution, resolution_note });
+    const amount = fields.get("amount");
+    if (resolution === "partial_refund") {
+      const [whole, fraction = ""] = amount.split(".");
+      const poisha = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(poisha) || poisha <= 0
+          || poisha > dispute.partial_limit_poisha || poisha >= dispute.total_amount_poisha) {
+        setNotice({ error: true, message: "Enter a valid partial amount within the provider net." });
+        return;
+      }
+      setDecision({ resolution, resolution_note, amount_poisha: poisha });
+    } else setDecision({ resolution, resolution_note });
   }
 
-  let resolutionSuccess = "Resolution recorded.";
-  if (decision?.resolution === "dismissed") resolutionSuccess = "Dispute rejected.";
-  if (decision?.resolution === "refund_referral") resolutionSuccess = "Refund referral recorded.";
+  const resolutionSuccess = decision?.resolution === "no_refund" ? "Settlement complete." : "Final decision saved. Check the refund status below.";
 
   return (
     <section className="admin-page admin-dispute-details" aria-labelledby="admin-dispute-title">
@@ -192,6 +204,11 @@ function AdminDisputeDetails({ disputeId }) {
               )}
             </section>
             <EvidenceGallery dispute={dispute} retry={request.retry} />
+            <section className="admin-panel admin-dispute-details__section">
+              <h3>Private provider response</h3>
+              <p className="admin-dispute-details__long-text">{dispute.provider_response || "No response submitted."}</p>
+              <ServiceAttachmentCarousel serviceName="provider evidence" images={dispute.provider_attachments ?? []} onRetry={request.retry} />
+            </section>
             <DisputeHistory history={dispute.history} />
           </div>
           <div className="admin-dispute-details__column">
@@ -202,11 +219,19 @@ function AdminDisputeDetails({ disputeId }) {
                 {dispute.review_started_at && (
                   <div><dt>Review started</dt><dd><time dateTime={dispute.review_started_at}>{formatBookingTime(dispute.review_started_at)}</time></dd></div>
                 )}
+                {dispute.decided_at && <div><dt>Decision recorded</dt><dd>{formatBookingTime(dispute.decided_at)}</dd></div>}
                 {dispute.resolved_at && (
-                  <div><dt>Decision recorded</dt><dd><time dateTime={dispute.resolved_at}>{formatBookingTime(dispute.resolved_at)}</time></dd></div>
+                  <div><dt>Resolved</dt><dd><time dateTime={dispute.resolved_at}>{formatBookingTime(dispute.resolved_at)}</time></dd></div>
                 )}
               </dl>
-              {dispute.status === "pending" && (
+              {dispute.response_deadline && <p>Response deadline · {formatBookingTime(dispute.response_deadline)}</p>}
+              {dispute.total_amount_poisha != null && <p>Paid {formatPaymentAmount(dispute.total_amount_poisha)} ·
+                Partial refund limit {formatPaymentAmount(dispute.partial_limit_poisha)}</p>}
+              {dispute.refund_status && <p>Refund {formatPaymentAmount(dispute.refund_amount_poisha)} · {dispute.refund_status}
+                {dispute.refund_status !== "succeeded" && <Link to="/admin/refunds"> Manage refunds</Link>}</p>}
+              <button className="admin-button" onClick={request.retry}>Refresh status</button>
+              {dispute.response_deadline && (dispute.status === "pending" ||
+                (dispute.status === "awaiting_provider_response" && Date.parse(dispute.response_deadline) <= now)) && (
                 <button
                   type="button" className="admin-button admin-button--primary" disabled={Boolean(actionState)}
                   onClick={() => runAction("review", "Review started.")}
@@ -214,14 +239,17 @@ function AdminDisputeDetails({ disputeId }) {
                   {actionState === "review" ? "Starting review…" : "Start Review"}
                 </button>
               )}
-              {dispute.status === "under_review" && (
+              {dispute.response_deadline && dispute.status === "under_review" && (
                 <form className="admin-dispute-details__form" onSubmit={confirmResolution}>
                   <label htmlFor="dispute-resolution">Resolution</label>
-                  <select id="dispute-resolution" name="resolution" required defaultValue="" disabled={Boolean(actionState)}>
+                  <select id="dispute-resolution" name="resolution" required value={choice} onChange={(event) => setChoice(event.target.value)} disabled={Boolean(actionState)}>
                     <option value="" disabled>Choose a resolution</option>
-                    {Object.entries(disputeResolutions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(settlementOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
-                  <label htmlFor="dispute-note">Resolution note</label>
+                  {choice === "partial_refund" && <label>Refund amount in BDT
+                    <input name="amount" inputMode="decimal" required maxLength={16} />
+                  </label>}
+                  <label htmlFor="dispute-note">Resolution note visible to both parties</label>
                   <textarea id="dispute-note" name="resolution_note" required rows={4} maxLength={4000} disabled={Boolean(actionState)} />
                   <button className="admin-button admin-button--primary" type="submit" disabled={Boolean(actionState)}>
                     Review decision

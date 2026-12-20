@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services import refund_service, stripe_refund_service
 from app.services.provider_earnings_service import record_refund
 from app.services.stripe_checkout_service import sandbox_key
+from app.services.settlement_service import finalize_settlement
 
 
 async def process_request(db: AsyncSession, request_id: UUID):
@@ -36,6 +37,19 @@ async def reserve_refund(db: AsyncSession, request):
     if not payment_intent:
         raise HTTPException(409, "This booking has no verified Stripe payment to refund.")
 
+    allowed = await db.scalar(text("""
+        SELECT CASE WHEN d.resolution='partial_refund' THEN :amount < p.total_amount_poisha
+                   AND :amount <= p.service_subtotal_poisha-round(p.service_subtotal_poisha::numeric*p.commission_bps/10000)
+               ELSE :amount=p.total_amount_poisha END
+        FROM payments p JOIN refund_requests r ON r.payment_id=p.id
+        LEFT JOIN booking_disputes d ON d.dispute_id=r.dispute_id
+        WHERE r.id=:id AND (r.dispute_id IS NULL OR (d.status='refund_pending'
+            AND d.resolution IN ('partial_refund','full_refund')))
+          AND NOT EXISTS (SELECT FROM transactions t WHERE t.payment_id=p.id AND t.kind='refund'
+              AND (t.status='succeeded' OR (t.status='pending' AND t.refund_request_id<>r.id)))
+    """), {"id": request_id, "amount": request["amount_poisha"]})
+    if not allowed:
+        raise HTTPException(409, "Refund conflicts with the saved payment or settlement.")
     if request["status"] == "processing":
         attempt_id = await db.scalar(text("""
             SELECT id FROM transactions
@@ -71,7 +85,7 @@ async def reserve_refund(db: AsyncSession, request):
 async def load_attempt(db: AsyncSession, booking_id: UUID, attempt_id: UUID):
     result = await db.execute(text("""
         SELECT refund.*, payments.booking_id, payments.status AS payment_status,
-               request.status AS request_status,
+               request.status AS request_status, request.dispute_id, payments.total_amount_poisha,
                checkout.stripe_payment_intent_id AS original_payment_intent_id
         FROM transactions AS refund
         JOIN payments ON payments.id = refund.payment_id
@@ -136,12 +150,16 @@ async def save_refund_result(db: AsyncSession, attempt, refund: stripe_refund_se
 async def mark_payment_refunded(db: AsyncSession, attempt, event_id):
     if attempt["payment_status"] != "paid":
         raise HTTPException(409, "The booking payment is no longer awaiting this refund.")
+    status = "refunded" if attempt["amount_poisha"] == attempt["total_amount_poisha"] else "partially_refunded"
     await db.execute(text("""
-        UPDATE payments SET status = 'refunded', updated_at = clock_timestamp()
+        UPDATE payments SET status = :status, updated_at = clock_timestamp()
         WHERE id = :payment_id
-    """), {"payment_id": attempt["payment_id"]})
+    """), {"payment_id": attempt["payment_id"], "status": status})
     await db.execute(text("""
         INSERT INTO payment_status_history (payment_id, previous_status, new_status, source, stripe_event_id)
-        VALUES (:payment_id, 'paid', 'refunded', 'stripe', :event_id)
-    """), {"payment_id": attempt["payment_id"], "event_id": event_id})
-    await record_refund(db, attempt["payment_id"])
+        VALUES (:payment_id, 'paid', :status, 'stripe', :event_id)
+    """), {"payment_id": attempt["payment_id"], "event_id": event_id, "status": status})
+    if attempt["dispute_id"]:
+        await finalize_settlement(db, attempt["dispute_id"])
+    else:
+        await record_refund(db, attempt["payment_id"])

@@ -162,6 +162,7 @@ async def provider_progress_eligibility(booking):
 
     restriction = transition_error(
         booking["status"], next_status, appointment_start=booking["appointment_at"], now=booking["eligibility_at"],
+        slot_numbers=booking["slot_numbers"],
     )
     if restriction is None and next_status == "awaiting_otp":
         async with booking_transaction() as connection:
@@ -208,7 +209,7 @@ async def get_booking_history(booking_id, account):
     async with booking_transaction() as connection:
         result = await connection.execute(text(f"""
             SELECT b.customer_id, b.provider_id, b.status AS booking_status, h.id, h.status,
-                   CASE WHEN h.changed_by_customer THEN 'customer' ELSE 'provider' END AS changed_by,
+                   CASE WHEN h.changed_by_customer IS NULL THEN 'admin' WHEN h.changed_by_customer THEN 'customer' ELSE 'provider' END AS changed_by,
                    h.changed_at, h.reason
             FROM bookings AS b LEFT JOIN LATERAL ({_BOOKING_HISTORY_SQL}) AS h ON TRUE
             WHERE b.booking_id = :id ORDER BY h.changed_at, h.transition_order
@@ -228,6 +229,10 @@ async def get_booking_progress(booking_id, account):
                    jsonb_array_length(b.schedule_history) AS schedule_revision,
                    statement_timestamp() AS eligibility_at,
                    execution.started_at, execution.completed_at,
+                   (SELECT max(h.changed_at) FROM booking_status_history h WHERE h.booking_id=b.booking_id
+                       AND h.status='awaiting_otp' AND EXISTS (
+                           SELECT FROM booking_status_history settled WHERE settled.booking_id=b.booking_id
+                               AND settled.settlement_dispute_id IS NOT NULL)) AS work_finished_at,
                    COALESCE((
                        SELECT jsonb_agg(
                            jsonb_build_object(
@@ -274,7 +279,7 @@ async def get_booking_progress(booking_id, account):
     completed_at = progress["completed_at"]
     duration_seconds = None
     if started_at is not None and completed_at is not None:
-        duration_seconds = int((completed_at - started_at).total_seconds())
+        duration_seconds = int(((progress.get("work_finished_at") or completed_at) - started_at).total_seconds())
     provider_progress = None
     if account.account_type == "provider":
         provider_progress = await provider_progress_eligibility(progress)
@@ -305,7 +310,7 @@ async def get_customer_booking_notifications(account, limit=20):
                 ) AS service_name
             FROM bookings AS b CROSS JOIN LATERAL ({_BOOKING_HISTORY_SQL}) AS h
             WHERE b.customer_id = :account_id
-              AND h.changed_by_customer IS FALSE
+              AND h.changed_by_customer IS NOT TRUE
             ORDER BY h.changed_at DESC, h.transition_order DESC
             LIMIT :limit
         """), {"account_id": account.account_id, "limit": limit})
@@ -337,7 +342,9 @@ async def save_status(connection, booking_id, status, account, instant, *, previ
 async def completion_dispute_state(connection, booking_id):
     result = await connection.execute(text("""
         SELECT
-            COALESCE(bool_or(status IN ('pending', 'under_review')), FALSE) AS dispute_active,
+            COALESCE(bool_or(status IN ('pending', 'under_review','awaiting_provider_response','refund_pending')), FALSE)
+            OR EXISTS (SELECT FROM booking_dispute_intents WHERE booking_id=:id
+                AND status IN ('checkout_pending','reconciliation_required')) AS dispute_active,
             COALESCE(bool_or(status = 'resolved' AND resolution = 'refund_referral'), FALSE) AS refund_referral,
             COALESCE(bool_or(
                 status = 'resolved' AND resolution = 'rework_required'
@@ -450,6 +457,7 @@ async def update_service_progress(booking_id, account, next_status):
 
         restriction = transition_error(
             current_status, next_status, appointment_start=appointment_start, now=instant,
+            slot_numbers=booking["slot_numbers"],
         )
         if restriction:
             raise HTTPException(409, restriction)

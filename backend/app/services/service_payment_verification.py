@@ -21,27 +21,16 @@ async def verify_service_payment(booking_id: UUID, connection: AsyncConnection |
 
 async def read_verified_payment(connection: AsyncConnection, booking_id: UUID) -> bool:
     customer_id = await connection.scalar(text("""
-        SELECT bookings.customer_id FROM bookings
-        JOIN payments ON payments.booking_id = bookings.booking_id
-        JOIN transactions ON transactions.payment_id = payments.id
-        WHERE bookings.booking_id = :booking_id AND payments.status = 'paid'
-          AND transactions.kind = 'checkout' AND transactions.status = 'succeeded'
-          AND transactions.stripe_checkout_session_id IS NOT NULL
-          AND transactions.stripe_payment_intent_id IS NOT NULL
-          AND transactions.amount_poisha = payments.total_amount_poisha
-          AND transactions.currency = payments.currency
-          AND transactions.last_error_code IS NULL
-          AND EXISTS (
-              SELECT 1 FROM payment_status_history
-              WHERE payment_id = payments.id AND new_status = 'paid'
-                AND source = 'stripe' AND stripe_event_id IS NOT NULL
-          )
+        SELECT b.customer_id FROM confirmed_booking_finances f
+        JOIN bookings b ON b.booking_id=f.booking_id
+        JOIN payments p ON p.id=f.payment_id
+        WHERE f.booking_id=:booking_id AND p.status='paid'
     """), {"booking_id": booking_id})
     if customer_id is None:
         return False
 
     booking = await payment_service.load_checkout_booking(connection, booking_id, customer_id)
-    if booking["payment_status"] != "paid" or not payment_service.booking_ready_for_payment(booking):
+    if booking["payment_status"] != "paid":
         return False
     summary = payment_service.build_checkout_summary(booking)
     return payment_service.checkout_price_matches(booking, summary)

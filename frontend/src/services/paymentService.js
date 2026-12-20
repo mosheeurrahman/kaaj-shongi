@@ -40,7 +40,3 @@ export async function getBookingRefundRequests(bookingId, signal) {
     page += 1;
   }
 }
-
-export function requestBookingRefund(bookingId, reason) {
-  return postJson(`${paymentPath(bookingId)}/refund-requests`, { reason }, { authenticated: true });
-}

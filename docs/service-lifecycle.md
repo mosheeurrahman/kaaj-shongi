@@ -6,11 +6,20 @@ stateDiagram-v2
     Pending --> Accepted
     Pending --> Declined
     Pending --> Cancelled
-    Accepted --> OnTheWay
+    Accepted --> OnTheWay: Within one hour of start or later, before final slot ends
     Accepted --> Cancelled
     OnTheWay --> InProgress: Scheduled start reached
     InProgress --> AwaitingOTP: Provider finishes work
     AwaitingOTP --> Completed: Provider verifies the customer's OTP
+    AwaitingOTP --> Draft: Customer saves complaint
+    Draft --> AwaitingOTP: Discard or expire
+    Draft --> DisputeCheckout: Pause OTP
+    DisputeCheckout --> AwaitingOTP: Confirmed unpaid closure
+    DisputeCheckout --> Dispute: Confirmed Stripe payment
+    Dispute --> Review: Provider responds or 48 hours elapse
+    Review --> Completed: Admin selects no refund
+    Review --> RefundPending: Admin selects partial or full refund
+    RefundPending --> Completed: Stripe confirms refund
     Declined --> [*]
     Cancelled --> [*]
     Completed --> [*]
@@ -27,7 +36,7 @@ The HTTP endpoints use the existing bearer access token. A missing or invalid se
 | `GET /active?page=1&limit=10` | Provider only. Paginated assigned bookings in `accepted`, `on_the_way`, `in_progress`, or `awaiting_otp`, with customer name, appointment details, status, and available progress action or a blocking reason. Limit 1–100. |
 | `GET /{booking_id}/progress` | Booking customer or assigned provider. Status, scheduled date and slots, schedule revision, actual start/completion, final whole-second duration when available, and ordered activities. The assigned provider also receives action eligibility evaluated against database time. |
 | `PATCH /{booking_id}/progress` | Assigned provider. Body `{"status":"on_the_way"}` or `{"status":"in_progress"}`. Success returns the booking ID and new status. OTP verification handles completion. |
-| `GET /notifications?limit=20` | Customer only. Recent provider-authored status events for that customer's bookings. Limit 1–100. IDs are derived from history and match the status activity IDs. |
+| `GET /notifications?limit=20` | Customer only. Recent provider and administrator status events for that customer's bookings. Limit 1–100. IDs are derived from history and match the status activity IDs. |
 
 The activity list includes status changes and reschedule entries. Legacy status rows may have a null `previous_status`. History, execution timestamps, and the current booking status are written in a single transaction and read together in the progress snapshot.
 
@@ -71,7 +80,7 @@ The provider starts and finishes the work before payment. Finishing moves the bo
 
 1. Call `GET /api/payments/bookings/{booking_id}/summary` and then `POST /api/payments/bookings/{booking_id}/checkout-session` as the customer. Redirect to the returned `checkout_url`. When the customer returns from Stripe, refresh the summary to read the saved payment status.
 2. Call `POST /api/payments/bookings/{booking_id}/checkout-session/cancel` with the returned `checkout_session_id` to close an open Checkout Session. Once Stripe confirms expiration, the payment returns to `unpaid` and the customer can start a new session. A card decline inside Stripe Checkout can be retried within the same session.
-3. Use `POST /api/payments/bookings/{booking_id}/refund-requests` with a `reason` to request a full refund on a verified payment after booking completion. The customer can list their requests with `GET` on the same URL. A dispute referral also queues a request once there is a verified Stripe payment.
+3. Customers can read refund history at `GET /api/payments/bookings/{booking_id}/refund-requests`. New refunds require a paid dispute before completion.
 4. As an admin, list requests with `GET /api/admin/refund-requests?status=pending`. Send `{"decision":"approve"}` or `{"decision":"reject"}` to `PATCH /api/admin/refund-requests/{request_id}/review`. Send `POST /api/admin/refund-requests/{request_id}/process` to process an approved request. A pending Stripe refund leaves the payment `paid` until Stripe confirms success. If Stripe reports a definitive failure, the request shows `failed` and the admin can retry.
 5. As a customer or provider, use `GET /api/payments/transactions?page=1&limit=20` to see checkout and refund attempts for your bookings. It includes references, statuses, and the count of signed card declines observed for each session.
 
@@ -79,21 +88,25 @@ If a customer returns from Stripe before the webhook arrives, **Check payment st
 
 The checkout flow requires migrations `011_booking_payments.sql` and `012_checkout_cancellation.sql`, applied in filename order.
 
+## Dispute settlement
+
+Apply and commit migration 016 before running 017. Confirm there are no open legacy disputes before switching writers. Access to the private `problem_image` bucket must be restricted to the backend. Deny direct client reads, listing and signing of `provider-responses/` objects.
+
+Under `/api/booking-requests/{booking_id}`, the owning customer posts multipart `description` and optionally one `files` image to `/dispute-intents`. Read `/dispute-intents/current`, discard a draft with DELETE on `/dispute-intents/{intent_id}`, or POST to its `/checkout` endpoint. Drafts expire after 24 hours. An open session holds OTP verification until confirmed payment or confirmed unpaid closure. A provider posts multipart `explanation` and optionally one image to `/disputes/{dispute_id}/response`. Only the provider and administrators can read the explanation and image.
+
+After review begins, the administrator submits `no_refund`, `partial_refund` or `full_refund` and a public resolution note. Supply integer `amount_poisha` for partial refunds only. The limit is the original service subtotal less the commission frozen at checkout. The approved refund is attempted after the decision commits. Retry unresolved attempts from Admin Refunds. An unknown Stripe result beyond the idempotency window requires manual reconciliation before further charges or refunds.
+
 ## Invoice PDF and email worker
 
-Apply `015_invoices.sql` before running the backend with invoice creation. A verified payment for a completed booking creates a pending invoice. Install the pinned PDF renderer from the repository root, then run the worker from the backend directory using the existing Python environment.
+Apply `015_invoices.sql` before running the backend with invoice creation. A verified payment for a completed booking creates a pending invoice. Install the pinned PDF renderer from the repository root, then start the web service from the backend directory.
 
 ```powershell
 npm ci --prefix backend/invoice_pdf
 Set-Location backend
-python -m app.invoice_pdf_worker
+python -m uvicorn app.main:app --host 127.0.0.1 --port 5000
 ```
 
-Keep the worker running to generate PDFs and send invoice emails as payments arrive. Add `--once` to process at most one PDF and one email and exit. The worker stores generated PDFs in PostgreSQL and retries rendering failures using the existing invoice number.
-
-For invoice email, enable the Gmail API for your Google Cloud project and authorize the sender account with the [Gmail send scope](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send#authorization-scopes). Request [offline access](https://developers.google.com/identity/protocols/oauth2/web-server#offline) to get a refresh token. Set `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, and `GMAIL_SENDER_EMAIL` in `backend/.env`. Restart the worker after updating them. The invoice queue waits until these settings are present.
-
-The email history records Gmail API acceptance, known failures, and uncertain results. Gmail acceptance means Google accepted the send request. A timeout or interrupted send is recorded as uncertain so the worker can avoid sending a second copy automatically.
+FastAPI runs the durable queue during its lifespan. Use the standalone command with `--once` for isolated checks. Install the PDF renderer alongside the backend. Configure `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and `BREVO_SENDER_NAME` for OTP, invoice and dispute email. Keep `OTP_HASH_SECRET` independent. Uncertain sends require review before resending.
 
 ### Customer invoice API
 
@@ -124,9 +137,9 @@ All endpoints under `/api/provider/earnings` require a provider account. Monetar
 | `/jobs/{booking_id}` | Earnings breakdown by category and the original customer charge, including tax and checkout fee |
 | `/export` | CSV download of all matching history rows |
 
-The summary, series, categories, history, and CSV accept optional `start_date` and `end_date` values in `YYYY-MM-DD` and a `category_id` UUID. Dates are inclusive in Asia/Dhaka. Earnings use the payment confirmation date and the all-completed job count uses the completion date. A category filter returns only that category's portion of each booking's earnings.
+The summary, series, categories, history, and CSV accept optional `start_date` and `end_date` values in `YYYY-MM-DD` and a `category_id` UUID. Dates are inclusive in Asia/Dhaka. Normal earnings use payment confirmation time. Disputed earnings use final settlement time. The completed job count uses completion time. A category filter returns only that category's portion of each booking's earnings.
 
-Gross earnings are the service subtotal. Commission is calculated on that subtotal. A successful full refund reverses the original gross less commission, shown as `refund_poisha`, so the booking contributes zero net earnings. The refund adjusts the original payment period while history exposes the refund confirmation date. Refunded bookings still count as paid completed jobs for the average.
+Gross earnings are the service subtotal. Commission is calculated on that subtotal. A successful full refund reverses the original gross less commission, shown as `refund_poisha`, so the booking contributes zero net earnings. The refund adjusts the earnings recognition period while history exposes the refund confirmation date. Refunded bookings still count as paid completed jobs for the average.
 
 ## Run and verify
 
@@ -140,7 +153,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 5000
 npm run dev
 ```
 
-The automated suite uses mock transactions and sessions. No database is needed:
+Unit tests use mock transactions. To include settlement integration tests, set `SETTLEMENT_TEST_DATABASE_URL` to a fully migrated disposable `kaaj_test` database using an asyncpg Unix socket under `/tmp/`. The suite commits fixture data and processes the local queues. Set `EARNINGS_TEST_DATABASE_URL` to the same database for earnings query coverage.
 
 ```powershell
 # In backend

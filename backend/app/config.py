@@ -38,10 +38,6 @@ class Settings(BaseSettings):
     brevo_sender_name: str = "KaajShongi"
     otp_hash_secret: SecretStr = SecretStr("")
 
-    gmail_client_id: str = ""
-    gmail_client_secret: SecretStr = SecretStr("")
-    gmail_refresh_token: SecretStr = SecretStr("")
-    gmail_sender_email: str = ""
 
     stripe_secret_key: SecretStr = SecretStr("")
     stripe_webhook_secret: SecretStr = SecretStr("")
