@@ -1,33 +1,3 @@
-.provider-bookings-page {
-  display: grid;
-  gap: 1rem;
-  max-inline-size: 76rem;
-  margin-inline: auto;
-  padding: clamp(1rem, 4vw, 2rem);
-  color: var(--color-text-primary);
-  overflow-wrap: anywhere;
-}
-
-.provider-bookings-page .booking-management__panel {
-  min-inline-size: 0;
-  padding: clamp(1rem, 3vw, 1.5rem);
-  border: 1px solid var(--color-border-booking);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-:where(.provider-bookings-page) :where(h2, h3, p, dl, dd) {
-  margin: 0;
-}
-
-.provider-bookings-page h2 {
-  font-size: 1.25rem;
-}
-
-.provider-bookings-page h3 {
-  font-size: 1rem;
-}
-
 .provider-bookings-page h2 + p,
 .provider-bookings-page .booking-management__panel > .booking-management__error,
 .provider-bookings-page .booking-management__panel > .booking-management__section-heading + p {
@@ -46,11 +16,14 @@
 .provider-bookings-page .booking-management__filter {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
   gap: 0.5rem;
 }
 
 .provider-bookings-page .booking-management__filter select {
   min-block-size: 2.5rem;
+  max-inline-size: 100%;
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius-button);
@@ -62,45 +35,6 @@
 .provider-bookings-page :is(a, select):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
-}
-
-.provider-bookings-page .booking-management__list {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.provider-bookings-page .booking-management__list-item {
-  border: 1px solid var(--color-border-booking);
-  border-radius: var(--radius-button);
-}
-
-.provider-bookings-page .booking-management__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 0.75rem 1rem;
-  padding: 1rem;
-  border-radius: var(--radius-button);
-  color: var(--color-text-primary);
-  text-decoration: none;
-}
-
-.provider-bookings-page .booking-management__row:hover {
-  background: var(--color-surface-booking-note);
-}
-
-.provider-bookings-page .booking-management__row-end {
-  display: grid;
-  justify-items: end;
-  gap: 0.25rem;
-}
-
-.provider-bookings-page .booking-management__details-link {
-  color: var(--color-link-accent);
-  text-decoration: underline;
 }
 
 .provider-bookings-page .booking-management__page-footer {
@@ -119,18 +53,4 @@
 .provider-bookings-page .booking-management__pagination [aria-current="page"]:hover {
   background: var(--color-button-primary);
   color: var(--color-button-text);
-}
-
-.provider-bookings-page .booking-management__list-item > .booking-management__actions {
-  padding: 0 1rem 1rem;
-}
-
-@media (max-width: 680px) {
-  .provider-bookings-page .booking-management__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .provider-bookings-page .booking-management__row-end {
-    justify-items: start;
-  }
 }

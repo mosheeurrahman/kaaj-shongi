@@ -164,21 +164,21 @@ function ProviderBookingDetails({ bookingId }) {
     <div className="provider-booking-details-page booking-management">
       <BookingActionNotice notice={notice?.bookingId === bookingId ? notice : null} />
       <Link
-        className="booking-management__button booking-management__back"
+        className="booking-management__back"
         to={{ pathname: bookingPaths.provider, search }}
       >
-        Back to Bookings
+        ← Back to Bookings
       </Link>
       {!valid && <p role="alert">The booking reference is invalid.</p>}
       {!accessError && (isLoading || (scheduleBehind && !error)) && <p role="status">Loading booking details…</p>}
       {(accessError || error) && <BookingRequestError error={accessError ?? error} fallback="Could not load the booking details." onRetry={retry} />}
       {details && !accessError && !scheduleBehind && (
         <>
+          <div className="booking-management__section-heading">
+            <h1 ref={bookingHeading} tabIndex={-1}>Booking Details</h1>
+            <BookingStatus status={status} />
+          </div>
           <section className="booking-management__panel">
-            <div className="booking-management__section-heading">
-              <h2 ref={bookingHeading} tabIndex={-1}>Booking details</h2>
-              <BookingStatus status={status} />
-            </div>
             <dl className="booking-management__facts">
               <div><dt>Created</dt><dd><time dateTime={details.created_at}>{formatBookingTime(details.created_at)}</time></dd></div>
               <div><dt>Appointment</dt><dd><BookingSlotDisplay date={details.appointment_date}
@@ -205,7 +205,8 @@ function ProviderBookingDetails({ bookingId }) {
           <BookingDisputes request={disputes} className="booking-management__panel" onRefresh={refreshBooking}
             renderActions={(item) => item.status === "awaiting_provider_response" && (
               Date.parse(item.response_deadline) > now
-                ? <StatementForm bookingId={bookingId} disputeId={item.dispute_id} onUpdated={refreshBooking} />
+                ? <StatementForm bookingId={bookingId} disputeId={item.dispute_id} onUpdated={refreshBooking}
+                  disabled={disputes.isLoading || Boolean(disputes.error)} />
                 : <p>Response deadline passed. Awaiting administrative review.</p>
             )} />
           <section className="booking-management__panel">

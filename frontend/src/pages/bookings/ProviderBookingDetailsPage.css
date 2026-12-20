@@ -1,9 +1,9 @@
 .provider-booking-details-page {
   display: grid;
   gap: 1rem;
-  max-inline-size: 76rem;
+  max-inline-size: var(--page-width);
   margin-inline: auto;
-  padding: clamp(1rem, 4vw, 2rem);
+  padding: var(--page-padding);
   color: var(--color-text-primary);
   overflow-wrap: anywhere;
 }
@@ -13,10 +13,16 @@
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--color-border-booking);
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   background: var(--color-surface);
 }
 
 :where(.provider-booking-details-page) :where(h2, h3, p, dl, dd) {
+  margin: 0;
+}
+
+.provider-booking-details-page h1 {
+  font-size: var(--page-title-size);
   margin: 0;
 }
 
@@ -53,6 +59,9 @@
 
 .provider-booking-details-page .booking-management__back {
   justify-self: start;
+  color: var(--color-link);
+  text-decoration: none;
+  font-weight: 600;
 }
 
 .provider-booking-details-page .booking-management__facts {

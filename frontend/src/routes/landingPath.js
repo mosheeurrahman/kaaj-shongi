@@ -1,6 +1,6 @@
 export const landingPaths = {
-  customer: "/home",
-  provider: "/dashboard",
+  customer: "/customer/home",
+  provider: "/provider/dashboard",
 };
 
 export function getLandingPath(role) {

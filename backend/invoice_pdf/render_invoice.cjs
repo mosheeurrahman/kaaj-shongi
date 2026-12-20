@@ -5,9 +5,9 @@ const PDFDocument = require("pdfkit");
 const margin = 48;
 const bodyBottom = 746;
 const ink = "#20362E";
-const muted = "#4B6359";
-const border = "#C9DAD1";
-const pale = "#F0F6F2";
+const muted = "#61716A";
+const border = "#DCE5E0";
+const pale = "#DDE9E3";
 const testNotice = "Stripe Sandbox test transaction. No real money transferred.";
 const taka = new Intl.NumberFormat("en-BD");
 const dateTime = new Intl.DateTimeFormat("en-BD", {
@@ -47,8 +47,8 @@ function renderInvoice(invoice) {
     width = doc.page.width - 2 * margin;
     doc.font("Invoice");
     doc.image(path.join(__dirname, "KaajShongi_icon.png"), margin, margin, { fit: [33, 33] });
-    write("KaajShongi", margin + 42, margin + 6, { size: 17, width: 165 });
-    write("INVOICE", margin + width - 220, margin, { size: 21, width: 220, align: "right" });
+    write("KaajShongi", margin + 42, margin + 6, { size: 17, width: 165, color: "#203D35" });
+    write("INVOICE", margin + width - 220, margin, { size: 21, width: 220, align: "right", color: "#3E6A59" });
     write(invoice.invoice_number, margin + width - 220, margin + 32, { width: 220, align: "right", color: muted });
 
     // Keep the notice inside the margins and reserve space above it on every page.

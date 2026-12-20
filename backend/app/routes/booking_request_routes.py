@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers import booking_request_controller as controller
 from app.controllers import scheduling_controller
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, wake_queue_after_success
 from app.database import get_db
 from app.schemas.booking_dispute_schema import BookingDispute, BookingDisputes, SubmitBookingDispute, ComplaintDraft, DisputeText
 from app.schemas.payment_schema import CheckoutSession
@@ -253,7 +253,7 @@ async def dispute_checkout(booking_id: BookingId, intent_id: UUID, account: Auth
     return await controller.dispute_checkout(db, booking_id, account, intent_id)
 
 
-@router.post("/{booking_id}/disputes/{dispute_id}/response")
+@router.post("/{booking_id}/disputes/{dispute_id}/response", dependencies=[Depends(wake_queue_after_success)])
 async def provider_response(booking_id: BookingId, dispute_id: DisputeId, account: AuthenticatedAccount, request: Request,
                             explanation: Annotated[DisputeText, Form()], files: list[UploadFile] | None = File(None)):
     return await controller.save_statement(booking_id, account, SubmitBookingDispute(description=explanation),

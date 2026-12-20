@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { putJson } from "../services/api.js";
+import { getJson, putJson } from "../services/api.js";
 import { useAuth } from "./useAuth.js";
+
+// Keep server lookups local to this signed-in account and brief navigation bursts.
+const recentLocations = new WeakMap();
 
 function storageKey(customerId) {
   return `kaajshongi:discovery-location:${customerId}`;
@@ -47,10 +50,12 @@ function readSavedLocation(customerId) {
   return null;
 }
 
-function createState(customerId) {
-  const location = readSavedLocation(customerId);
+function createState(customerId, account) {
+  const recent = recentLocations.get(account);
+  const restored = recent?.expiresAt > Date.now();
+  const location = restored ? recent.location : readSavedLocation(customerId);
   const enabled = Boolean(location) && readFilterPreference(customerId);
-  return { scope: { customerId }, location, enabled, status: "idle", error: "" };
+  return { scope: { customerId, restored }, location, enabled, status: "idle", error: "" };
 }
 
 function getDeviceLocation() {
@@ -78,15 +83,37 @@ function getDeviceLocation() {
 export function useDiscoveryLocation() {
   const { status: authStatus, account } = useAuth();
   const customerId = authStatus === "authenticated" && account?.role === "customer" ? account.id : null;
-  const [state, setState] = useState(() => createState(customerId));
+  const [state, setState] = useState(() => createState(customerId, account));
   const pending = useRef(null);
 
   let current = state;
   if (state.scope.customerId !== customerId) {
-    current = createState(customerId);
+    current = createState(customerId, account);
     setState(current);
   }
   const { scope, location, enabled, status, error } = current;
+
+  useEffect(() => {
+    if (!customerId || location || scope.restored) return;
+    const controller = new AbortController();
+    getJson("/api/location/me", { authenticated: true, signal: controller.signal })
+      .then((saved) => {
+        if (controller.signal.aborted || pending.current) return;
+        const address = hasCoordinates(saved) ? { ...saved, source: "address" } : null;
+        recentLocations.set(account, { location: address, expiresAt: Date.now() + 30_000 });
+        if (!address) return;
+        setState((previous) => previous.scope === scope && previous.status === "idle" ? {
+          ...previous, location: address, enabled: readFilterPreference(customerId),
+        } : previous);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setState((previous) => previous.scope === scope && previous.status === "idle"
+            ? { ...previous, error: "Could not load your saved location. Select a location below." } : previous);
+        }
+      });
+    return () => controller.abort();
+  }, [account, customerId, location, scope]);
 
   useEffect(() => () => {
     if (pending.current?.scope === scope) {
@@ -112,6 +139,7 @@ export function useDiscoveryLocation() {
       if (!hasCoordinates(selected)) throw new Error("No valid coordinates were returned. Try again or enter another address.");
 
       if (selected.source === "address") {
+        recentLocations.delete(account);
         try {
           sessionStorage.setItem(storageKey(customerId), JSON.stringify(selected));
         } catch {

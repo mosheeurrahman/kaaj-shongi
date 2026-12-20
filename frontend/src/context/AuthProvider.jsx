@@ -13,14 +13,15 @@ function readAccessSession(accessToken) {
     if (
       claims.type !== "access" ||
       typeof claims.sub !== "string" || !claims.sub ||
-      typeof claims.role !== "string" || !claims.role ||
+      !["customer", "provider"].includes(claims.role) ||
       typeof claims.exp !== "number" || !Number.isFinite(expiresAt) ||
       expiresAt <= Date.now()
     ) {
       return null;
     }
 
-    return { account: { id: claims.sub, role: claims.role }, expiresAt, accessToken };
+    const name = typeof claims.name === "string" ? claims.name : undefined;
+    return { account: { id: claims.sub, role: claims.role, name }, expiresAt, accessToken };
   } catch {
     return null;
   }

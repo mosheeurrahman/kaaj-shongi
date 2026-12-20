@@ -1,5 +1,6 @@
 from typing import Literal
 from urllib.parse import quote
+from uuid import UUID
 
 import httpx
 from fastapi import HTTPException
@@ -12,6 +13,22 @@ from app.schemas.payment_schema import CheckoutSummary
 CHECKOUT_URL = "https://api.stripe.com/v1/checkout/sessions"
 EVENTS_URL = "https://api.stripe.com/v1/events"
 STRIPE_API_VERSION = "2026-11-18.endive"
+SUBSCRIPTION_PURPOSE = "provider_subscription"
+
+
+class SubscriptionCheckout(BaseModel):
+    provider_id: UUID
+    subscription_id: UUID
+    currency: Literal["bdt"] = "bdt"
+    total_amount_poisha: Literal[20000] = 20000
+
+    @property
+    def metadata(self):
+        return {
+            "checkout_purpose": SUBSCRIPTION_PURPOSE,
+            "provider_id": str(self.provider_id),
+            "subscription_id": str(self.subscription_id),
+        }
 
 
 class CheckoutRejected(Exception):
@@ -30,6 +47,7 @@ class StripeSession(BaseModel):
     amount_total: int
     payment_intent: str | None = None
     created: int | None = None
+    metadata: dict[str, str] | None = None
 
 
 def sandbox_key() -> str:
@@ -39,27 +57,32 @@ def sandbox_key() -> str:
     return key
 
 
-def checkout_form(summary: CheckoutSummary, attempt_id: str) -> dict:
-    booking_id = str(summary.booking_id)
-    booking_url = f"{settings.frontend_urls[0]}/customer/bookings/{booking_id}"
+def checkout_form(summary: CheckoutSummary | SubscriptionCheckout, attempt_id: str) -> dict:
+    if isinstance(summary, SubscriptionCheckout):
+        path = "/provider/verification"
+        metadata = summary.metadata
+        items = [("Provider verification – 30 days", summary.total_amount_poisha)]
+    else:
+        path = f"/customer/bookings/{summary.booking_id}"
+        metadata = {"booking_id": str(summary.booking_id), "transaction_id": attempt_id}
+        items = [
+            ("Service subtotal", summary.service_subtotal_poisha),
+            ("Platform fee", summary.platform_fee_poisha),
+            ("Tax", summary.tax_amount_poisha),
+        ]
+    return_url = settings.frontend_urls[0] + path
     form = {
         "mode": "payment",
         "allowed_payment_method_types[0]": "card",
         "adaptive_pricing[enabled]": "false",
         "automatic_tax[enabled]": "false",
-        "success_url": f"{booking_url}?checkout=returned",
-        "cancel_url": f"{booking_url}?checkout=cancelled",
+        "success_url": f"{return_url}?checkout=returned",
+        "cancel_url": f"{return_url}?checkout=cancelled",
         "client_reference_id": attempt_id,
-        "metadata[booking_id]": booking_id,
-        "metadata[transaction_id]": attempt_id,
-        "payment_intent_data[metadata][booking_id]": booking_id,
-        "payment_intent_data[metadata][transaction_id]": attempt_id,
     }
-    items = [
-        ("Service subtotal", summary.service_subtotal_poisha),
-        ("Platform fee", summary.platform_fee_poisha),
-        ("Tax", summary.tax_amount_poisha),
-    ]
+    for field, value in metadata.items():
+        form[f"metadata[{field}]"] = value
+        form[f"payment_intent_data[metadata][{field}]"] = value
     line_number = 0
     for name, amount in items:
         if amount > 0:
@@ -72,7 +95,7 @@ def checkout_form(summary: CheckoutSummary, attempt_id: str) -> dict:
     return form
 
 
-async def open_checkout(key: str, summary: CheckoutSummary, attempt) -> StripeSession:
+async def open_checkout(key: str, summary: CheckoutSummary | SubscriptionCheckout, attempt) -> StripeSession:
     attempt_id = str(attempt["id"])
     known_session_id = attempt["stripe_checkout_session_id"]
     headers = {"Authorization": f"Bearer {key}", "Stripe-Version": STRIPE_API_VERSION}
@@ -108,7 +131,7 @@ async def open_checkout(key: str, summary: CheckoutSummary, attempt) -> StripeSe
     return verify_checkout_session(payload, summary, attempt)
 
 
-def verify_checkout_session(payload, summary: CheckoutSummary, attempt) -> StripeSession:
+def verify_checkout_session(payload, summary: CheckoutSummary | SubscriptionCheckout, attempt) -> StripeSession:
     known_session_id = attempt["stripe_checkout_session_id"]
     try:
         session = StripeSession.model_validate(payload)
@@ -118,12 +141,13 @@ def verify_checkout_session(payload, summary: CheckoutSummary, attempt) -> Strip
         not session.id.startswith("cs_test_") or (known_session_id and session.id != known_session_id)
         or session.client_reference_id != str(attempt["id"]) or session.currency != summary.currency
         or session.amount_total != summary.total_amount_poisha
+        or (isinstance(summary, SubscriptionCheckout) and session.metadata != summary.metadata)
     ):
         raise HTTPException(502, "Stripe checkout did not match the saved payment attempt.")
     return session
 
 
-async def expire_checkout(key: str, summary: CheckoutSummary, attempt) -> StripeSession:
+async def expire_checkout(key: str, summary: CheckoutSummary | SubscriptionCheckout, attempt) -> StripeSession:
     session_id = quote(attempt["stripe_checkout_session_id"], safe="")
     headers = {
         "Authorization": f"Bearer {key}", "Stripe-Version": STRIPE_API_VERSION,

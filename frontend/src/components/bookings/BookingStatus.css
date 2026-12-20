@@ -1,28 +1,42 @@
 .booking-management__status {
   display: inline-block;
   padding: 0.2rem 0.6rem;
-  border-radius: var(--radius-button);
+  border-radius: 999px;
   background: var(--color-surface-secondary);
   color: var(--color-text-primary);
-  font-size: 0.875rem;
+  font-size: .8125rem;
   font-weight: 700;
 }
 
 .booking-management__status--pending,
+.booking-management__status--awaiting_provider_response,
+.booking-management__status--refund_pending,
 .booking-management__status--awaiting_otp {
   background: var(--color-booking-pending-background);
   color: var(--color-booking-pending-text);
 }
 
+.booking-management__status--approved,
+.booking-management__status--paid,
 .booking-management__status--accepted,
+.booking-management__status--completed,
 .booking-management__status--resolved {
   background: var(--color-booking-accepted-background);
   color: var(--color-booking-accepted-text);
 }
 
+.booking-management__status--revoked,
+.booking-management__status--failed,
 .booking-management__status--declined,
 .booking-management__status--cancelled,
 .booking-management__status--rejected {
   background: var(--color-booking-closed-background);
   color: var(--color-booking-closed-text);
+}
+
+.booking-management__status--on_the_way,
+.booking-management__status--in_progress,
+.booking-management__status--under_review {
+  background: var(--color-info-background);
+  color: var(--color-info-text);
 }

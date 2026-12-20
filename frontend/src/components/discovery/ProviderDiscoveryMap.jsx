@@ -1,6 +1,8 @@
+import VerifiedBadge from "../VerifiedBadge.jsx";
 import { useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { icon } from "leaflet";
+import "leaflet/dist/leaflet.css";
 import markerIconUrl from "leaflet/dist/images/marker-icon.png";
 import markerRetinaIconUrl from "leaflet/dist/images/marker-icon-2x.png";
 import markerShadowUrl from "leaflet/dist/images/marker-shadow.png";
@@ -36,6 +38,7 @@ export default function ProviderDiscoveryMap({ providers = [] }) {
   const markers = useMemo(() => providers.filter(hasCoordinates).map((provider) => ({
     id: provider.id,
     name: provider.name,
+    verified: provider.is_verified,
     position: [provider.latitude, provider.longitude],
   })), [providers]);
   const bounds = useMemo(() => markers.map(({ position }) => position), [markers]);
@@ -64,12 +67,12 @@ export default function ProviderDiscoveryMap({ providers = [] }) {
           attribution={'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}
         />
         <FitProviderBounds bounds={bounds} />
-        {markers.map(({ id, name, position }) => (
+        {markers.map(({ id, name, position, verified }) => (
           <Marker key={id} position={position} icon={PROVIDER_ICON} alt={name}>
             <Popup>
-              <strong>{name}</strong>
+              <strong>{name}{verified && <VerifiedBadge />}</strong>
               <br />
-              <Link className="msp-link" to={`/providers/${encodeURIComponent(id)}`}>
+              <Link className="msp-link" to={`/customer/providers/${encodeURIComponent(id)}`}>
                 View profile
               </Link>
             </Popup>

@@ -1,0 +1,117 @@
+.provider-service-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1.25rem;
+}
+
+.provider-service-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.provider-service-card > img,
+.provider-service-card__placeholder {
+  width: 100%;
+  height: 11rem;
+  object-fit: cover;
+}
+
+.provider-service-card__placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--color-highlight);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+}
+
+.provider-service-card__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 1.25rem;
+  gap: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.provider-service-card__content > span {
+  font-weight: 600;
+  color: var(--color-text-accent);
+  font-size: 0.8125rem;
+}
+
+.provider-service-card :is(h2, h3, strong) {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.provider-service-card :is(p, small) {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.provider-service-card p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-bottom: auto;
+  font-size: 0.9375rem;
+}
+
+.provider-service-card strong {
+  margin-top: 0.625rem;
+}
+
+.provider-service-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.provider-service-card__actions > * {
+  flex: 1 1 auto;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  color: var(--color-link);
+  cursor: pointer;
+}
+
+.provider-service-card__actions a:first-child {
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
+  border-color: transparent;
+}
+
+.provider-service-card__actions a:first-child:hover {
+  background: var(--color-button-primary-hover);
+}
+
+.provider-service-card__actions a + a:hover,
+.provider-service-card__actions button:enabled:hover {
+  background: var(--color-highlight);
+}
+
+.provider-service-card__actions .provider-service-card__deactivate {
+  color: var(--color-error);
+}
+
+.provider-service-card__actions .provider-service-card__deactivate:enabled:hover {
+  background: var(--color-error-background);
+}
+
+.provider-service-card__actions button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

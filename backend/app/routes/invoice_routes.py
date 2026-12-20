@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, wake_queue_after_success
 from app.database import get_db
 from app.schemas.invoice_schema import InvoiceDetails, InvoicePage, InvoiceResendResponse
 from app.services import invoice_email_service, invoice_service
@@ -51,7 +51,7 @@ async def download_invoice(invoice_id: UUID, customer_id: CustomerId, db: Databa
     })
 
 
-@router.post("/{invoice_id}/resend", response_model=InvoiceResendResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/{invoice_id}/resend", dependencies=[Depends(wake_queue_after_success)], response_model=InvoiceResendResponse, status_code=status.HTTP_202_ACCEPTED)
 async def resend_invoice(invoice_id: UUID, customer_id: CustomerId, db: DatabaseSession):
     attempt_id = await invoice_email_service.queue_invoice_resend(db, customer_id, invoice_id)
     return InvoiceResendResponse(attempt_id=attempt_id)

@@ -1,14 +1,19 @@
 
 .provider-dashboard {
   width: 100%;
-  max-width: 1400px;
+  max-width: var(--page-width);
   margin: 0 auto;
-  padding: 2.5rem;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
 }
 
 .provider-dashboard__welcome {
-  padding: 2rem;
-  margin-bottom: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  margin-bottom: 1.5rem;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
@@ -25,7 +30,7 @@
 .provider-dashboard__welcome h1 {
   margin: 0;
   color: var(--color-text-primary);
-  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  font-size: var(--page-title-size);
 }
 
 .provider-dashboard__welcome > div > p:last-child {
@@ -33,19 +38,13 @@
   color: var(--color-text-secondary);
 }
 
-.provider-dashboard__summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 240px));
-  gap: 1rem;
-  margin-bottom: 2.5rem;
-}
-
 .provider-dashboard__summary-card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1.5rem;
-  background: var(--color-surface);
+  flex: none;
+  padding: 0.75rem 1.25rem;
+  text-align: center;
+  background: var(--color-highlight);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
 }
@@ -62,7 +61,7 @@
 
 .provider-dashboard__section-heading {
   margin-bottom: 1.25rem;
-  display:flex;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -79,160 +78,21 @@
   color: var(--color-text-secondary);
 }
 
-.provider-dashboard__service-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 1.5rem;
+.provider-dashboard__service-section > h2 {
+  margin: 1.5rem 0 0;
+  font-size: 1.125rem;
 }
 
-.provider-dashboard__service-card {
-  overflow: hidden;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-}
-
-.provider-dashboard__service-image,
-.provider-dashboard__image-placeholder {
-  display: block;
-  width: 100%;
-  height: 190px;
-  object-fit: cover;
-}
-
-.provider-dashboard__image-placeholder {
-  display: grid;
-  place-items: center;
-  background: var(--color-surface-muted);
+.provider-dashboard__service-section > p {
+  margin: 0.25rem 0 1rem;
   color: var(--color-text-secondary);
-  font-size: 0.9rem;
-}
-
-.provider-dashboard__service-content {
-  padding: 1.25rem;
-}
-
-.provider-dashboard__category {
-  color: var(--color-text-accent);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.provider-dashboard__service-content h3 {
-  margin: 0.5rem 0;
-  color: var(--color-text-primary);
-  font-size: 1.15rem;
-}
-
-.provider-dashboard__description {
-  min-height: 3rem;
-  margin: 0.5rem 0 1rem;
-  color: var(--color-text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.6;
-}
-
-.provider-dashboard__price {
-  display: block;
-  color: var(--color-text-primary);
-  font-size: 1.2rem;
-}
-
-.provider-dashboard__portfolio-count {
-  margin: 0.5rem 0 1rem;
-  color: var(--color-text-secondary);
-  font-size: 0.85rem;
-}
-
-/* Consistent service action buttons */
-
-.provider-dashboard__view-link,
-.provider-dashboard__edit-link,
-.provider-dashboard__delete-button,
-.provider-dashboard__reactivate-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 155px;
-  min-height: 42px;
-  box-sizing: border-box;
-  margin-top: 10px;
-  padding: 9px 14px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease,
-    border-color 0.2s ease;
-}
-
-/* View service */
-
-.provider-dashboard__view-link {
-  background: #533726;
-  color: #fff;
-}
-
-.provider-dashboard__view-link:hover {
-  background: #3f291d;
-  color: #fff;
-}
-
-/* Edit service */
-
-.provider-dashboard__edit-link {
-  background: #926247;
-  color: #fff;
-}
-
-.provider-dashboard__edit-link:hover {
-  background: #795038;
-  color: #fff;
-}
-
-/* Deactivate service */
-
-.provider-dashboard__delete-button {
-  border-color: #dc6262;
-  background: #fff;
-  color: #c03939;
-}
-
-.provider-dashboard__delete-button:hover:not(:disabled) {
-  background: #c03939;
-  color: #fff;
-}
-
-/* Reactivate service */
-
-.provider-dashboard__reactivate-button {
-  border-color: #38865a;
-  background: #fff;
-  color: #287447;
-}
-
-.provider-dashboard__reactivate-button:hover:not(:disabled) {
-  background: #287447;
-  color: #fff;
-}
-
-/* Disabled button state */
-
-.provider-dashboard__delete-button:disabled,
-.provider-dashboard__reactivate-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .provider-dashboard__empty {
-  padding: 2.5rem;
+  padding: 1.25rem;
   text-align: center;
-  background: var(--color-surface-muted);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border);
   border-radius: var(--radius-card);
 }
 
@@ -253,6 +113,8 @@
 }
 
 .provider-dashboard__create-button {
+  flex-shrink: 0;
+  text-align: center;
   display: inline-block;
   padding: 0.75rem 1.25rem;
   border-radius: var(--radius-button);
@@ -267,51 +129,10 @@
   background: var(--color-button-primary-hover);
 }
 
-@media (max-width: 768px) {
-  .provider-dashboard {
-    padding: 1.25rem;
-  }
-
-  .provider-dashboard__welcome {
-    padding: 1.5rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .provider-dashboard {
-    padding: 1rem;
-  }
-
-  .provider-dashboard__service-grid {
-    grid-template-columns: 1fr;
-  }
-
+@media (max-width: 600px) {
+  .provider-dashboard__welcome,
   .provider-dashboard__section-heading {
-    align-items: flex-start;
+    align-items: stretch;
     flex-direction: column;
   }
-}
-
-
-/* Keep service actions beside each other */
-
-.provider-dashboard__actions {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.provider-dashboard__actions .provider-dashboard__view-link,
-.provider-dashboard__actions .provider-dashboard__edit-link,
-.provider-dashboard__actions .provider-dashboard__delete-button,
-.provider-dashboard__actions .provider-dashboard__reactivate-button {
-  width: auto;
-  min-width: 0;
-  min-height: 38px;
-  margin-top: 0;
-  padding: 8px 12px;
-  white-space: nowrap;
 }

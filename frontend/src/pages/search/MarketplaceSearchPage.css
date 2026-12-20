@@ -1,6 +1,11 @@
 /* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
 
 .msp-page {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -8,7 +13,7 @@
 
 .msp-header h1 {
   margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  font-size: var(--page-title-size);
   color: var(--color-text-primary);
 }
 
@@ -26,8 +31,8 @@
   min-block-size: 2.5rem;
   padding: 0.5rem 1.25rem;
   border: 1px solid var(--color-border-booking-control);
-  border-radius: 0.625rem;
-  background: var(--color-background);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
   color: var(--color-text-primary);
   font: inherit;
   font-weight: 600;
@@ -42,19 +47,20 @@
 
 .msp-filter-box {
   padding: 1.25rem;
-  border-radius: 0.875rem;
-  border: 1px solid var(--color-border-provider);
-  background: var(--color-surface-secondary);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .msp-filter-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 0.875rem;
   align-items: end;
 }
 
 .msp-field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -68,16 +74,19 @@
 
 .msp-field input,
 .msp-field select {
+  min-width: 0;
+  width: 100%;
   font: inherit;
   min-block-size: 2.625rem;
   padding: 0.45rem 0.75rem;
   border: 1px solid var(--color-border-booking-control);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-button);
   background: var(--color-input-background);
   color: var(--color-input-text);
 }
 
 .msp-filter-actions {
+  flex-wrap: wrap;
   display: flex;
   gap: 0.5rem;
 }
@@ -88,7 +97,7 @@
   justify-content: center;
   min-block-size: 2.625rem;
   padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-button);
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -111,7 +120,7 @@
 }
 
 .msp-btn--outline {
-  background: var(--color-background);
+  background: var(--color-surface);
   border-color: var(--color-border-booking-control);
   color: var(--color-text-primary);
 }
@@ -125,7 +134,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: 1rem;
 }
 
@@ -135,9 +144,9 @@
   gap: 0.5rem;
   padding: 1.125rem;
   border: 1px solid var(--color-border-provider);
-  border-radius: 0.875rem;
+  border-radius: var(--radius-card);
   background: var(--color-surface);
-  box-shadow: 0 2px 8px var(--color-shadow-brand-soft);
+  box-shadow: var(--shadow-card);
 }
 
 .msp-card h3 {
@@ -165,7 +174,7 @@
 
 .msp-price {
   font-weight: 700;
-  color: var(--color-secondary);
+  color: var(--color-primary);
 }
 
 .msp-provider-row {
@@ -198,10 +207,11 @@
 }
 
 .msp-card-action {
-  margin-block-start: 0.5rem;
+  margin-block-start: auto;
 }
 
 .msp-pager {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: center;

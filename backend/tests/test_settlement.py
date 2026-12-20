@@ -1,5 +1,7 @@
 """Opt in with SETTLEMENT_TEST_DATABASE_URL pointing at an isolated, migrated Unix-socket kaaj_test DB."""
 import asyncio
+import hmac
+import json
 import os
 import time
 import unittest
@@ -10,6 +12,7 @@ from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException, UploadFile
+from PIL import Image
 from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -21,7 +24,7 @@ from app import invoice_pdf_worker as worker
 from app.config import settings
 from app.database import get_db
 from app.core.dependencies import get_current_user
-from app.routes import booking_request_routes, payment_routes
+from app.routes import booking_request_routes, invoice_routes, payment_routes
 from app.schemas.booking_dispute_schema import BookingDisputes, AdminBookingDispute, AdminDisputePage
 from app.schemas.invoice_schema import InvoiceDetails
 from app.schemas.provider_earnings_schema import EarningsJobDetail
@@ -38,12 +41,18 @@ from app.services import (
 URL = os.getenv("SETTLEMENT_TEST_DATABASE_URL")
 
 
+def image_bytes():
+    data = BytesIO()
+    Image.new("RGB", (3, 3)).save(data, format="PNG")
+    return data.getvalue()
+
+
 def image():
-    return UploadFile(BytesIO(b"\x89PNG\r\n\x1a\nfixture"), headers=Headers({"content-type": "image/png"}))
+    return UploadFile(BytesIO(image_bytes()), headers=Headers({"content-type": "image/png"}))
 
 
 @unittest.skipUnless(URL, "requires disposable PostgreSQL")
-class SettlementTests(unittest.IsolatedAsyncioTestCase):
+class PaidBookingFixture(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         url = make_url(URL)
         self.assertEqual(url.database, "kaaj_test")
@@ -80,16 +89,21 @@ class SettlementTests(unittest.IsolatedAsyncioTestCase):
             service = await db.scalar(text("""INSERT INTO services(service_name,category_id,provider_id,price)
                 VALUES ('Repair',:category,:provider,100) RETURNING service_id"""),
                 {"provider": self.provider.account_id, "category": category})
+        self.service_id = service
+        await self.new_booking("2026-01-04")
+        self.body = SubmitBookingDispute(description="Not finished")
+
+    async def new_booking(self, day):
+        async with self.session.begin() as db:
             self.bid = await db.scalar(text("""INSERT INTO bookings(customer_id,provider_id,status,appointment_date,
                 slot_numbers,service_address,platform_fee,tax_amount)
-                VALUES (:customer,:provider,'in_progress','2026-01-04','{1}','Test',10,5) RETURNING booking_id"""),
-                {"provider": self.provider.account_id, "customer": self.customer.account_id})
+                VALUES (:customer,:provider,'in_progress',CAST(:day AS text)::date,'{1}','Test',10,5) RETURNING booking_id"""),
+                {"provider": self.provider.account_id, "customer": self.customer.account_id, "day":day})
             await db.execute(text("""INSERT INTO booking_items(booking_id,service_id,problem_description,agreed_price)
-                VALUES (:id,:service,'Repair',100)"""), {"id": self.bid, "service": service})
+                VALUES (:id,:service,'Repair',100)"""), {"id": self.bid, "service": self.service_id})
             await db.execute(text("""INSERT INTO service_execution_records(booking_id,started_at)
                 VALUES (:id,clock_timestamp()-interval '10 minutes')"""), {"id": self.bid})
         await completion.request_completion(self.bid, self.provider)
-        self.body = SubmitBookingDispute(description="Not finished")
 
     async def scalar(self, sql):
         async with self.session.begin() as db:
@@ -131,6 +145,9 @@ class SettlementTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await webhooks.process_webhook(db, event))["status"], "processed")
             self.assertEqual((await webhooks.process_webhook(db, event))["status"], "duplicate")
 
+
+
+class SettlementTests(PaidBookingFixture):
     async def test_participant_api(self):
         app = FastAPI()
         app.include_router(booking_request_routes.router)
@@ -148,6 +165,10 @@ class SettlementTests(unittest.IsolatedAsyncioTestCase):
         }
         base = f"/api/booking-requests/{self.bid}"
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver") as client:
+            invalid = await client.post(base + "/dispute-intents", data={"description": "Unfinished"},
+                files={"files": ("sample.png", b"\x89PNG\r\n\x1a\ntruncated", "image/png")})
+            self.assertEqual(invalid.status_code, 400)
+            self.bucket.upload.assert_not_awaited()
             result = await client.post(base + "/dispute-intents", data={"description": "Unfinished"})
             self.assertEqual(result.status_code, 200, result.text)
             self.intent = result.json()["intent_id"]
@@ -159,7 +180,7 @@ class SettlementTests(unittest.IsolatedAsyncioTestCase):
             await self.confirm()
             account = self.provider
             result = await client.post(f"{base}/disputes/{self.intent}/response", data={"explanation":"Confidential"},
-                files={"files": ("sample.png", b"\x89PNG\r\n\x1a\nfixture", "image/png")})
+                files={"files": ("sample.png", image_bytes(), "image/png")})
             self.assertEqual(result.status_code, 200, result.text)
             self.assertIn("Confidential", (await client.get(base + "/disputes")).text)
             account = self.customer
@@ -174,6 +195,74 @@ class SettlementTests(unittest.IsolatedAsyncioTestCase):
             result = await client.post(f"/api/payments/bookings/{self.bid}/refund-requests", json={"reason":"Test"})
             self.assertEqual(result.status_code, 409)
 
+    async def test_signed_payment_and_invoice_delivery(self):
+        await completion.verify_completion(self.bid, self.provider, "123456")
+        await self.start()
+        app = FastAPI()
+        app.include_router(payment_routes.router)
+        app.include_router(invoice_routes.router)
+        app.state.queue_wake = asyncio.Event()
+
+        async def db_session():
+            async with self.session() as db:
+                yield db
+
+        app.dependency_overrides[get_db] = db_session
+        account = self.customer
+        app.dependency_overrides[get_current_user] = lambda: {
+            "user_id": account.account_id, "role": account.account_type,
+        }
+        key = "whsec_" + uuid4().hex
+        self.enterContext(patch.object(settings, "stripe_webhook_secret", SecretStr(key)))
+        now = int(time.time())
+        payload = self.checkout.model_dump()
+        payload.update(status="complete", payment_status="paid", payment_intent="pi_" + uuid4().hex,
+                       metadata={"booking_id": str(self.bid), "transaction_id": str(self.attempt["id"])})
+        body = json.dumps({"id": "evt_" + uuid4().hex, "object": "event", "created": now,
+                           "type": "checkout.session.completed", "livemode": False, "data": {"object": payload}})
+        signature = hmac.digest(key.encode(), f"{now}.{body}".encode(), "sha256").hex()
+        headers = {"Stripe-Signature": f"t={now},v1={signature}"}
+        hook = "/api/payments/stripe/webhook"
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost:5000") as client:
+            self.assertEqual((await client.post(hook, content=body+" ", headers=headers)).status_code, 400)
+            self.assertFalse(app.state.queue_wake.is_set())
+            for expected in ("processed", "duplicate"):
+                result = await client.post(hook, content=body, headers=headers)
+                self.assertEqual(result.json(), {"status": expected})
+            self.assertTrue(app.state.queue_wake.is_set())
+            invoice, = (await client.get("/api/invoices")).json()["items"]
+            path = "/api/invoices/" + invoice["id"]
+            self.assertEqual((await client.get(path + "/pdf")).status_code, 409)
+            await worker.run_worker(once=True)
+            pdf = await client.get(path + "/pdf")
+            self.assertEqual(pdf.headers["content-type"], "application/pdf")
+            self.assertTrue(pdf.content.startswith(b"%PDF-"))
+            self.assertEqual((await client.get(path)).json()["email_status"], "accepted")
+            account = BookingAccount(account_type="customer", account_id=uuid4())
+            self.assertEqual((await client.get(path + "/pdf")).status_code, 404)
+            self.assertEqual((await client.post(path + "/resend")).status_code, 404)
+            account = self.provider
+            self.assertEqual((await client.get(path + "/pdf")).status_code, 403)
+
+    async def test_invoice_retry_limits(self):
+        await completion.verify_completion(self.bid, self.provider, "123456")
+        await self.start()
+        await self.confirm()
+        with patch.object(invoice_pdf_service, "render_invoice_pdf", side_effect=ValueError):
+            for attempt in range(1, 6):
+                await worker.run_worker(once=True)
+                async with self.session() as db:
+                    invoice_id = await db.scalar(text("SELECT id FROM invoices WHERE booking_id=:id"), {"id": self.bid})
+                    details = await invoice_service.get_customer_invoice(db, self.customer.account_id, invoice_id)
+                    self.assertEqual(details["pdf_status"], "failed")
+                    self.assertEqual(details["pdf_next_attempt_at"] is not None, attempt < 5)
+                if attempt < 5:
+                    await self.scalar("""UPDATE invoices SET pdf_next_attempt_at=clock_timestamp()
+                        WHERE booking_id=:id RETURNING id""")
+        await worker.run_worker(once=True)
+        self.assertEqual(await self.scalar("SELECT pdf_attempts FROM invoices WHERE booking_id=:id"), 5)
+        self.assertEqual(await self.scalar("SELECT status FROM payments WHERE booking_id=:id"), "paid")
+
     async def test_normal(self):
         await self.draft()
         with self.assertRaises(HTTPException):
@@ -186,6 +275,20 @@ class SettlementTests(unittest.IsolatedAsyncioTestCase):
         await self.verify_finances(0, False)
         with self.assertRaises(HTTPException):
             await self.draft()
+
+    async def test_duplicate_otp_and_payment_purpose(self):
+        outcomes = await asyncio.gather(*(
+            completion.verify_completion(self.bid, self.provider, "123456") for _ in range(2)
+        ), return_exceptions=True)
+        self.assertEqual([e.status_code for e in outcomes if isinstance(e, Exception)], [409])
+        self.assertEqual(await self.scalar("""SELECT count(*) FROM booking_status_history
+            WHERE booking_id=:id AND status='completed'"""), 1)
+        await self.start()
+        self.intent = uuid4()
+        self.attempt = {**self.attempt, "intent_id": self.intent}
+        with self.assertRaisesRegex(HTTPException, "purpose"):
+            await self.confirm()
+        self.assertEqual(await self.scalar("SELECT status FROM payments WHERE booking_id=:id"), "pending")
 
     async def test_race(self):
         await self.draft()

@@ -3,7 +3,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.location_schema import LocationUpdateRequest
+from app.services import marketplace_service
 from app.services.geocoding_service import geocode_address
+
+
+async def get_customer_location(db: AsyncSession, current_user: dict):
+    if current_user["role"] != "customer":
+        raise HTTPException(403, "Customer location requires a customer account.")
+    return await marketplace_service.customer_location(db, current_user["user_id"])
 
 
 async def update_my_location(

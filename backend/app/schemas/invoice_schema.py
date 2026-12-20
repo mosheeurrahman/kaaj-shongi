@@ -39,6 +39,7 @@ class InvoiceServiceItem(BaseModel):
 
 
 class InvoiceDetails(InvoiceSummary):
+    pdf_next_attempt_at: datetime | None
     appointment_date: date | None
     slot_numbers: list[int] | None
     resolution: str | None

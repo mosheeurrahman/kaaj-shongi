@@ -35,16 +35,27 @@ async function request(path, {
     requestBody = JSON.stringify(body);
   }
 
-  const response = await fetch(`${API_URL}${path}`, {
-    method,
-    headers,
-    body: requestBody,
-    signal,
-  });
+  const isAuth = path.startsWith("/api/auth/") || path.startsWith("/api/admin/auth/");
+  const deadline = isAuth ? AbortSignal.timeout(25_000) : null;
+  let response;
+  let data;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: requestBody,
+      signal: deadline && signal ? AbortSignal.any([signal, deadline]) : deadline ?? signal,
+    });
 
-  if (response.ok && responseType === "blob") return response.blob();
-
-  const data = await response.json().catch(() => null);
+    if (response.ok && responseType === "blob") return response.blob();
+    data = await response.json().catch(() => null);
+    deadline?.throwIfAborted();
+  } catch (error) {
+    if (!isAuth || signal?.aborted) throw error;
+    throw new Error(deadline.aborted
+      ? "Authentication timed out. Please try again."
+      : "Could not reach the authentication service. Check your connection and try again.");
+  }
 
   if (!response.ok) {
     const detail = data?.detail;

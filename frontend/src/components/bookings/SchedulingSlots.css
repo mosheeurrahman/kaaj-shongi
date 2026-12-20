@@ -73,8 +73,8 @@
 }
 
 .schedule-slot--pending {
-  background: var(--color-secondary);
-  color: var(--color-white);
+  background: var(--color-booking-pending-background);
+  color: var(--color-booking-pending-text);
 }
 
 .schedule-slot--occupied {

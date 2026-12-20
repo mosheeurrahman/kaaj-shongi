@@ -1,20 +1,15 @@
 .provider-earnings {
-  --earnings-ink: #302820;
-  --earnings-muted: #6e6358;
-  --earnings-border: #e8dfd6;
-  --earnings-accent: #126658;
-  --earnings-accent-dark: #0c5348;
-  --earnings-radius: 1rem;
+  --earnings-radius: var(--radius-card);
   container-type: inline-size;
   display: grid;
   align-content: start;
   gap: 1.125rem;
-  max-inline-size: 90rem;
+  max-inline-size: var(--page-width);
   min-block-size: 100%;
   margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2.5rem);
-  background: #faf7f2;
-  color: var(--earnings-ink);
+  padding: var(--page-padding);
+  background: var(--color-earnings-background);
+  color: var(--color-earnings-ink);
 }
 
 .provider-earnings :is(h1, h2, p, dl, dd) {
@@ -22,9 +17,9 @@
 }
 
 .provider-earnings h1 {
-  font-size: clamp(1.85rem, 3.8vw, 2.65rem);
-  line-height: 1.08;
-  letter-spacing: -0.045em;
+  font-size: var(--page-title-size);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .provider-earnings h2 {
@@ -37,7 +32,7 @@
 }
 
 .provider-earnings :is(a, button, input, select, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--earnings-accent);
+  outline: 2px solid var(--color-earnings-accent);
   outline-offset: 3px;
 }
 
@@ -62,7 +57,7 @@
 .earnings-muted,
 .earnings-filter__range,
 .earnings-metrics__note {
-  color: var(--earnings-muted);
+  color: var(--color-earnings-muted);
   font-size: 0.875rem;
 }
 
@@ -89,10 +84,10 @@
   justify-content: center;
   min-block-size: 2.625rem;
   padding: 0.45rem 0.8rem;
-  border: 1px solid var(--earnings-border);
-  border-radius: 0.55rem;
-  background: white;
-  color: var(--earnings-ink);
+  border: 1px solid var(--color-earnings-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-earnings-ink);
   font-size: 0.875rem;
   font-weight: 700;
   text-decoration: none;
@@ -100,17 +95,17 @@
 }
 
 .earnings-button:hover:not(:disabled) {
-  border-color: var(--earnings-accent);
+  border-color: var(--color-earnings-accent);
 }
 
 .earnings-button--primary {
-  border-color: var(--earnings-accent);
-  background: var(--earnings-accent);
-  color: white;
+  border-color: var(--color-earnings-accent);
+  background: var(--color-earnings-accent);
+  color: var(--color-text-inverse);
 }
 
 .earnings-button--primary:hover:not(:disabled) {
-  background: var(--earnings-accent-dark);
+  background: var(--color-earnings-accent-dark);
 }
 
 .earnings-button:disabled {
@@ -129,24 +124,12 @@
   min-block-size: 10rem;
   padding: 1.45rem clamp(1rem, 4vw, 2rem);
   border-radius: var(--earnings-radius);
-  background: linear-gradient(108deg, #103b34, #176258);
-  color: #fff;
-}
-
-.earnings-lifetime::after {
-  position: absolute;
-  z-index: -1;
-  inset: -115% -3rem auto auto;
-  inline-size: min(30rem, 64%);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: repeating-radial-gradient(circle, transparent 0 22px, rgb(216 249 235 / 13%) 23px 24px);
-  pointer-events: none;
-  content: "";
+  background: linear-gradient(108deg, var(--color-earnings-banner-start), var(--color-earnings-banner-end));
+  color: var(--color-text-inverse);
 }
 
 .earnings-lifetime h2 {
-  color: #e0f4eb;
+  color: var(--color-earnings-banner-text);
   font-size: 0.95rem;
 }
 
@@ -154,21 +137,21 @@
   max-inline-size: 100%;
   overflow-wrap: anywhere;
   font-size: clamp(2rem, 5vw, 3.4rem);
-  line-height: 1.08;
-  letter-spacing: -0.045em;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
 }
 
 .earnings-lifetime span {
-  color: #e0f4eb;
+  color: var(--color-earnings-banner-text);
   font-size: 0.875rem;
 }
 
 .earnings-panel {
   min-inline-size: 0;
-  border: 1px solid var(--earnings-border);
+  border: 1px solid var(--color-earnings-border);
   border-radius: var(--earnings-radius);
-  background: white;
+  background: var(--color-surface);
 }
 
 .earnings-filter,
@@ -205,10 +188,10 @@
   min-inline-size: 0;
   min-block-size: 2.625rem;
   padding: 0.45rem 0.6rem;
-  border: 1px solid #d9cec2;
+  border: 1px solid var(--color-earnings-input-border);
   border-radius: 0.5rem;
-  background: #fff;
-  color: var(--earnings-ink);
+  background: var(--color-surface);
+  color: var(--color-earnings-ink);
   font: inherit;
   font-size: 0.9rem;
   font-weight: 400;
@@ -217,7 +200,7 @@
 .earnings-filter__range span {
   margin-inline-start: 0.55rem;
   padding-inline-start: 0.55rem;
-  border-inline-start: 1px solid var(--earnings-border);
+  border-inline-start: 1px solid var(--color-earnings-border);
   white-space: nowrap;
 }
 
@@ -232,13 +215,13 @@
 }
 
 .earnings-metric--net {
-  border-color: #c5e3da;
-  background: #edf7f3;
-  color: var(--earnings-accent-dark);
+  border-color: var(--color-earnings-net-border);
+  background: var(--color-earnings-net-background);
+  color: var(--color-earnings-accent-dark);
 }
 
 .earnings-metrics dt {
-  color: var(--earnings-muted);
+  color: var(--color-earnings-muted);
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -264,7 +247,7 @@
 }
 
 .earnings-metrics--jobs > div + div {
-  border-inline-start: 1px solid var(--earnings-border);
+  border-inline-start: 1px solid var(--color-earnings-border);
 }
 
 .provider-earnings .earnings-metrics__note {
@@ -293,9 +276,9 @@
   display: flex;
   gap: 0.2rem;
   padding: 0.2rem;
-  border: 1px solid var(--earnings-border);
+  border: 1px solid var(--color-earnings-border);
   border-radius: 0.58rem;
-  background: #f9f6f2;
+  background: var(--color-earnings-period-background);
 }
 
 .earnings-periods button {
@@ -304,15 +287,15 @@
   border: 0;
   border-radius: 0.42rem;
   background: transparent;
-  color: var(--earnings-muted);
+  color: var(--color-earnings-muted);
   font-size: 0.79rem;
   cursor: pointer;
 }
 
 .earnings-periods button[aria-pressed="true"] {
-  background: #fff;
-  color: var(--earnings-accent-dark);
-  box-shadow: 0 0 0 1px var(--earnings-border);
+  background: var(--color-surface);
+  color: var(--color-earnings-accent-dark);
+  box-shadow: 0 0 0 1px var(--color-earnings-border);
   font-weight: 700;
 }
 
@@ -324,7 +307,7 @@
   margin: 0.8rem 0 0.35rem;
   padding: 0;
   list-style: none;
-  color: var(--earnings-muted);
+  color: var(--color-earnings-muted);
   font-size: 0.78rem;
 }
 
@@ -336,11 +319,11 @@
 
 .earnings-chart-key span {
   inline-size: 1.15rem;
-  border-block-start: 2px solid #14766a;
+  border-block-start: 2px solid var(--color-chart-net);
 }
 
 .earnings-chart-key .earnings-chart-key__gross {
-  border-block-start: 2px dashed #79719c;
+  border-block-start: 2px dashed var(--color-chart-gross);
 }
 
 .earnings-chart {
@@ -354,11 +337,11 @@
 .earnings-tooltip {
   max-inline-size: 15rem;
   padding: 0.65rem;
-  border: 1px solid var(--earnings-border);
+  border: 1px solid var(--color-earnings-border);
   border-radius: 0.5rem;
-  background: white;
-  box-shadow: 0 0.2rem 0.9rem #30282015;
-  color: var(--earnings-ink);
+  background: var(--color-surface);
+  box-shadow: 0 0.2rem 0.9rem var(--color-shadow-chart-tooltip);
+  color: var(--color-earnings-ink);
   font-size: 0.8rem;
 }
 
@@ -376,7 +359,7 @@
 
 .earnings-tooltip dt,
 .earnings-detail-list dt {
-  color: var(--earnings-muted);
+  color: var(--color-earnings-muted);
 }
 
 .earnings-tooltip dd,
@@ -400,14 +383,14 @@
 
 .earnings-table :is(th, td) {
   padding: 0.65rem 0.6rem;
-  border-block-end: 1px solid var(--earnings-border);
+  border-block-end: 1px solid var(--color-earnings-border);
   text-align: start;
   font-variant-numeric: tabular-nums;
 }
 
 .earnings-table thead th {
-  background: #faf7f2;
-  color: var(--earnings-muted);
+  background: var(--color-earnings-background);
+  color: var(--color-earnings-muted);
   font-size: 0.79rem;
 }
 
@@ -423,7 +406,7 @@
 
 .earnings-table a,
 .earnings-back {
-  color: var(--earnings-accent-dark);
+  color: var(--color-earnings-accent-dark);
   font-weight: 700;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
@@ -438,15 +421,15 @@
   display: inline-block;
   padding: 0.2rem 0.55rem;
   border-radius: 10rem;
-  background: #f2ebdf;
-  color: #695037;
+  background: var(--color-payment-status-background);
+  color: var(--color-payment-status-text);
   font-size: 0.78rem;
   font-weight: 700;
 }
 
 .earnings-status--paid {
-  background: #e5f2eb;
-  color: #155743;
+  background: var(--color-payment-paid-background);
+  color: var(--color-payment-paid-text);
 }
 
 .earnings-state {
@@ -456,7 +439,7 @@
   gap: 0.6rem;
   min-block-size: 3rem;
   padding-block: 0.65rem;
-  color: var(--earnings-muted);
+  color: var(--color-earnings-muted);
   font-size: 0.9rem;
 }
 
@@ -470,7 +453,7 @@
 
 .earnings-detail-list > div {
   padding-block: 0.65rem;
-  border-block-end: 1px solid var(--earnings-border);
+  border-block-end: 1px solid var(--color-earnings-border);
   font-size: 0.9rem;
 }
 
@@ -484,7 +467,7 @@
 
 .earnings-references summary {
   inline-size: fit-content;
-  color: var(--earnings-accent-dark);
+  color: var(--color-earnings-accent-dark);
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
@@ -526,7 +509,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0.45rem 0.55rem;
-    border: 1px solid var(--earnings-border);
+    border: 1px solid var(--color-earnings-border);
     border-radius: 0.65rem;
   }
 
@@ -545,7 +528,7 @@
     content: attr(data-label);
     display: block;
     margin-block-end: 0.15rem;
-    color: var(--earnings-muted);
+    color: var(--color-earnings-muted);
     font-size: 0.76rem;
   }
 }
@@ -568,7 +551,7 @@
 
   .earnings-metrics--jobs > div + div {
     border-inline-start: 0;
-    border-block-start: 1px solid var(--earnings-border);
+    border-block-start: 1px solid var(--color-earnings-border);
   }
 
   .earnings-metrics--jobs dd {

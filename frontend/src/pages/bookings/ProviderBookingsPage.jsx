@@ -68,7 +68,8 @@ export default function ProviderBookingsPage() {
   }
 
   return (
-    <div className="provider-bookings-page booking-management">
+    <div className="provider-bookings-page booking-management booking-list-page">
+      <h1>Booking management</h1>
       <BookingActionNotice notice={notice} />
       <BookingSummaryCards request={summary} />
       <ProviderDailySchedule date={scheduleDate} request={schedule} search={searchParams.toString()}

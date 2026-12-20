@@ -1,6 +1,11 @@
 /* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
 
 .ppp-page {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -10,8 +15,8 @@
   min-block-size: 2.5rem;
   padding: 0.45rem 1rem;
   border: 1px solid var(--color-border-booking-control);
-  border-radius: 0.5rem;
-  background: var(--color-background);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
   color: var(--color-text-primary);
   font: inherit;
   font-weight: 600;
@@ -29,7 +34,7 @@
   align-items: center;
   padding: 1.5rem;
   border: 1px solid var(--color-border-provider);
-  border-radius: 1rem;
+  border-radius: var(--radius-card);
   background: var(--color-surface-secondary);
 }
 
@@ -55,10 +60,12 @@
 }
 
 .ppp-info {
+  min-width: 0;
   flex: 1 1 18rem;
 }
 
 .ppp-info h1 {
+  font-size: var(--page-title-size);
   margin: 0;
   color: var(--color-text-primary);
 }
@@ -97,7 +104,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
 }
 
@@ -107,12 +114,13 @@
   gap: 0.5rem;
   padding: 1.125rem;
   border: 1px solid var(--color-border-provider);
-  border-radius: 0.875rem;
+  border-radius: var(--radius-card);
   background: var(--color-surface);
-  box-shadow: 0 2px 8px var(--color-shadow-brand-soft);
+  box-shadow: var(--shadow-card);
 }
 
 .ppp-service-top {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -130,7 +138,7 @@
 
 .ppp-price {
   font-weight: 700;
-  color: var(--color-secondary);
+  color: var(--color-primary);
 }
 
 .ppp-service-card h3 {
@@ -162,7 +170,7 @@
   justify-content: center;
   min-block-size: 2.5rem;
   padding: 0.45rem 1rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-button);
   background: var(--color-button-primary);
   color: var(--color-button-text);
   font-weight: 600;

@@ -121,7 +121,7 @@ async def list_customer_invoices(
 
 async def get_customer_invoice(db: AsyncSession, customer_id: UUID, invoice_id: UUID) -> dict:
     result = await db.execute(text("SELECT " + INVOICE_SUMMARY_COLUMNS + """,
-        invoices.customer_name, invoices.customer_email, invoices.provider_name,
+        invoices.pdf_next_attempt_at, invoices.customer_name, invoices.customer_email, invoices.provider_name,
         invoices.appointment_date,invoices.slot_numbers,invoices.stripe_refund_id,invoices.dispute_resolved_at,
         invoices.resolution,invoices.resolution_note,
         invoices.completed_at, invoices.paid_at, invoices.service_items, invoices.service_fee_poisha,

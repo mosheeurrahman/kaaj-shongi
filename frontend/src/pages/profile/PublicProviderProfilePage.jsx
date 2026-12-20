@@ -1,14 +1,12 @@
 /* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
 
+import { formatBookingAmount } from "../../utils/bookingFormatting.js";
+import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
+import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getJson } from "../../services/api.js";
 import "./PublicProviderProfilePage.css";
-
-function formatPrice(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? `৳${num.toFixed(0)}` : "N/A";
-}
 
 export default function PublicProviderProfilePage() {
   const { providerId } = useParams();
@@ -21,8 +19,8 @@ export default function PublicProviderProfilePage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadProfile() {
-      setStatus("loading");
+    async function loadProfile(refreshing = false) {
+      if (!refreshing) setStatus("loading");
       setError("");
       try {
         const data = await getJson(`/api/marketplace/providers/${encodeURIComponent(providerId)}`, {
@@ -38,8 +36,11 @@ export default function PublicProviderProfilePage() {
       }
     }
 
-    loadProfile();
-    return () => controller.abort();
+    const stop = refreshMarketplace(loadProfile);
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [providerId]);
 
   const initials = profile?.name
@@ -77,7 +78,7 @@ export default function PublicProviderProfilePage() {
               </div>
             )}
             <div className="ppp-info">
-              <h1>{profile.name}</h1>
+              <h1>{profile.name}{profile.is_verified && <VerifiedBadge />}</h1>
               <p className="ppp-bio">{profile.bio || "Trusted local service provider on KaajShongi."}</p>
               <dl className="ppp-meta">
                 <div>
@@ -110,7 +111,7 @@ export default function PublicProviderProfilePage() {
                   <li key={svc.service_id} className="ppp-service-card">
                     <div className="ppp-service-top">
                       <span className="ppp-badge">{svc.category_name}</span>
-                      <span className="ppp-price">{formatPrice(svc.price)}</span>
+                      <span className="ppp-price">{formatBookingAmount(svc.price)}</span>
                     </div>
                     <h3>{svc.service_name}</h3>
                     <p className="ppp-desc">{svc.description || "No description provided."}</p>
@@ -126,7 +127,7 @@ export default function PublicProviderProfilePage() {
                     )}
                     <div className="ppp-card-footer">
                       <Link
-                        to={`/services/${encodeURIComponent(svc.service_id)}`}
+                        to={`/customer/services/${encodeURIComponent(svc.service_id)}`}
                         className="ppp-primary-link"
                       >
                         View service &amp; book

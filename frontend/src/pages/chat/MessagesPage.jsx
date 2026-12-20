@@ -422,6 +422,7 @@ export default function MessagesPage() {
                                       src={att.url}
                                       alt="Problem attachment"
                                       className="chat-attachment-img"
+                                      loading="lazy"
                                     />
                                   </a>
                                 ) : (

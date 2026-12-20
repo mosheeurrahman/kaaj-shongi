@@ -11,6 +11,13 @@ export function useBookingRequest(load, { keepData = false, refreshIntervalMs = 
     if (!load) return;
     const controller = new AbortController();
     let refreshTimer;
+    let refreshDue = false;
+
+    function refreshWhenVisible() {
+      if (!refreshDue || document.hidden) return;
+      refreshDue = false;
+      run();
+    }
 
     async function run() {
       let accessDenied = false;
@@ -27,13 +34,18 @@ export function useBookingRequest(load, { keepData = false, refreshIntervalMs = 
         }
       } finally {
         if (refreshIntervalMs && !accessDenied && !controller.signal.aborted) {
-          refreshTimer = window.setTimeout(run, refreshIntervalMs);
+          refreshTimer = window.setTimeout(() => {
+            refreshDue = true;
+            refreshWhenVisible();
+          }, refreshIntervalMs);
         }
       }
     }
 
+    if (refreshIntervalMs) document.addEventListener("visibilitychange", refreshWhenVisible);
     run();
     return () => {
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
       controller.abort();
       window.clearTimeout(refreshTimer);
     };

@@ -45,6 +45,7 @@ class AssistantRecommendation(BaseModel):
     service_name: str
     provider_id: UUID
     provider_name: str
+    is_verified: bool
     category_id: UUID
     category_name: str
     price: float

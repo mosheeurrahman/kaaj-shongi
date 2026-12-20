@@ -31,8 +31,8 @@ descriptive camelCase for shared services, hooks, and helpers.
 ## Authentication and routing
 
 Visitors start at `/login` and can open `/signup`. Login, signup, and authenticated
-visits to the root or an auth page lead customers to `/home` and providers
-to `/dashboard`. Both landing pages use the shared layout. Opening the other
+visits to the root or an auth page lead customers to `/customer/home` and providers
+to `/provider/dashboard`. Admins use `/admin/login` and land on `/admin/dashboard`. All three portals use the shared layout. Opening the other
 role's landing page displays Page Not Found at the requested URL. Logout revokes
 the backend session before clearing the browser's tokens and returning to
 `/login`.
@@ -45,7 +45,7 @@ the backend session before clearing the browser's tokens and returning to
 
 | Role | Page | URL |
 | --- | --- | --- |
-| Customer | Booking creation (`CreateBookingPage.jsx`) | `/services/:serviceId/book` |
+| Customer | Booking creation (`CreateBookingPage.jsx`) | `/customer/services/:serviceId/book` |
 | Customer | My Bookings | `/customer/bookings` |
 | Customer | Booking details | `/customer/bookings/:bookingId` |
 | Provider | Bookings | `/provider/bookings` |
@@ -57,6 +57,6 @@ Booking detail URLs use the booking UUID as the route parameter. The booking
 pages show names, appointment information, and statuses.
 
 The token pair stays in `sessionStorage`. The access token supplies the account
-ID, role, and expiry for frontend state. FastAPI verifies sessions and grants
+ID, role, expiry, and customer display name for frontend state. FastAPI verifies sessions and grants
 access to protected backend resources. The Vercel rewrites serve the Vite app
 when the existing client-side routes are opened directly.

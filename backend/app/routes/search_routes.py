@@ -4,9 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import get_db
+from app.database import get_read_db
 from app.schemas.search_schema import (
     CategoryListResponse,
+    MarketplaceSort,
     ServiceSearchResponse,
     ProviderListResponse,
     ProviderProfileResponse,
@@ -25,7 +26,7 @@ router = APIRouter(
 
 
 @router.get("/categories", response_model=CategoryListResponse)
-async def list_categories(db: AsyncSession = Depends(get_db)):
+async def list_categories(db: AsyncSession = Depends(get_read_db)):
     return await get_categories(db)
 
 
@@ -37,9 +38,13 @@ async def search_marketplace_services(
     service_name: str | None = Query(default=None, description="Filter by service name"),
     min_price: float | None = Query(default=None, ge=0, description="Minimum service price"),
     max_price: float | None = Query(default=None, ge=0, description="Maximum service price"),
+    latitude: float | None = Query(default=None, ge=-90, le=90),
+    longitude: float | None = Query(default=None, ge=-180, le=180),
+    radius_km: float = Query(default=10, gt=0, le=500),
+    sort: MarketplaceSort = "recommended",
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ):
     return await search_services(
         db=db,
@@ -49,6 +54,10 @@ async def search_marketplace_services(
         service_name=service_name,
         min_price=min_price,
         max_price=max_price,
+        sort=sort,
+        latitude=latitude,
+        longitude=longitude,
+        radius_km=radius_km,
         limit=limit,
         offset=offset,
     )
@@ -64,9 +73,10 @@ async def list_and_filter_providers(
     latitude: float | None = Query(default=None, ge=-90, le=90),
     longitude: float | None = Query(default=None, ge=-180, le=180),
     radius_km: float = Query(default=10, gt=0, le=500),
+    sort: MarketplaceSort = "recommended",
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ):
     return await filter_providers(
         db=db,
@@ -75,11 +85,12 @@ async def list_and_filter_providers(
         service_name=service_name,
         min_price=min_price,
         max_price=max_price,
-        limit=limit,
-        offset=offset,
-	latitude=latitude,
+        sort=sort,
+        latitude=latitude,
         longitude=longitude,
         radius_km=radius_km,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -87,7 +98,7 @@ async def list_and_filter_providers(
 async def provider_profile_detail(
     request: Request,
     provider_id: UUID,
-    db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_read_db),
 ):
     return await get_provider_profile(
         request=request,

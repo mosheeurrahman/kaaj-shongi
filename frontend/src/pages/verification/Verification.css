@@ -1,0 +1,94 @@
+.verification-page {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.verification-page :is(p, h4, h1) {
+  margin: 0;
+}
+
+.verification-page h1 {
+  font-size: var(--page-title-size);
+}
+
+.verification-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: stretch;
+}
+
+.verification-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.9rem;
+}
+
+.verification-checklist {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--color-text-secondary);
+}
+
+.verification-page :is(select, input[type="file"]) {
+  display: block;
+  max-inline-size: 100%;
+  padding: 0.65rem;
+  margin-top: 0.35rem;
+  border: 1px solid var(--color-border-booking-control);
+  border-radius: var(--radius-button);
+  background: var(--color-surface-upload);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.verification-document {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 65vh;
+  margin-top: 1rem;
+  object-fit: contain;
+}
+
+.verification-page :is(details, .verification-row) {
+  border-block-start: 1px solid var(--color-border-booking-divider);
+  padding-block-start: 0.85rem;
+}
+
+.verification-page label {
+  min-inline-size: 0;
+  font-weight: 600;
+}
+
+.verification-page input[type="file"] {
+  inline-size: 100%;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.verification-page ::file-selector-button {
+  margin-inline-end: 0.75rem;
+  padding: 0.45rem 0.7rem;
+  border: 0;
+  border-radius: var(--radius-button);
+  color: var(--color-brand-dark);
+  background: var(--color-highlight);
+  font: inherit;
+  cursor: pointer;
+}
+
+.verification-page summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.verification-page details[open] summary {
+  margin-block-end: 0.85rem;
+}
+
+.verification-page .admin-button {
+  justify-self: start;
+}

@@ -1,16 +1,13 @@
-
 import { useCallback, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
-import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
-import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
+import BookingListCard from "../../components/bookings/BookingListCard.jsx";
 import CustomerBookingActions from "../../components/bookings/CustomerBookingActions.jsx";
 import BookingRequestError from "../../components/bookings/BookingRequestError.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
 import { getCustomerBookings } from "../../services/schedulingService.js";
-import { bookingStatusLabel, formatBookingAmount, formatBookingTime } from "../../utils/bookingFormatting.js";
 import { isBookingAccessError } from "../../utils/bookingAccess.js";
 import "./CustomerBookingsPage.css";
 
@@ -18,76 +15,17 @@ function CustomerBookingCard({ booking, search, isRefreshing, returnFocusRef, on
   const status = booking.status?.toLowerCase() || "unknown";
 
   return (
-    <article className="customer-booking-card">
-      <div className="customer-booking-card__header">
-        <div>
-          <span className="customer-booking-card__label">
-            Service provider
-          </span>
-          <h3>{booking.provider_name || "Provider"}</h3>
-        </div>
-
-        <span className={`booking-status booking-status--${status}`}>
-          {bookingStatusLabel(status)}
-        </span>
-      </div>
-
-      <div className="customer-booking-card__appointment">
-        <span>Appointment</span>
-        <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
-      </div>
-
-      <div className="customer-booking-card__services">
-        <h4>Booked services</h4>
-
-        {booking.services?.map((service) => (
-          <div
-            className="customer-booking-card__service"
-            key={service.service_id}
-          >
-            <span>{service.service_name || "Service"}</span>
-            <BookingServicePrice
-              perSlot={service.agreed_price}
-              slotCount={booking.slot_count}
-              total={service.service_total}
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="customer-booking-card__footer">
-        <div>
-          <span className="customer-booking-card__label">
-            Booking total
-          </span>
-          <strong className="customer-booking-card__total">
-            {formatBookingAmount(booking.final_total ?? booking.total_amount)}
-          </strong>
-        </div>
-
-        <span className="customer-booking-card__date">
-          Requested {formatBookingTime(booking.created_at)}
-        </span>
-      </div>
-
-      <div className="customer-booking-card__actions">
-        <Link
-          to={{ pathname: `${bookingPaths.customer}/${booking.booking_id}`, search }}
-          className="customer-booking-card__details-button"
-        >
-          View Details →
-        </Link>
-
-        <CustomerBookingActions
-          bookingId={booking.booking_id}
-          status={status}
-          disabled={isRefreshing}
-          returnFocusRef={returnFocusRef}
-          onResult={onBookingResult}
-          onAccessDenied={onAccessDenied}
-        />
-      </div>
-    </article>
+    <BookingListCard booking={booking} contactLabel="Service provider" contactName={booking.provider_name || "Provider"}
+      to={{ pathname: `${bookingPaths.customer}/${booking.booking_id}`, search }}>
+      <CustomerBookingActions
+        bookingId={booking.booking_id}
+        status={status}
+        disabled={isRefreshing}
+        returnFocusRef={returnFocusRef}
+        onResult={onBookingResult}
+        onAccessDenied={onAccessDenied}
+      />
+    </BookingListCard>
   );
 }
 
@@ -142,7 +80,7 @@ export default function CustomerBookingsPage() {
 
   if (isLoading && bookings.length === 0) {
     return (
-      <main className="customer-bookings-page">
+      <main className="booking-list-page">
         <p role="status">Loading your bookings...</p>
       </main>
     );
@@ -150,7 +88,7 @@ export default function CustomerBookingsPage() {
 
   if (error) {
     return (
-      <main className="customer-bookings-page">
+      <main className="booking-list-page">
         <h1>My Bookings</h1>
         <BookingRequestError
           error={error}
@@ -162,7 +100,7 @@ export default function CustomerBookingsPage() {
   }
 
   return (
-    <main className="customer-bookings-page">
+    <main className="booking-list-page">
       <div className="customer-bookings-heading">
         <h1 ref={bookingsHeading} tabIndex={-1}>
           My Bookings
@@ -172,19 +110,19 @@ export default function CustomerBookingsPage() {
 
       <BookingActionNotice notice={notice} />
 
-      <section className="customer-bookings-section">
+      <section className="booking-management__panel">
         <div className="customer-bookings-section__heading">
           <h2>Current Bookings</h2>
           <span>{currentBookings.length}</span>
         </div>
 
         {currentBookings.length === 0 ? (
-          <div className="customer-bookings-empty">
+          <div className="booking-list-empty">
             <h3>No current bookings</h3>
             <p>Your active booking requests will appear here.</p>
           </div>
         ) : (
-          <div className="customer-bookings-list">
+          <div className="booking-management__list">
             {currentBookings.map((booking) => (
               <CustomerBookingCard
                 key={booking.booking_id}
@@ -200,21 +138,21 @@ export default function CustomerBookingsPage() {
         )}
       </section>
 
-      <section className="customer-bookings-section">
+      <section className="booking-management__panel">
         <div className="customer-bookings-section__heading">
           <h2>Previous Bookings</h2>
           <span>{previousBookings.length}</span>
         </div>
 
         {previousBookings.length === 0 ? (
-          <div className="customer-bookings-empty">
+          <div className="booking-list-empty">
             <h3>No previous bookings</h3>
             <p>
               Completed, declined, and cancelled bookings will appear here.
             </p>
           </div>
         ) : (
-          <div className="customer-bookings-list">
+          <div className="booking-management__list">
             {previousBookings.map((booking) => (
               <CustomerBookingCard
                 key={booking.booking_id}

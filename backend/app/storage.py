@@ -1,5 +1,8 @@
+from io import BytesIO
+
 import httpx
 from fastapi import HTTPException, UploadFile
+from PIL import Image
 from supabase import acreate_client, AsyncClientOptions
 
 from app.storage_config import storage_settings
@@ -41,6 +44,20 @@ async def validate_problem_images(files: list[UploadFile]) -> list[tuple[bytes, 
             raise HTTPException(400, "Image content does not match its file type")
         validated.append((content, content_type, extension))
     return validated
+
+
+def validate_still_image(content, mime):
+    # File signatures alone do not establish that the entire image decodes.
+    try:
+        with Image.open(BytesIO(content), formats=["PNG", "JPEG", "WEBP"]) as image:
+            if (image.width * image.height > 25_000_000 or image.get_format_mimetype() != mime
+                    or getattr(image, "is_animated", False)):
+                raise ValueError
+            image.verify()
+        with Image.open(BytesIO(content)) as image:
+            image.load()
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(400, "Use a valid, still JPEG, PNG or WebP image up to 25 megapixels.") from None
 
 
 async def sign_problem_image(bucket, path: str) -> str:

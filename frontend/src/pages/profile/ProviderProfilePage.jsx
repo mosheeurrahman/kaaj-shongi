@@ -1,3 +1,4 @@
+import { useOutletContext } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
   getJson,
@@ -41,36 +42,17 @@ export default function ProviderProfilePage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  async function loadProfile() {
-    if (!account?.id) return;
-
-    const data = await getJson(
-      `/api/marketplace/providers/${account.id}`
-    );
-
-    setProfile(data);
-
-    setForm({
-      name: data.name || "",
-      email: data.email || "",
-      phone_no: data.phone_no || "",
-      address: data.address || "",
-      bio: data.bio || "",
-    });
-  }
+  const updateIdentity = useOutletContext();
+  useEffect(() => {
+    if (profile) updateIdentity(profile);
+  }, [profile, updateIdentity]);
 
   useEffect(() => {
-    if (!account?.id || account.role !== "provider") {
-      setIsLoading(false);
-      return;
-    }
+    if (!account?.id || account.role !== "provider") return;
 
     let isCurrent = true;
 
     async function fetchProfile() {
-      setIsLoading(true);
-      setError("");
-
       try {
         const data = await getJson(
           `/api/marketplace/providers/${account.id}`
@@ -179,10 +161,10 @@ export default function ProviderProfilePage() {
       );
 
       setProfile((previous) => ({
-  ...previous,
-  ...updatedProfile,
-  profile_pic_path: previous.profile_pic_path,
-}));
+        ...previous,
+        ...updatedProfile,
+        profile_pic_path: previous.profile_pic_path,
+      }));
 
       setForm({
         name: updatedProfile.name || "",

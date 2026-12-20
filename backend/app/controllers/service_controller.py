@@ -396,12 +396,13 @@ async def get_service_details(
             s.included_details,
             s.excluded_details,
             s.active,
-            p.name AS provider_name,
+            p.name AS provider_name, m.is_verified,
             p.phone_no AS provider_phone,
             p.address AS provider_address,
             c.name AS category_name
         FROM services s
         JOIN providers p ON s.provider_id = p.id
+        JOIN provider_verification_metrics m ON m.provider_id = p.id
         JOIN categories c ON s.category_id = c.id
         WHERE s.service_id = :service_id
           AND s.active = TRUE

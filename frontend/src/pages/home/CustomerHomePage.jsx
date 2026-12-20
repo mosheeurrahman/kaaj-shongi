@@ -1,15 +1,68 @@
 /* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
 
-import { useEffect, useState } from "react";
+import { formatBookingAmount } from "../../utils/bookingFormatting.js";
+import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
+import VerifiedBadge from "../../components/VerifiedBadge.jsx";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { getMarketplaceCategories } from "../../services/marketplaceService.js";
 import { getJson } from "../../services/api.js";
+import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
+import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
+import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import "../search/MarketplaceSearchPage.css";
+import "../../components/discovery/ProviderDiscovery.css";
 import "./CustomerHomePage.css";
 
 const PAGE_SIZE = 5;
 
-function formatPrice(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? `৳${num.toFixed(0)}` : "N/A";
+function ProviderCards({ providers }) {
+  return (
+    <ul className="chp-grid">
+      {providers.map((prov) => (
+        <li key={prov.id}>
+          <Link
+            to={`/customer/providers/${encodeURIComponent(prov.id)}`}
+            className="chp-card chp-card--link"
+          >
+            <strong className="chp-card__title">{prov.name}{prov.is_verified && <VerifiedBadge />}</strong>
+            <span className="chp-card__desc">{prov.address || "Address unavailable"}</span>
+            {Number.isFinite(prov.distance_km) && <span>{prov.distance_km} km away</span>}
+            {prov.average_rating > 0 && <span>★ {prov.average_rating.toFixed(2)}</span>}
+            <span className="chp-badge">
+              {prov.service_count} {prov.service_count === 1 ? "service" : "services"}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NearbyRecommendations() {
+  const discovery = useDiscoveryLocation();
+  const [radiusKm, setRadiusKm] = useState(10);
+  const location = discovery.isLocationFilterEnabled ? discovery.location : null;
+  const load = useCallback((signal) => {
+    const params = new URLSearchParams({
+      latitude: location.latitude, longitude: location.longitude, radius_km: radiusKm, limit: PAGE_SIZE,
+    });
+    return getJson(`/api/marketplace/providers?${params}`, { signal });
+  }, [location, radiusKm]);
+  const { data, isLoading, error, retry } = useBookingRequest(location ? load : null, { refreshIntervalMs: 60000 });
+
+  return (
+    <section className="chp-section" aria-labelledby="nearby-heading">
+      <div className="chp-section__head"><h2 id="nearby-heading">Top five providers near you</h2></div>
+      <DiscoveryLocationControls discoveryLocation={discovery} radiusKm={radiusKm} onRadiusChange={setRadiusKm} />
+      {!location && <p className="chp-status">Select a location and enable distance filtering for recommendations.</p>}
+      {isLoading && <p role="status">Finding nearby providers…</p>}
+      {error && <p className="chp-error" role="alert">Could not load recommendations. <button type="button"
+        className="chp-btn chp-btn--outline" onClick={retry}>Retry</button></p>}
+      {data?.providers.length === 0 && <p role="status">No providers found within {radiusKm} km.</p>}
+      {data?.providers.length > 0 && <ProviderCards providers={data.providers} />}
+    </section>
+  );
 }
 
 export default function CustomerHomePage() {
@@ -36,8 +89,8 @@ export default function CustomerHomePage() {
     async function loadCategories() {
       setCategoryStatus("loading");
       try {
-        const data = await getJson("/api/marketplace/categories", { signal: controller.signal });
-        setCategories(Array.isArray(data?.categories) ? data.categories : []);
+        const data = await getMarketplaceCategories(controller.signal);
+        setCategories(data);
         setCategoryStatus("loaded");
       } catch (err) {
         if (err.name !== "AbortError") setCategoryStatus("error");
@@ -55,8 +108,8 @@ export default function CustomerHomePage() {
       offset: String(servicePage * PAGE_SIZE),
     });
 
-    async function loadServices() {
-      setServiceStatus("loading");
+    async function loadServices(refreshing = false) {
+      if (!refreshing) setServiceStatus("loading");
       try {
         const data = await getJson(`/api/marketplace/services/search?${params}`, {
           signal: controller.signal,
@@ -70,8 +123,11 @@ export default function CustomerHomePage() {
       }
     }
 
-    loadServices();
-    return () => controller.abort();
+    const stop = refreshMarketplace(loadServices);
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [servicePage]);
 
   useEffect(() => {
@@ -81,8 +137,8 @@ export default function CustomerHomePage() {
       offset: String(providerPage * PAGE_SIZE),
     });
 
-    async function loadProviders() {
-      setProviderStatus("loading");
+    async function loadProviders(refreshing = false) {
+      if (!refreshing) setProviderStatus("loading");
       try {
         const data = await getJson(`/api/marketplace/providers?${params}`, {
           signal: controller.signal,
@@ -96,14 +152,17 @@ export default function CustomerHomePage() {
       }
     }
 
-    loadProviders();
-    return () => controller.abort();
+    const stop = refreshMarketplace(loadProviders);
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [providerPage]);
 
   function handleQuickSearch(e) {
     e.preventDefault();
     const trimmed = keyword.trim();
-    navigate(trimmed ? `/search?keyword=${encodeURIComponent(trimmed)}` : "/search");
+    navigate(trimmed ? `/customer/search?keyword=${encodeURIComponent(trimmed)}` : "/customer/search");
   }
 
   const categoryOffset = categoryPage * PAGE_SIZE;
@@ -172,7 +231,7 @@ export default function CustomerHomePage() {
             {visibleCategories.map((cat) => (
               <li key={cat.id}>
                 <Link
-                  to={`/search?category_id=${encodeURIComponent(cat.id)}`}
+                  to={`/customer/search?category_id=${encodeURIComponent(cat.id)}`}
                   className="chp-card chp-card--link"
                 >
                   <strong className="chp-card__title">{cat.name}</strong>
@@ -186,6 +245,8 @@ export default function CustomerHomePage() {
           </ul>
         )}
       </section>
+
+      <NearbyRecommendations />
 
       <section className="chp-section" aria-labelledby="chp-services-title">
         <div className="chp-section__head">
@@ -218,17 +279,17 @@ export default function CustomerHomePage() {
             {services.map((svc) => (
               <li key={svc.service_id}>
                 <div className="chp-card">
-                  <Link to={`/services/${encodeURIComponent(svc.service_id)}`} className="chp-card__main">
+                  <Link to={`/customer/services/${encodeURIComponent(svc.service_id)}`} className="chp-card__main">
                     <span className="chp-badge">{svc.category_name}</span>
                     <strong className="chp-card__title">{svc.service_name}</strong>
-                    <span className="chp-card__price">{formatPrice(svc.price)}</span>
+                    <span className="chp-card__price">{formatBookingAmount(svc.price)}</span>
                   </Link>
                   <div className="chp-card__footer">
                     <Link
-                      to={`/providers/${encodeURIComponent(svc.provider_id)}`}
+                      to={`/customer/providers/${encodeURIComponent(svc.provider_id)}`}
                       className="chp-provider-link"
                     >
-                      {svc.provider_name}
+                      {svc.provider_name}{svc.is_verified && <VerifiedBadge />}
                     </Link>
                   </div>
                 </div>
@@ -265,22 +326,7 @@ export default function CustomerHomePage() {
         {providerStatus === "loading" && <p className="chp-status" role="status">Loading providers...</p>}
         {providerStatus === "error" && <p className="chp-error" role="alert">Could not load providers.</p>}
         {providerStatus === "loaded" && (
-          <ul className="chp-grid">
-            {providers.map((prov) => (
-              <li key={prov.id}>
-                <Link
-                  to={`/providers/${encodeURIComponent(prov.id)}`}
-                  className="chp-card chp-card--link"
-                >
-                  <strong className="chp-card__title">{prov.name}</strong>
-                  <span className="chp-card__desc">{prov.address || "Dhaka, Bangladesh"}</span>
-                  <span className="chp-badge">
-                    {prov.service_count} {prov.service_count === 1 ? "service" : "services"}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <ProviderCards providers={providers} />
         )}
       </section>
     </div>

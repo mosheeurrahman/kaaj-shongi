@@ -1,10 +1,10 @@
 
 .create-service-page {
   width: 100%;
-  max-width: 850px;
+  max-width: 53rem;
   margin: 0 auto;
-  padding: 2.5rem;
-  box-sizing: border-box;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
 }
 
 .create-service-page > a {
@@ -21,11 +21,11 @@
 .create-service-page h1 {
   margin: 1.5rem 0 0.5rem;
   color: var(--color-text-primary);
-  font-size: 2rem;
+  font-size: var(--page-title-size);
 }
 
 .create-service-page > p {
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   color: var(--color-text-secondary);
 }
 
@@ -75,7 +75,7 @@
   margin-top: 1.5rem;
   padding: 1.5rem;
   border: 1px dashed var(--color-border-upload);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--color-surface-upload);
 }
 
@@ -107,7 +107,7 @@
 
 .portfolio-upload__previews {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr));
   gap: 1rem;
   margin-top: 1.25rem;
 }
@@ -180,16 +180,8 @@
 }
 
 @media (max-width: 600px) {
-  .create-service-page {
-    padding: 1.25rem;
-  }
-
   .create-service-page form {
     padding: 1.25rem;
-  }
-
-  .create-service-page h1 {
-    font-size: 1.65rem;
   }
 
   .portfolio-upload {

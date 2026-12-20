@@ -27,7 +27,8 @@ export default function CustomerBookingRefunds({ summary, accessToken, onPayment
   const labelId = useId();
   const load = useCallback((signal) => getBookingRefundRequests(bookingId, signal), [bookingId]);
   const { data, error, isLoading, retry } = useBookingRequest(load, {
-    refreshKey: accessToken, keepData: true,
+    refreshKey: `${accessToken}:${summary.booking_status}:${summary.payment_status}`, keepData: true,
+    refreshIntervalMs: summary.booking_status === "awaiting_otp" ? 30000 : 0,
   });
   const requests = data ?? [];
   if (!error && !requests.length) return null;
