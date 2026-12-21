@@ -36,3 +36,22 @@ export function getServiceDetails(serviceId, signal) {
 export function getServicePortfolio(serviceId) {
   return getJson(`/api/services/${serviceId}/portfolio`);
 }
+
+export async function loadBookingSelection(serviceId, providerId, extraIds, signal) {
+  if (!providerId && !extraIds.length) {
+    const service = await getServiceDetails(serviceId, signal);
+    return { id: service.provider_id, name: service.provider_name, selected: [service] };
+  }
+
+  const ids = [serviceId, ...extraIds];
+  if (!providerId || new Set(ids).size !== ids.length) {
+    throw new Error("Select distinct services from one provider.");
+  }
+  const profile = await getProviderProfile(providerId, signal);
+  const available = new Map(profile.services.map((service) => [service.service_id, service]));
+  const selected = ids.map((id) => available.get(id));
+  if (profile.id !== providerId || selected.some((service) => !service)) {
+    throw new Error("Some services are unavailable from this provider. Please select services again.");
+  }
+  return { id: profile.id, name: profile.name, selected };
+}

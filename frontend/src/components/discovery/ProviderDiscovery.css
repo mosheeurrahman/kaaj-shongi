@@ -1,14 +1,26 @@
 .discovery-location {
-  display: grid;
-  gap: 1rem;
+  border-top: 1px solid var(--color-border);
   min-inline-size: 0;
-  border-inline-start: 4px solid var(--color-secondary);
+  margin-block-start: 1rem;
+  font-size: .9rem;
 }
 
-.discovery-location h2 {
-  margin: 0;
-  color: var(--color-text-primary);
-  font-size: 1.125rem;
+.discovery-location summary {
+  padding-block-start: .9rem;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+}
+
+.discovery-location summary strong {
+  display: inline-block;
+  margin-inline-start: .75rem;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: .2rem;
+}
+
+.discovery-location[open] > :not(summary) {
+  margin-block-start: .875rem;
 }
 
 .discovery-location [role="status"] {

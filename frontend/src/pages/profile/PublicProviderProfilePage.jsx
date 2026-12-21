@@ -8,7 +8,13 @@ import "./PublicProviderProfilePage.css";
 
 export default function PublicProviderProfilePage() {
   const { providerId } = useParams();
+  return <ProviderProfile key={providerId} providerId={providerId} />;
+}
+
+function ProviderProfile({ providerId }) {
   const navigate = useNavigate();
+  const [selected, setSelected] = useState([]);
+
 
   const [profile, setProfile] = useState(null);
   const [status, setStatus] = useState("loading");
@@ -22,6 +28,8 @@ export default function PublicProviderProfilePage() {
       setError("");
       try {
         const data = await getProviderProfile(providerId, controller.signal);
+        if (controller.signal.aborted) return;
+        setSelected((ids) => ids.filter((id) => data.services.some((item) => item.service_id === id)));
         setProfile(data);
         setStatus("loaded");
       } catch (err) {
@@ -38,6 +46,17 @@ export default function PublicProviderProfilePage() {
       controller.abort();
     };
   }, [providerId]);
+
+  function toggleService(id) {
+    setSelected((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]);
+  }
+
+  function proceed() {
+    if (!selected.length) return;
+    const params = new URLSearchParams({ provider: profile.id });
+    for (const id of selected.slice(1)) params.append("service", id);
+    navigate(`/customer/services/${selected[0]}/book?${params}`);
+  }
 
   const initials = profile?.name
     ? profile.name
@@ -75,6 +94,7 @@ export default function PublicProviderProfilePage() {
             )}
             <div className="ppp-info">
               <h1>{profile.name}{profile.is_verified && <VerifiedBadge />}</h1>
+              {profile.average_rating > 0 && <strong>★ {profile.average_rating.toFixed(2)}</strong>}
               <p className="ppp-bio">{profile.bio || "Trusted local service provider on KaajShongi."}</p>
               <dl className="ppp-meta">
                 <div>
@@ -99,6 +119,12 @@ export default function PublicProviderProfilePage() {
 
           <section className="ppp-services">
             <h2>Services offered ({profile.services?.length || 0})</h2>
+            <div className="ppp-selection">
+              <strong aria-live="polite">{selected.length} selected</strong>
+              <button className="ppp-primary-link" type="button" onClick={proceed} disabled={!selected.length}>
+                Proceed to Booking
+              </button>
+            </div>
             {!profile.services?.length ? (
               <p className="ppp-status">No active services listed by this provider yet.</p>
             ) : (
@@ -121,6 +147,11 @@ export default function PublicProviderProfilePage() {
                         <strong>Excluded:</strong> {svc.excluded_details}
                       </p>
                     )}
+                    <label className="ppp-select">
+                      <input type="checkbox" checked={selected.includes(svc.service_id)}
+                        onChange={() => toggleService(svc.service_id)} aria-label={`Select ${svc.service_name}`} />
+                      Select service
+                    </label>
                     <div className="ppp-card-footer">
                       <Link
                         to={`/customer/services/${encodeURIComponent(svc.service_id)}`}

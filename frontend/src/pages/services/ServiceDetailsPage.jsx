@@ -3,7 +3,7 @@ import { formatBookingAmount } from "../../utils/bookingFormatting.js";
 import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
 import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { getServiceDetails, getServicePortfolio } from "../../services/marketplaceService.js";
 import { getProviderService } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
@@ -16,12 +16,15 @@ export default function ServiceDetailsPage() {
 
   const isProviderView = account?.role === "provider";
 
-  const landingPath = getLandingPath(account?.role) ?? "/";
-  const backLabel = landingPath === landingPaths.customer
-    ? "Back to Home"
-    : landingPath === landingPaths.provider
-      ? "Back to Dashboard"
-      : "Back";
+  const { state } = useLocation();
+  const fromSearch = account?.role === "customer" && typeof state?.searchReturn === "string";
+  const landingPath = fromSearch
+    ? { pathname: "/customer/search", search: state.searchReturn }
+    : getLandingPath(account?.role) ?? "/";
+  let backLabel = "Back";
+  if (fromSearch) backLabel = "Back to search";
+  else if (landingPath === landingPaths.customer) backLabel = "Back to Home";
+  else if (landingPath === landingPaths.provider) backLabel = "Back to Dashboard";
 
   const [service, setService] = useState(null);
   const [portfolio, setPortfolio] = useState([]);
@@ -95,7 +98,7 @@ export default function ServiceDetailsPage() {
     return (
       <main className="service-details-page">
         <p className="service-details-error" role="alert">{error}</p>
-        <Link to={landingPath} className="service-details-back">
+        <Link to={landingPath} replace={fromSearch} className="service-details-back">
           {backLabel}
         </Link>
       </main>
@@ -106,7 +109,7 @@ export default function ServiceDetailsPage() {
 
   return (
     <main className="service-details-page">
-      <Link to={landingPath} className="service-details-back">
+      <Link to={landingPath} replace={fromSearch} className="service-details-back">
         ← {backLabel}
       </Link>
 

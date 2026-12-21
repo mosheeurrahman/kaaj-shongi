@@ -19,8 +19,8 @@ export function getProviderDailySchedule(date, signal) {
   return getJson(`/api/booking-requests/schedule?${params}`, { authenticated: true, signal });
 }
 
-export function getBookingQuote(serviceId, slots, signal) {
-  const body = { service_ids: [serviceId] };
+export function getBookingQuote(serviceIds, slots, signal) {
+  const body = { service_ids: serviceIds };
   if (slots.length) body.slot_numbers = slots;
   return postJson(`${bookingsPath}/quote`, body, { authenticated: true, signal });
 }
