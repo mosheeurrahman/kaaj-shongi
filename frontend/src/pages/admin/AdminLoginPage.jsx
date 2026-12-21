@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { useAdminAuth } from "../../context/AdminAuthContext.js";
+import { useAuth } from "../../hooks/useAuth.js";
 import "../auth/AuthPages.css";
 import "./AdminLoginPage.css";
 
 export default function AdminLoginPage() {
-  const { login } = useAdminAuth();
+  const { login } = useAuth();
   const pending = useRef(false);
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -19,7 +19,7 @@ export default function AdminLoginPage() {
     setLoading(true);
     setError("");
     try {
-      await login(credentials);
+      await login("admin", credentials);
     } catch (failure) {
       setError(failure.status === 401 || failure.status === 403
         ? "Invalid admin email or password."

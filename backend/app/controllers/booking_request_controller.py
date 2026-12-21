@@ -1,10 +1,11 @@
-﻿from fastapi import HTTPException
+from fastapi import HTTPException
 
 from app.schemas.booking_request_schema import CompletionOtpAction
 from app.services import booking_completion_service as completion
 from app.services import booking_dispute_service as disputes
 from app.services import booking_request_service as service
 from app.services import otp_service
+from app.services.booking_progress_stream import stream_booking_progress
 
 
 async def get_booking_requests(account, status, page, limit):
@@ -112,3 +113,11 @@ async def cancel_booking(booking_id, account, reason):
 
 async def get_cancellation_eligibility(booking_id, account):
     return await service.get_cancellation_eligibility(booking_id, account)
+
+
+async def booking_progress_stream(websocket, booking_id):
+    await stream_booking_progress(websocket, booking_id)
+
+
+async def get_active_provider_bookings(account, page, limit):
+    return await service.get_active_provider_bookings(account, page, limit)

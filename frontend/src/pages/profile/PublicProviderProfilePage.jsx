@@ -1,11 +1,9 @@
-/* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
-
 import { formatBookingAmount } from "../../utils/bookingFormatting.js";
 import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
 import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getJson } from "../../services/api.js";
+import { getProviderProfile } from "../../services/marketplaceService.js";
 import "./PublicProviderProfilePage.css";
 
 export default function PublicProviderProfilePage() {
@@ -23,9 +21,7 @@ export default function PublicProviderProfilePage() {
       if (!refreshing) setStatus("loading");
       setError("");
       try {
-        const data = await getJson(`/api/marketplace/providers/${encodeURIComponent(providerId)}`, {
-          signal: controller.signal,
-        });
+        const data = await getProviderProfile(providerId, controller.signal);
         setProfile(data);
         setStatus("loaded");
       } catch (err) {

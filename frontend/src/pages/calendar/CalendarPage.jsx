@@ -1,5 +1,3 @@
-/* Feature 2.1: Calendar Synchronization — Member 4 (Fuad) */
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
@@ -95,27 +93,23 @@ export default function CalendarPage() {
     setError(error.message || fallback);
   }, []);
 
-  const loadCalendarData = useCallback(
-    async (signal) => {
-      try {
-        const [statusRes, apptsRes] = await Promise.all([
-          fetchCalendarStatus(signal),
-          fetchPersonalAppointments({ month: monthParam, includePast, signal }),
-        ]);
-        if (signal?.aborted) return;
-        setCalStatus(statusRes);
-        setAppointments(Array.isArray(apptsRes?.appointments) ? apptsRes.appointments : []);
-        setError("");
-      } catch (err) {
-        if (!signal?.aborted && err.name !== "AbortError") {
-          showCalendarError(err, "Failed to load calendar data.");
-        }
-      } finally {
-        if (!signal?.aborted) setLoading(false);
+  const loadCalendarData = useCallback((signal) => {
+    return Promise.all([
+      fetchCalendarStatus(signal),
+      fetchPersonalAppointments({ month: monthParam, includePast, signal }),
+    ]).then(([status, data]) => {
+      if (signal?.aborted) return;
+      setCalStatus(status);
+      setAppointments(Array.isArray(data?.appointments) ? data.appointments : []);
+      setError("");
+    }).catch((err) => {
+      if (!signal?.aborted && err.name !== "AbortError") {
+        showCalendarError(err, "Failed to load calendar data.");
       }
-    },
-    [monthParam, includePast, showCalendarError]
-  );
+    }).finally(() => {
+      if (!signal?.aborted) setLoading(false);
+    });
+  }, [monthParam, includePast, showCalendarError]);
 
   useEffect(() => {
     const controller = new AbortController();

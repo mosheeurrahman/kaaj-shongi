@@ -1,5 +1,3 @@
-# Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad)
-
 from uuid import UUID
 from fastapi import UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,3 +36,7 @@ async def post_attachment_message(
     return await chat_service.send_attachment_message(
         conversation_id, current_user, body_text, files, db, supabase
     )
+
+
+async def chat_websocket(websocket, conversation_id):
+    await chat_service.handle_chat_websocket(websocket, conversation_id)

@@ -15,7 +15,6 @@ from app.schemas.service_schema import (
 from app.controllers.service_controller import (
     create_service,
     list_services,
-    get_service,
     get_service_details,
     update_service,
     delete_service,
@@ -56,13 +55,7 @@ async def get_service_details_endpoint(
     service_id: UUID,
     db: AsyncSession = Depends(get_db),
 ):
-    service = await get_service_details(db, service_id)
-
-    if service is None:
-        from fastapi import HTTPException
-        raise HTTPException(404, "Service not found")
-
-    return service
+    return await get_service_details(db, service_id)
 
 
 @router.put(

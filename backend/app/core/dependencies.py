@@ -1,9 +1,10 @@
 import asyncio
+import json
 from datetime import datetime, timezone
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,6 +14,24 @@ from app.core.security import ADMIN_ROLES, MEMBER_ROLES, SESSION_OWNER_COLUMNS, 
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+AUTH_TIMEOUT_SECONDS = 5
+MAX_AUTH_MESSAGE_LENGTH = 4096
+
+
+async def receive_access_token(websocket: WebSocket) -> str:
+    message = await asyncio.wait_for(websocket.receive(), timeout=AUTH_TIMEOUT_SECONDS)
+    if message["type"] == "websocket.disconnect":
+        raise WebSocketDisconnect()
+    raw = message.get("text")
+    if raw is None or len(raw) > MAX_AUTH_MESSAGE_LENGTH:
+        raise ValueError("Invalid authentication message.")
+    payload = json.loads(raw)
+    if not isinstance(payload, dict) or payload.get("type") != "authenticate":
+        raise ValueError("Invalid authentication message.")
+    token = payload.get("access_token")
+    if not isinstance(token, str) or not token:
+        raise ValueError("Invalid access token.")
+    return token
 
 
 async def auth_deadline():

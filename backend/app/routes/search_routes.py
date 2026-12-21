@@ -1,5 +1,3 @@
-# Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
-
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession

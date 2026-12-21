@@ -1,5 +1,3 @@
-# Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
-
 import logging
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone

@@ -1,5 +1,3 @@
-# Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
-
 from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,6 +50,3 @@ async def sync_all(current_user: dict, db: AsyncSession) -> dict:
     return await calendar_sync_service.sync_all_for_user(
         current_user["role"], current_user["user_id"], db
     )
-
-
-sync_all_accepted = sync_all

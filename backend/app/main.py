@@ -1,15 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager, suppress
 
-from app.invoice_pdf_worker import run_worker
-
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.invoice_pdf_worker import run_worker
 from app.routes import router
 from app.storage import create_supabase_client
-import httpx
 
 
 @asynccontextmanager
@@ -41,5 +40,4 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=["Retry-After", "Content-Disposition"],
 )
-
 app.include_router(router)

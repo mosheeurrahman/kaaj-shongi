@@ -1,12 +1,9 @@
-/* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
-
 import { formatBookingAmount } from "../../utils/bookingFormatting.js";
-import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
+import { useMarketplacePage } from "../../hooks/useMarketplacePage.js";
 import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getMarketplaceCategories } from "../../services/marketplaceService.js";
-import { getJson } from "../../services/api.js";
+import { getMarketplaceCategories, searchMarketplace } from "../../services/marketplaceService.js";
 import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
 import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
@@ -47,7 +44,7 @@ function NearbyRecommendations() {
     const params = new URLSearchParams({
       latitude: location.latitude, longitude: location.longitude, radius_km: radiusKm, limit: PAGE_SIZE,
     });
-    return getJson(`/api/marketplace/providers?${params}`, { signal });
+    return searchMarketplace("providers", params, signal);
   }, [location, radiusKm]);
   const { data, isLoading, error, retry } = useBookingRequest(location ? load : null, { refreshIntervalMs: 60000 });
 
@@ -73,15 +70,12 @@ export default function CustomerHomePage() {
   const [categoryPage, setCategoryPage] = useState(0);
   const [categoryStatus, setCategoryStatus] = useState("loading");
 
-  const [services, setServices] = useState([]);
   const [servicePage, setServicePage] = useState(0);
-  const [serviceHasNext, setServiceHasNext] = useState(false);
-  const [serviceStatus, setServiceStatus] = useState("loading");
-
-  const [providers, setProviders] = useState([]);
   const [providerPage, setProviderPage] = useState(0);
-  const [providerHasNext, setProviderHasNext] = useState(false);
-  const [providerStatus, setProviderStatus] = useState("loading");
+  const { items: services, status: serviceStatus, hasNext: serviceHasNext } =
+    useMarketplacePage("services", PAGE_SIZE, servicePage * PAGE_SIZE);
+  const { items: providers, status: providerStatus, hasNext: providerHasNext } =
+    useMarketplacePage("providers", PAGE_SIZE, providerPage * PAGE_SIZE);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -100,64 +94,6 @@ export default function CustomerHomePage() {
     loadCategories();
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE + 1),
-      offset: String(servicePage * PAGE_SIZE),
-    });
-
-    async function loadServices(refreshing = false) {
-      if (!refreshing) setServiceStatus("loading");
-      try {
-        const data = await getJson(`/api/marketplace/services/search?${params}`, {
-          signal: controller.signal,
-        });
-        const list = Array.isArray(data?.services) ? data.services : [];
-        setServices(list.slice(0, PAGE_SIZE));
-        setServiceHasNext(list.length > PAGE_SIZE);
-        setServiceStatus("loaded");
-      } catch (err) {
-        if (err.name !== "AbortError") setServiceStatus("error");
-      }
-    }
-
-    const stop = refreshMarketplace(loadServices);
-    return () => {
-      stop();
-      controller.abort();
-    };
-  }, [servicePage]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE + 1),
-      offset: String(providerPage * PAGE_SIZE),
-    });
-
-    async function loadProviders(refreshing = false) {
-      if (!refreshing) setProviderStatus("loading");
-      try {
-        const data = await getJson(`/api/marketplace/providers?${params}`, {
-          signal: controller.signal,
-        });
-        const list = Array.isArray(data?.providers) ? data.providers : [];
-        setProviders(list.slice(0, PAGE_SIZE));
-        setProviderHasNext(list.length > PAGE_SIZE);
-        setProviderStatus("loaded");
-      } catch (err) {
-        if (err.name !== "AbortError") setProviderStatus("error");
-      }
-    }
-
-    const stop = refreshMarketplace(loadProviders);
-    return () => {
-      stop();
-      controller.abort();
-    };
-  }, [providerPage]);
 
   function handleQuickSearch(e) {
     e.preventDefault();
