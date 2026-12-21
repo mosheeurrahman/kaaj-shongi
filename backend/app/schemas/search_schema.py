@@ -21,6 +21,7 @@ class CategoryListResponse(BaseModel):
 
 
 class ServiceSearchItem(BaseModel):
+    review_count: int = 0
     distance_km: float | None = None
     is_verified: bool
     average_rating: float
@@ -44,6 +45,9 @@ class ServiceSearchResponse(BaseModel):
 
 
 class ProviderSummaryItem(BaseModel):
+    profile_pic_url: str | None = None
+    review_count: int = 0
+    service_names: list[str] = []
     is_verified: bool
     average_rating: float
     id: UUID

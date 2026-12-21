@@ -2,7 +2,7 @@
 import os
 import unittest
 from uuid import uuid4
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -74,6 +74,7 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
 
             page = await marketplace.search(db, providers=True, category_id=category)
             self.assertEqual(page["count"], 5)
+            self.assertEqual(page["providers"][0]["service_names"], ["Kitchen Plumbing"])
             verified = next(row for row in page["providers"] if row["name"] == "Verified")
 
             async def public_status():
@@ -97,6 +98,7 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await names(sort="nearest", limit=1), ["Nearby"])
                 self.assertEqual(await names(sort="lowest_price", limit=1), ["Cheapest"])
                 self.assertEqual(await names(max_price=100), ["Cheapest"])
+                self.assertEqual(await names(min_rating=4.5, limit=1), ["Cheapest"])
 
             matches = await assistant.find_service_matches(db, session, category, ["kitchen plumbing"])
             self.assertEqual([row["service_id"] for row in matches],
@@ -110,3 +112,14 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await public_status())
             result = await marketplace.search(db, providers=True, limit=1, **filters)
             self.assertEqual(result["providers"][0]["name"], "Cheapest")
+
+            await db.execute(text("UPDATE providers SET profile_pic_path=:path WHERE id=:id"),
+                             {"path": "profile.png", "id": verified["id"]})
+            storage = Mock()
+            url = "https://example.org/profile.png"
+            storage.storage.from_.return_value.get_public_url = AsyncMock(return_value=url)
+            result = await marketplace.search(db, providers=True, supabase=storage, **filters)
+            profiles = ProviderListResponse.model_validate(result).providers
+            photo = next(item for item in profiles if item.name == "Verified")
+            self.assertEqual(photo.profile_pic_path, "profile.png")
+            self.assertEqual(photo.profile_pic_url, url)

@@ -205,6 +205,52 @@
   margin: 0;
 }
 
-.booking-form-fields > .booking-image-picker {
-  margin-block-end: 22px;
+.booking-services {
+  margin-bottom: 1.5rem;
+}
+
+.booking-service-heading, .booking-reviewed-service {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+
+.booking-service-heading button, .booking-choices button {
+  font: inherit;
+  font-weight: 600;
+  padding: .6rem .875rem;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.booking-service-heading button {
+  color: var(--color-error);
+}
+
+.booking-choices {
+  display: grid;
+  gap: .5rem;
+  margin-top: .75rem;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.booking-reviewed-service > div {
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+
+.booking-reviewed-service > div strong {
+  white-space: normal;
+}
+
+.booking-reviewed-service p, .booking-reviewed-service small {
+  display: block;
+  white-space: pre-wrap;
+  margin: .375rem 0 0;
+  color: var(--color-text-secondary);
 }

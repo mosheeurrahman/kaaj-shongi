@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import BookingImagePicker from "../../components/bookings/BookingImagePicker.jsx";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import BookingServices from "../../components/bookings/BookingServices.jsx";
 import BookingServicePrice from "../../components/bookings/BookingServicePrice.jsx";
 import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx";
 import CustomerSlotPicker from "../../components/bookings/CustomerSlotPicker.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useProviderAvailability } from "../../hooks/useProviderAvailability.js";
-import { getServiceDetails } from "../../services/marketplaceService.js";
+import { loadBookingSelection } from "../../services/marketplaceService.js";
 import { createCustomerBooking, getBookingQuote, uploadCustomerBookingAttachments } from "../../services/schedulingService.js";
 import { landingPaths } from "../../routes/landingPath.js";
 import { formatBookingAmount as formatPrice } from "../../utils/bookingFormatting.js";
@@ -15,20 +15,35 @@ import "./CreateBookingPage.css";
 
 export default function CreateBookingPage() {
   const { serviceId } = useParams();
-  return <BookingCreation key={serviceId} serviceId={serviceId} />;
+  const [params] = useSearchParams();
+  const load = useCallback((signal) => loadBookingSelection(
+    serviceId, params.get("provider"), params.getAll("service"), signal,
+  ), [serviceId, params]);
+  const { data: provider, isLoading, error, retry } = useBookingRequest(load);
+
+  if (isLoading) return <main className="booking-page">Loading services...</main>;
+  if (!provider) {
+    return (
+      <main className="booking-page">
+        <p role="alert">{error?.message || "Service not found."}</p>
+        <button type="button" className="booking-secondary-button" onClick={retry}>Retry</button>
+        <Link to={landingPaths.customer}>Back to Home</Link>
+      </main>
+    );
+  }
+  return <BookingCreation provider={provider} />;
 }
 
-function BookingCreation({ serviceId }) {
-  const loadService = useCallback((signal) => getServiceDetails(serviceId, signal), [serviceId]);
-  const { data: service, isLoading, error: serviceError, retry: retryService } = useBookingRequest(loadService);
-  const availability = useProviderAvailability({ providerId: service?.provider_id });
-  const [form, setForm] = useState({
-    serviceAddress: "",
-    problemDescription: "",
-  });
+function newBookingItem({ service_id, service_name, price }) {
+  return { service_id, service_name, price, description: "", files: [], fileError: "" };
+}
 
-  const [files, setFiles] = useState([]);
-  const [fileError, setFileError] = useState("");
+function BookingCreation({ provider }) {
+  const availability = useProviderAvailability({ providerId: provider.id });
+  const [address, setAddress] = useState("");
+  const [items, setItems] = useState(() => provider.selected.map(newBookingItem));
+  const hasFileError = items.some((item) => item.fileError);
+  const attachments = items.filter((item) => item.files.length);
 
   const [review, setReview] = useState(null);
   const [quoteError, setQuoteError] = useState("");
@@ -42,33 +57,20 @@ function BookingCreation({ serviceId }) {
 
   const [uploadLoading, setUploadLoading] = useState(false);
   const [uploadError, setUploadError] = useState("");
-  const [attachmentsUploaded, setAttachmentsUploaded] = useState(false);
+  const [failedUploads, setFailedUploads] = useState([]);
 
   const submission = useRef(null);
   const submitting = useRef(false);
   const uploading = useRef(false);
 
-  function handleChange(event) {
-    const { name, value } = event.target;
-
-    setForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
-
-    setReview(null);
+  function changeItems(next) {
+    setItems(next);
     setQuoteError("");
-    setBookingError("");
-  }
-
-  function handleImageSelection(selectedFiles) {
-    setFiles(selectedFiles);
-    setUploadError("");
   }
 
   async function handleReviewPrice(event) {
     event.preventDefault();
-    if (requesting.current || fileError) return;
+    if (requesting.current || hasFileError || !items.length) return;
     setQuoteError("");
     setBookingError("");
     const slots = availability.selectedSlots;
@@ -76,16 +78,18 @@ function BookingCreation({ serviceId }) {
       setQuoteError("Select an appointment date and at least one available slot.");
       return;
     }
-    if (!form.serviceAddress.trim() || !form.problemDescription.trim()) {
-      setQuoteError("Enter a service address and a problem description.");
+    if (!address.trim() || items.some((item) => !item.description.trim())) {
+      setQuoteError("Enter an address and a description for each service.");
       return;
     }
 
     const details = {
       appointment_date: availability.date,
       slot_numbers: slots,
-      service_address: form.serviceAddress.trim(),
-      services: [{ service_id: serviceId, problem_description: form.problemDescription.trim() }],
+      service_address: address.trim(),
+      services: items.map((item) => ({
+        service_id: item.service_id, problem_description: item.description.trim(),
+      })),
     };
     const signature = JSON.stringify(details);
     // A lost response must retry the exact original payload, including the signed quote.
@@ -97,9 +101,11 @@ function BookingCreation({ serviceId }) {
     requesting.current = true;
     setQuoting(true);
     try {
-      const price = await getBookingQuote(serviceId, slots);
+      const ids = items.map((item) => item.service_id);
+      const price = await getBookingQuote(ids, slots);
       if (!price?.quote_token || price.slot_count !== slots.length || isQuoteExpired(price.expires_at) ||
-          price.services?.length !== 1 || price.services[0].service_id !== serviceId) {
+          price.provider_id !== provider.id || price.services?.length !== ids.length ||
+          ids.some((id, index) => price.services[index]?.service_id !== id)) {
         setQuoteError("This quote is invalid or expired. Please review the price again.");
         return;
       }
@@ -115,19 +121,21 @@ function BookingCreation({ serviceId }) {
     }
   }
 
-  async function uploadBookingImages(bookingId) {
-    if (!files.length || uploading.current || attachmentsUploaded) return;
-
+  async function uploadBookingImages(bookingId, pending) {
+    if (!pending.length || uploading.current) return;
     uploading.current = true;
     setUploadLoading(true);
-    setUploadError("");
-
+    const failed = [];
     try {
-      await uploadCustomerBookingAttachments(bookingId, serviceId, files);
-
-      setAttachmentsUploaded(true);
-    } catch (error) {
-      setUploadError(error.message || "Unable to upload images.");
+      for (const item of pending) {
+        try {
+          await uploadCustomerBookingAttachments(bookingId, item.service_id, item.files);
+        } catch (error) {
+          failed.push(item);
+          setUploadError(error.message || "Unable to upload images.");
+        }
+      }
+      setFailedUploads(failed);
     } finally {
       uploading.current = false;
       setUploadLoading(false);
@@ -159,9 +167,7 @@ function BookingCreation({ serviceId }) {
       const result = await createCustomerBooking(review.payload, review.key);
       setBooking(result);
 
-      if (files.length) {
-        await uploadBookingImages(result.booking_id);
-      }
+      await uploadBookingImages(result.booking_id, attachments);
     } catch (error) {
       if (!error.status || error.status >= 500) {
         const retry = { ...review, uncertain: true };
@@ -174,7 +180,7 @@ function BookingCreation({ serviceId }) {
       if (error.status === 409 && Array.isArray(unavailable)) {
         availability.refresh(unavailable);
         editDetails(`${error.message} Review the refreshed slots before confirming again.`);
-      } else if ([400, 409].includes(error.status) && /quote|quotation|price/i.test(error.message)) {
+      } else if ([400, 409].includes(error.status) && /quote|quotation|price|services are unavailable/i.test(error.message)) {
         editDetails(`${error.message} Review the updated price before confirming.`);
       } else {
         setBookingError(error.message);
@@ -185,33 +191,19 @@ function BookingCreation({ serviceId }) {
     }
   }
 
-  if (isLoading) {
-    return <main className="booking-page">Loading service...</main>;
-  }
-
-  if (!service) {
-    return (
-      <main className="booking-page">
-        <p role="alert">{serviceError?.message || "Service not found."}</p>
-        {serviceError && <button type="button" className="booking-secondary-button" onClick={retryService}>Retry service</button>}
-        <Link to={landingPaths.customer}>Back to Home</Link>
-      </main>
-    );
-  }
-
   if (booking) {
     return (
       <main className="booking-page">
         <section className="booking-success">
           <h1>Booking submitted successfully!</h1>
           <p>Your booking has been created with Pending status.</p>
-          <p>Service: {service.service_name || "Booked service"}</p>
+          <p>{provider.name} · {items.map((item) => item.service_name).join(", ")}</p>
           <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
           <p>Total: {formatPrice(booking.final_total ?? booking.total_amount)}</p>
 
-          {files.length > 0 && (
+          {attachments.length > 0 && (
             <section className="booking-upload-result">
-              {attachmentsUploaded ? (
+              {!uploadLoading && !failedUploads.length ? (
                 <p className="booking-upload-success">
                   Your problem images were uploaded successfully.
                 </p>
@@ -220,13 +212,13 @@ function BookingCreation({ serviceId }) {
               ) : (
                 <>
                   <p className="booking-error" role="alert">
-                    {uploadError || "Your booking was created, but image upload was not completed."}
+                    {uploadError} Failed uploads: {failedUploads.map((item) => item.service_name).join(", ")}
                   </p>
 
                   <button
                     type="button"
                     className="booking-primary-button"
-                    onClick={() => uploadBookingImages(booking.booking_id)}
+                    onClick={() => uploadBookingImages(booking.booking_id, failedUploads)}
                     disabled={uploadLoading}
                   >
                     Retry Image Upload
@@ -246,25 +238,24 @@ function BookingCreation({ serviceId }) {
 
   return (
     <main className="booking-page">
-      <Link to={`/customer/services/${serviceId}`} className="booking-back">
-        ← Back to service
-      </Link>
+      {provider.selected.length === 1 ? (
+        <Link to={`/customer/services/${provider.selected[0].service_id}`} className="booking-back">
+          ← Back to service
+        </Link>
+      ) : (
+        <Link to={`/customer/providers/${provider.id}`} className="booking-back">
+          ← Back to {provider.name}
+        </Link>
+      )}
 
       {!review ? (
         <section className="booking-form-card">
-          <h1>Book This Service</h1>
-          <p className="booking-subtitle">
-            Provide your appointment details.
-          </p>
-
-          <div className="booking-service-summary">
-            <h2>{service.service_name}</h2>
-            <p>Provider: {service.provider_name || "Service provider"}</p>
-            <strong>{formatPrice(service.price)} per slot</strong>
-          </div>
-
+          <h1>Book with {provider.name}</h1>
+          <p className="booking-subtitle">All selected services share one appointment and address.</p>
           <form onSubmit={handleReviewPrice}>
             <fieldset className="booking-form-fields" disabled={quoting}>
+              <BookingServices providerId={provider.id} items={items} onChange={changeItems}
+                onAdd={(service) => changeItems([...items, newBookingItem(service)])} />
               <CustomerSlotPicker availability={availability} />
 
               <div className="booking-field">
@@ -274,35 +265,17 @@ function BookingCreation({ serviceId }) {
                   name="serviceAddress"
                   rows="3"
                   placeholder="Enter your complete service address"
-                  value={form.serviceAddress}
-                  onChange={handleChange}
+                  value={address}
+                  onChange={(event) => { setAddress(event.target.value); setQuoteError(""); }}
                   required
                 />
               </div>
-
-              <div className="booking-field">
-                <label htmlFor="problemDescription">
-                  Describe your problem
-                </label>
-                <textarea
-                  id="problemDescription"
-                  name="problemDescription"
-                  rows="5"
-                  placeholder="Describe what you need help with..."
-                  value={form.problemDescription}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-
-              <BookingImagePicker id="problemImages" label="Problem images (optional)" files={files}
-                onChange={handleImageSelection} error={fileError} onError={setFileError} />
 
               {quoteError && <p className="booking-error" role="alert">{quoteError}</p>}
               <button
                 type="submit"
                 className="booking-primary-button"
-                disabled={quoting || Boolean(fileError)}
+                disabled={quoting || hasFileError || !items.length}
               >
                 {quoting ? "Calculating..." : "Review Price"}
               </button>
@@ -315,12 +288,15 @@ function BookingCreation({ serviceId }) {
           <div className="booking-service-summary">
             <BookingSlotDisplay date={review.payload.appointment_date} slots={review.payload.slot_numbers} />
             <p><strong>Address</strong> {review.payload.service_address}</p>
-            <p><strong>Problem</strong> {review.payload.services[0].problem_description}</p>
-            {files.length > 0 && <p>Attachments: {files.map((file) => file.name).join(", ")}</p>}
+            <p><strong>Provider</strong> {provider.name}</p>
           </div>
-          {quote.services.map((item) => (
-            <div className="booking-price-row" key={item.service_id}>
-              <span>{item.service_name}</span>
+          {quote.services.map((item, index) => (
+            <div className="booking-price-row booking-reviewed-service" key={item.service_id}>
+              <div>
+                <strong>{item.service_name}</strong>
+                <p>{review.payload.services[index].problem_description}</p>
+                {items[index].files.map((file, i) => <small key={i}>{file.name}</small>)}
+              </div>
               <BookingServicePrice perSlot={item.price} slotCount={quote.slot_count} total={item.service_total} />
             </div>
           ))}

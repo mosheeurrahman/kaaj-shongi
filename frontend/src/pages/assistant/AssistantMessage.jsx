@@ -45,7 +45,10 @@ export default function AssistantMessage({ message }) {
                   <strong dir="auto">{service.service_name}</strong>
                   <span>{formatBookingAmount(service.price)}</span>
                 </div>
-                <p dir="auto">{service.provider_name}{service.is_verified && <VerifiedBadge />} · {service.category_name}</p>
+                <p dir="auto">
+                  <Link to={`/customer/providers/${encodeURIComponent(service.provider_id)}`}>{service.provider_name}</Link>
+                  {service.is_verified && <VerifiedBadge />} · {service.category_name}
+                </p>
                 <p dir="auto">{service.reason}</p>
                 {service.is_available && (
                   <Link to={`/customer/services/${encodeURIComponent(service.service_id)}`}

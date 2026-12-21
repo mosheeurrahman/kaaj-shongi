@@ -1,211 +1,8 @@
-.msp-page {
-  width: 100%;
-  max-width: var(--page-width);
-  margin: 0 auto;
-  padding: var(--page-padding);
-  overflow-wrap: anywhere;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.msp-header h1 {
-  margin: 0;
-  font-size: var(--page-title-size);
-  color: var(--color-text-primary);
-}
-
-.msp-header p {
-  margin: 0.4rem 0 0;
-  color: var(--color-text-secondary);
-}
-
-.msp-tabs {
-  display: flex;
-  gap: 0.625rem;
-}
-
-.msp-tab {
-  min-block-size: 2.5rem;
-  padding: 0.5rem 1.25rem;
-  border: 1px solid var(--color-border-booking-control);
-  border-radius: var(--radius-button);
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.msp-tab.is-active {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-text-inverse);
-}
-
 .msp-filter-box {
   padding: 1.25rem;
   border-radius: var(--radius-card);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
-}
-
-.msp-filter-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0.875rem;
-  align-items: end;
-}
-
-.msp-field {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.msp-field label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-text-primary);
-}
-
-.msp-field input,
-.msp-field select {
-  min-width: 0;
-  width: 100%;
-  font: inherit;
-  min-block-size: 2.625rem;
-  padding: 0.45rem 0.75rem;
-  border: 1px solid var(--color-border-booking-control);
-  border-radius: var(--radius-button);
-  background: var(--color-input-background);
-  color: var(--color-input-text);
-}
-
-.msp-filter-actions {
-  flex-wrap: wrap;
-  display: flex;
-  gap: 0.5rem;
-}
-
-.msp-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 2.625rem;
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-button);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-
-.msp-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.msp-btn--primary {
-  background: var(--color-button-primary);
-  color: var(--color-button-text);
-}
-
-.msp-btn--primary:hover:not(:disabled) {
-  background: var(--color-button-primary-hover);
-}
-
-.msp-btn--outline {
-  background: var(--color-surface);
-  border-color: var(--color-border-booking-control);
-  color: var(--color-text-primary);
-}
-
-.msp-btn--outline:hover:not(:disabled) {
-  background: var(--color-surface-secondary);
-}
-
-.msp-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  gap: 1rem;
-}
-
-.msp-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding: 1.125rem;
-  border: 1px solid var(--color-border-provider);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.msp-card h3 {
-  margin: 0;
-  font-size: 1.0625rem;
-  color: var(--color-text-primary);
-}
-
-.msp-badge {
-  align-self: flex-start;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  background: var(--color-surface-service-detail);
-  color: var(--color-text-primary);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.msp-desc {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-  flex: 1;
-}
-
-.msp-price {
-  font-weight: 700;
-  color: var(--color-primary);
-}
-
-.msp-provider-row {
-  font-size: 0.875rem;
-  color: var(--color-text-booking-detail);
-}
-
-.msp-muted {
-  font-size: 0.8125rem;
-  color: var(--color-text-provider-muted);
-}
-
-.msp-prov-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  font-size: 0.875rem;
-  color: var(--color-text-booking);
-}
-
-.msp-link {
-  color: var(--color-link-accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.msp-link:hover {
-  color: var(--color-link-accent-hover);
-  text-decoration: underline;
-}
-
-.msp-card-action {
-  margin-block-start: auto;
 }
 
 .msp-pager {
@@ -216,17 +13,68 @@
   gap: 0.75rem;
 }
 
-.msp-status {
-  color: var(--color-text-secondary);
+.msp-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.msp-heading h1, .msp-heading h2 {
   margin: 0;
 }
 
-.msp-error {
-  color: var(--color-error-booking);
-  margin: 0.5rem 0 0;
+.msp-heading h2 {
+  font-size: 1.25rem;
+  margin-inline-end: auto;
 }
 
-.msp-page :focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
+.msp-search-row, .msp-filter-form {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(12rem, 3fr) auto;
+  align-items: end;
+  gap: .875rem;
+}
+
+.msp-filters {
+  margin-top: 1rem;
+}
+
+.msp-filters summary {
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.msp-filter-form {
+  margin-top: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.msp-switch {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  padding: .25rem;
+  display: flex;
+}
+
+.msp-switch button {
+  background: transparent;
+  color: var(--color-text-primary);
+  border: none;
+  padding: .5rem 1rem;
+  border-radius: var(--radius-button);
+}
+
+.msp-switch [aria-pressed="true"] {
+  background: var(--color-primary);
+  color: var(--color-button-text);
+}
+
+@media (max-width: 760px) {
+  .msp-search-row { grid-template-columns: 1fr; }
+  .msp-filter-box { padding: 1rem; }
+  .msp-heading .msp-field { width: 100%; }
 }

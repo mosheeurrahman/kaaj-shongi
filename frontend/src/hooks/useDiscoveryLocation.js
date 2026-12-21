@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { getDiscoveryLocation, saveDiscoveryLocation } from "../services/marketplaceService.js";
-import { useAuth } from "./useAuth.js";
 
-// Keep server lookups local to this signed-in account and brief navigation bursts.
-const recentLocations = new WeakMap();
+export const DiscoveryLocationContext = createContext(null);
+export const RADIUS_OPTIONS_KM = [2, 5, 10, 25, 50, 100];
+
+export function useDiscoveryLocation() {
+  return useContext(DiscoveryLocationContext);
+}
 
 function storageKey(customerId) {
   return `kaajshongi:discovery-location:${customerId}`;
@@ -50,12 +53,15 @@ function readSavedLocation(customerId) {
   return null;
 }
 
-function createState(customerId, account) {
-  const recent = recentLocations.get(account);
-  const restored = recent?.expiresAt > Date.now();
-  const location = restored ? recent.location : readSavedLocation(customerId);
-  const enabled = Boolean(location) && readFilterPreference(customerId);
-  return { scope: { customerId, restored }, location, enabled, status: "idle", error: "" };
+function createState(customerId) {
+  const location = readSavedLocation(customerId);
+  return {
+    location,
+    enabled: Boolean(location) && readFilterPreference(customerId),
+    restoring: !location,
+    status: "idle",
+    error: "",
+  };
 }
 
 function getDeviceLocation() {
@@ -80,58 +86,46 @@ function getDeviceLocation() {
   });
 }
 
-export function useDiscoveryLocation() {
-  const { status: authStatus, account } = useAuth();
-  const customerId = authStatus === "authenticated" && account?.role === "customer" ? account.id : null;
-  const [state, setState] = useState(() => createState(customerId, account));
+// Mounted once per customer session. Only discovery routes need the saved address.
+export function useDiscoveryState(customerId, active) {
+  const [state, setState] = useState(() => createState(customerId));
+  const [radiusKm, setRadiusKm] = useState(10);
   const pending = useRef(null);
-
-  let current = state;
-  if (state.scope.customerId !== customerId) {
-    current = createState(customerId, account);
-    setState(current);
-  }
-  const { scope, location, enabled, status, error } = current;
+  const { location, enabled, restoring, status, error } = state;
 
   useEffect(() => {
-    if (!customerId || location || scope.restored) return;
+    if (!active || !restoring) return;
     const controller = new AbortController();
     getDiscoveryLocation(controller.signal)
       .then((saved) => {
         if (controller.signal.aborted || pending.current) return;
         const address = hasCoordinates(saved) ? { ...saved, source: "address" } : null;
-        recentLocations.set(account, { location: address, expiresAt: Date.now() + 30_000 });
-        if (!address) return;
-        setState((previous) => previous.scope === scope && previous.status === "idle" ? {
-          ...previous, location: address, enabled: readFilterPreference(customerId),
-        } : previous);
+        setState((previous) => ({
+          ...previous, location: address, restoring: false, enabled: Boolean(address) && readFilterPreference(customerId),
+        }));
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState((previous) => previous.scope === scope && previous.status === "idle"
-            ? { ...previous, error: "Could not load your saved location. Select a location below." } : previous);
+          setState((previous) => ({
+            ...previous, restoring: false, error: "Could not load your saved location. Select a location below.",
+          }));
         }
       });
     return () => controller.abort();
-  }, [account, customerId, location, scope]);
+  }, [active, customerId, restoring]);
 
-  useEffect(() => () => {
-    if (pending.current?.scope === scope) {
-      pending.current.controller.abort();
-      pending.current = null;
-    }
-  }, [scope]);
+  useEffect(() => () => pending.current?.abort(), []);
 
   function update(fields) {
-    setState((previous) => previous.scope === scope ? { ...previous, ...fields } : previous);
+    setState((previous) => ({ ...previous, ...fields }));
   }
 
   async function selectLocation(nextStatus, load) {
     if (!customerId || pending.current) return;
 
     const controller = new AbortController();
-    pending.current = { scope, controller };
-    update({ status: nextStatus, error: "" });
+    pending.current = controller;
+    update({ status: nextStatus, error: "", restoring: false });
 
     try {
       const selected = await load(controller.signal);
@@ -139,7 +133,6 @@ export function useDiscoveryLocation() {
       if (!hasCoordinates(selected)) throw new Error("No valid coordinates were returned. Try again or enter another address.");
 
       if (selected.source === "address") {
-        recentLocations.delete(account);
         try {
           sessionStorage.setItem(storageKey(customerId), JSON.stringify(selected));
         } catch {
@@ -149,12 +142,13 @@ export function useDiscoveryLocation() {
 
       storeFilterPreference(customerId, true);
       update({ location: selected, enabled: true, status: "success" });
+      return true;
     } catch (failure) {
       if (!controller.signal.aborted) {
         update({ status: "error", error: failure.message || "Could not set your location. Please try again." });
       }
     } finally {
-      if (pending.current?.controller === controller) pending.current = null;
+      if (pending.current === controller) pending.current = null;
     }
   }
 
@@ -187,10 +181,14 @@ export function useDiscoveryLocation() {
 
   return {
     location,
+    restoring,
+    radiusKm,
+    setRadiusKm,
+    origin: enabled ? location : null,
     isLocationFilterEnabled: enabled,
     status,
     error,
-    useCurrentLocation: () => selectLocation("locating", getDeviceLocation),
+    locateDevice: () => selectLocation("locating", getDeviceLocation),
     saveAddress,
     setLocationFilterEnabled,
   };

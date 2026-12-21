@@ -1,15 +1,10 @@
 import { useId, useState } from "react";
 
-const RADIUS_OPTIONS_KM = [2, 5, 10, 25, 50, 100];
+import { RADIUS_OPTIONS_KM, useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
+import "./ProviderDiscovery.css";
 
-/**
- * @param {{
- *   discoveryLocation: ReturnType<typeof import("../../hooks/useDiscoveryLocation.js").useDiscoveryLocation>,
- *   radiusKm: number,
- *   onRadiusChange: (radiusKm: number) => void
- * }} props
- */
-export default function DiscoveryLocationControls({ discoveryLocation, radiusKm, onRadiusChange }) {
+export default function DiscoveryLocationControls({ radiusKm, onRadiusChange, onLocationChange }) {
+  const discoveryLocation = useDiscoveryLocation();
   const id = useId();
   const [address, setAddress] = useState("");
   const {
@@ -17,7 +12,7 @@ export default function DiscoveryLocationControls({ discoveryLocation, radiusKm,
     isLocationFilterEnabled,
     status,
     error,
-    useCurrentLocation,
+    locateDevice,
     saveAddress,
     setLocationFilterEnabled,
   } = discoveryLocation;
@@ -25,17 +20,26 @@ export default function DiscoveryLocationControls({ discoveryLocation, radiusKm,
   const isBusy = status === "locating" || status === "saving";
   const locationLabel = location?.source === "device" ? "Current device location" : location?.address;
 
-  function handleAddressSubmit(event) {
+  async function handleAddressSubmit(event) {
     event.preventDefault();
-    saveAddress(address);
+    const form = event.currentTarget;
+    if (await saveAddress(address) && form.isConnected) onLocationChange?.(true);
+  }
+
+  async function handleDeviceLocation(event) {
+    const button = event.currentTarget;
+    if (await locateDevice() && button.isConnected) onLocationChange?.(true);
   }
 
   return (
-    <section className="discovery-location msp-filter-box" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`}>Nearby providers</h2>
-
+    <details className="discovery-location">
+      <summary>
+        <span>{discoveryLocation.restoring ? "Checking location…" : locationLabel || "Choose your location"}
+          {isLocationFilterEnabled && ` · Within ${radiusKm} km`}
+        </span>
+        <strong>{location ? "Change location" : "Set location"}</strong>
+      </summary>
       <div role="status">
-        <p className="msp-status">{locationLabel ? `Selected location: ${locationLabel}` : "No location selected."}</p>
         {status === "locating" && <p className="msp-status">Getting your current location…</p>}
         {status === "saving" && <p className="msp-status">Finding and saving your address…</p>}
         {status === "success" && location?.source === "address" && <p className="msp-status">Address saved.</p>}
@@ -45,7 +49,7 @@ export default function DiscoveryLocationControls({ discoveryLocation, radiusKm,
       {error && <p className="msp-error" role="alert">{error}</p>}
 
       <div className="discovery-location__actions">
-        <button type="button" className="msp-btn msp-btn--outline" onClick={useCurrentLocation} disabled={isBusy}>
+        <button type="button" className="msp-btn msp-btn--outline" onClick={handleDeviceLocation} disabled={isBusy}>
           Use my current location
         </button>
 
@@ -75,10 +79,13 @@ export default function DiscoveryLocationControls({ discoveryLocation, radiusKm,
           <input
             type="checkbox"
             checked={isLocationFilterEnabled}
-            onChange={(event) => setLocationFilterEnabled(event.target.checked)}
+            onChange={(event) => {
+              setLocationFilterEnabled(event.target.checked);
+              onLocationChange?.(event.target.checked);
+            }}
             disabled={!location || isBusy}
           />
-          Filter providers by distance
+          Filter by distance
         </label>
 
         <div className="msp-field">
@@ -93,6 +100,6 @@ export default function DiscoveryLocationControls({ discoveryLocation, radiusKm,
           </select>
         </div>
       </div>
-    </section>
+    </details>
   );
 }
