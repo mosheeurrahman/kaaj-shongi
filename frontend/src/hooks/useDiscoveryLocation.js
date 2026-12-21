@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getJson, putJson } from "../services/api.js";
+import { getDiscoveryLocation, saveDiscoveryLocation } from "../services/marketplaceService.js";
 import { useAuth } from "./useAuth.js";
 
 // Keep server lookups local to this signed-in account and brief navigation bursts.
@@ -96,7 +96,7 @@ export function useDiscoveryLocation() {
   useEffect(() => {
     if (!customerId || location || scope.restored) return;
     const controller = new AbortController();
-    getJson("/api/location/me", { authenticated: true, signal: controller.signal })
+    getDiscoveryLocation(controller.signal)
       .then((saved) => {
         if (controller.signal.aborted || pending.current) return;
         const address = hasCoordinates(saved) ? { ...saved, source: "address" } : null;
@@ -168,7 +168,7 @@ export function useDiscoveryLocation() {
     }
 
     return selectLocation("saving", async (signal) => {
-      const saved = await putJson("/api/location/me", { address }, { authenticated: true, signal });
+      const saved = await saveDiscoveryLocation(address, signal);
       if (typeof saved?.address !== "string" || !saved.address.trim()) {
         throw new Error("The server did not return a saved address. Please try again.");
       }

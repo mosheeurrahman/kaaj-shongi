@@ -6,7 +6,7 @@ import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx
 import CustomerSlotPicker from "../../components/bookings/CustomerSlotPicker.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useProviderAvailability } from "../../hooks/useProviderAvailability.js";
-import { getJson } from "../../services/api.js";
+import { getServiceDetails } from "../../services/marketplaceService.js";
 import { createCustomerBooking, getBookingQuote, uploadCustomerBookingAttachments } from "../../services/schedulingService.js";
 import { landingPaths } from "../../routes/landingPath.js";
 import { formatBookingAmount as formatPrice } from "../../utils/bookingFormatting.js";
@@ -19,16 +19,9 @@ export default function CreateBookingPage() {
 }
 
 function BookingCreation({ serviceId }) {
-  const loadService = useCallback((signal) => getJson(`/api/services/${serviceId}`, { signal }), [serviceId]);
+  const loadService = useCallback((signal) => getServiceDetails(serviceId, signal), [serviceId]);
   const { data: service, isLoading, error: serviceError, retry: retryService } = useBookingRequest(loadService);
   const availability = useProviderAvailability({ providerId: service?.provider_id });
-  const slotKey = JSON.stringify(availability.selectedSlots);
-  const loadQuote = useCallback((signal) => getBookingQuote(serviceId, JSON.parse(slotKey), signal), [serviceId, slotKey]);
-  const quoteRequest = useBookingRequest(service && !availability.isLoading ? loadQuote : null);
-  const quote = quoteRequest.data;
-  const hasSchedule = availability.validDate && availability.selectedSlots.length > 0;
-  const hasMatchingQuote = hasSchedule && quote?.slot_count === availability.selectedSlots.length && Boolean(quote.quote_token);
-
   const [form, setForm] = useState({
     serviceAddress: "",
     problemDescription: "",
@@ -39,6 +32,9 @@ function BookingCreation({ serviceId }) {
 
   const [review, setReview] = useState(null);
   const [quoteError, setQuoteError] = useState("");
+  const [quoting, setQuoting] = useState(false);
+  const requesting = useRef(false);
+  const quote = review?.quote;
 
   const [booking, setBooking] = useState(null);
   const [bookingLoading, setBookingLoading] = useState(false);
@@ -51,14 +47,6 @@ function BookingCreation({ serviceId }) {
   const submission = useRef(null);
   const submitting = useRef(false);
   const uploading = useRef(false);
-  const payload = hasMatchingQuote ? {
-    appointment_date: availability.date,
-    slot_numbers: availability.selectedSlots,
-    service_address: form.serviceAddress.trim(),
-    services: [{ service_id: serviceId, problem_description: form.problemDescription.trim() }],
-    quote_token: quote.quote_token,
-  } : null;
-  const signature = JSON.stringify(payload);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -78,13 +66,13 @@ function BookingCreation({ serviceId }) {
     setUploadError("");
   }
 
-  function handleReviewPrice(event) {
+  async function handleReviewPrice(event) {
     event.preventDefault();
-
+    if (requesting.current || fileError) return;
     setQuoteError("");
     setBookingError("");
-
-    if (!hasSchedule) {
+    const slots = availability.selectedSlots;
+    if (!availability.validDate || !slots.length) {
       setQuoteError("Select an appointment date and at least one available slot.");
       return;
     }
@@ -92,13 +80,39 @@ function BookingCreation({ serviceId }) {
       setQuoteError("Enter a service address and a problem description.");
       return;
     }
-    if (!hasMatchingQuote) return;
-    const isUncertainRetry = submission.current?.signature === signature && submission.current.uncertain;
-    if (!isUncertainRetry && isQuoteExpired(quote.expires_at)) {
-      refreshQuote("The quote expired. Review the updated price before confirming.");
+
+    const details = {
+      appointment_date: availability.date,
+      slot_numbers: slots,
+      service_address: form.serviceAddress.trim(),
+      services: [{ service_id: serviceId, problem_description: form.problemDescription.trim() }],
+    };
+    const signature = JSON.stringify(details);
+    // A lost response must retry the exact original payload, including the signed quote.
+    if (submission.current?.uncertain && submission.current.signature === signature) {
+      setReview(submission.current);
       return;
     }
-    setReview({ token: quote.quote_token, date: availability.date, slotKey });
+
+    requesting.current = true;
+    setQuoting(true);
+    try {
+      const price = await getBookingQuote(serviceId, slots);
+      if (!price?.quote_token || price.slot_count !== slots.length || isQuoteExpired(price.expires_at) ||
+          price.services?.length !== 1 || price.services[0].service_id !== serviceId) {
+        setQuoteError("This quote is invalid or expired. Please review the price again.");
+        return;
+      }
+      setReview({
+        signature, quote: price, key: crypto.randomUUID(),
+        payload: { ...details, quote_token: price.quote_token },
+      });
+    } catch (error) {
+      setQuoteError(error.message || "Could not retrieve the price. Please try again.");
+    } finally {
+      requesting.current = false;
+      setQuoting(false);
+    }
   }
 
   async function uploadBookingImages(bookingId) {
@@ -120,38 +134,48 @@ function BookingCreation({ serviceId }) {
     }
   }
 
-  const ready = hasMatchingQuote && review?.token === quote.quote_token
-    && review.date === availability.date && review.slotKey === slotKey && !fileError;
+  function editDetails(message = "") {
+    setReview(null);
+    setQuoteError(message);
+    setBookingError("");
+  }
 
   async function handleConfirmBooking() {
-    if (!ready || submitting.current) return;
-    const previous = submission.current?.signature === signature ? submission.current : null;
-    if (!previous?.uncertain && isQuoteExpired(quote.expires_at)) {
-      refreshQuote("The quote expired. Review the updated price before confirming.");
+    if (!review || submitting.current) return;
+    if (!review.uncertain && isQuoteExpired(quote.expires_at)) {
+      editDetails("The quote expired. Please review the price again.");
       return;
     }
-    const attempt = previous ?? { signature, key: crypto.randomUUID(), uncertain: false };
-    submission.current = attempt;
+    if (!review.uncertain && availability.data &&
+        review.payload.slot_numbers.some((slot) => !availability.selectedSlots.includes(slot))) {
+      editDetails("Availability changed. Select available slots and review the price again.");
+      return;
+    }
     submitting.current = true;
     setBookingLoading(true);
     setBookingError("");
 
     try {
-      const result = await createCustomerBooking(payload, attempt.key);
+      const result = await createCustomerBooking(review.payload, review.key);
       setBooking(result);
 
       if (files.length) {
         await uploadBookingImages(result.booking_id);
       }
     } catch (error) {
-      attempt.uncertain = !error.status || error.status >= 500;
+      if (!error.status || error.status >= 500) {
+        const retry = { ...review, uncertain: true };
+        submission.current = retry;
+        setReview(retry);
+      } else {
+        submission.current = null;
+      }
       const unavailable = error.detail?.unavailable_slots;
       if (error.status === 409 && Array.isArray(unavailable)) {
         availability.refresh(unavailable);
-        setReview(null);
-        setBookingError(`${error.message} Review the refreshed slots before confirming again.`);
+        editDetails(`${error.message} Review the refreshed slots before confirming again.`);
       } else if ([400, 409].includes(error.status) && /quote|quotation|price/i.test(error.message)) {
-        refreshQuote(`${error.message} Review the updated price before confirming.`);
+        editDetails(`${error.message} Review the updated price before confirming.`);
       } else {
         setBookingError(error.message);
       }
@@ -159,13 +183,6 @@ function BookingCreation({ serviceId }) {
       submitting.current = false;
       setBookingLoading(false);
     }
-  }
-
-  function refreshQuote(message) {
-    setReview(null);
-    setQuoteError(message);
-    setBookingError("");
-    quoteRequest.retry();
   }
 
   if (isLoading) {
@@ -233,7 +250,7 @@ function BookingCreation({ serviceId }) {
         ← Back to service
       </Link>
 
-      <div className="booking-layout">
+      {!review ? (
         <section className="booking-form-card">
           <h1>Book This Service</h1>
           <p className="booking-subtitle">
@@ -247,116 +264,96 @@ function BookingCreation({ serviceId }) {
           </div>
 
           <form onSubmit={handleReviewPrice}>
-            <fieldset className="booking-form-fields" disabled={bookingLoading}>
-            <CustomerSlotPicker availability={availability} />
+            <fieldset className="booking-form-fields" disabled={quoting}>
+              <CustomerSlotPicker availability={availability} />
 
-            <div className="booking-field">
-              <label htmlFor="serviceAddress">Service address</label>
-              <textarea
-                id="serviceAddress"
-                name="serviceAddress"
-                rows="3"
-                placeholder="Enter your complete service address"
-                value={form.serviceAddress}
-                onChange={handleChange}
-                required
-              />
-            </div>
+              <div className="booking-field">
+                <label htmlFor="serviceAddress">Service address</label>
+                <textarea
+                  id="serviceAddress"
+                  name="serviceAddress"
+                  rows="3"
+                  placeholder="Enter your complete service address"
+                  value={form.serviceAddress}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
 
-            <div className="booking-field">
-              <label htmlFor="problemDescription">
-                Describe your problem
-              </label>
-              <textarea
-                id="problemDescription"
-                name="problemDescription"
-                rows="5"
-                placeholder="Describe what you need help with..."
-                value={form.problemDescription}
-                onChange={handleChange}
-                required
-              />
-            </div>
+              <div className="booking-field">
+                <label htmlFor="problemDescription">
+                  Describe your problem
+                </label>
+                <textarea
+                  id="problemDescription"
+                  name="problemDescription"
+                  rows="5"
+                  placeholder="Describe what you need help with..."
+                  value={form.problemDescription}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
 
-            <BookingImagePicker id="problemImages" label="Problem images (optional)" files={files}
-              onChange={handleImageSelection} error={fileError} onError={setFileError} />
+              <BookingImagePicker id="problemImages" label="Problem images (optional)" files={files}
+                onChange={handleImageSelection} error={fileError} onError={setFileError} />
 
-            <button
-              type="submit"
-              className="booking-primary-button"
-              disabled={!hasMatchingQuote || bookingLoading || Boolean(fileError)}
-            >
-              {quoteRequest.isLoading ? "Calculating..." : "Review Price"}
-            </button>
+              {quoteError && <p className="booking-error" role="alert">{quoteError}</p>}
+              <button
+                type="submit"
+                className="booking-primary-button"
+                disabled={quoting || Boolean(fileError)}
+              >
+                {quoting ? "Calculating..." : "Review Price"}
+              </button>
             </fieldset>
           </form>
         </section>
+      ) : (
+        <section className="booking-price-card">
+          <h1>Price Breakdown</h1>
+          <div className="booking-service-summary">
+            <BookingSlotDisplay date={review.payload.appointment_date} slots={review.payload.slot_numbers} />
+            <p><strong>Address</strong> {review.payload.service_address}</p>
+            <p><strong>Problem</strong> {review.payload.services[0].problem_description}</p>
+            {files.length > 0 && <p>Attachments: {files.map((file) => file.name).join(", ")}</p>}
+          </div>
+          {quote.services.map((item) => (
+            <div className="booking-price-row" key={item.service_id}>
+              <span>{item.service_name}</span>
+              <BookingServicePrice perSlot={item.price} slotCount={quote.slot_count} total={item.service_total} />
+            </div>
+          ))}
 
-        <aside className="booking-price-card">
-          <h2>Price Breakdown</h2>
+          <div className="booking-price-row">
+            <span>Subtotal</span>
+            <strong>{formatPrice(quote.subtotal)}</strong>
+          </div>
 
-          {quoteError && <p className="booking-error" role="alert">{quoteError}</p>}
+          <div className="booking-price-row">
+            <span>Platform fee</span>
+            <strong>{formatPrice(quote.platform_fee)}</strong>
+          </div>
+
+          <div className="booking-price-row">
+            <span>Tax</span>
+            <strong>{formatPrice(quote.tax_amount)}</strong>
+          </div>
+
+          <div className="booking-total-row">
+            <span>Total payable</span>
+            <strong>{formatPrice(quote.final_total ?? quote.total_amount)}</strong>
+          </div>
+
           {bookingError && <p className="booking-error" role="alert">{bookingError}</p>}
-          {quoteRequest.isLoading && <p role="status">Getting a quote…</p>}
-          {quoteRequest.error && (
-            <>
-              <p className="booking-error" role="alert">{quoteRequest.error.message}</p>
-              <button type="button" className="booking-secondary-button" onClick={quoteRequest.retry}>Retry price</button>
-            </>
-          )}
-          {quote && (
-            <>
-              {!hasSchedule && <p className="booking-muted">Preliminary price for one slot.</p>}
-              {quote.services.map((item) => (
-                <div className="booking-price-row" key={item.service_id}>
-                  <span>{item.service_name}</span>
-                  <BookingServicePrice perSlot={item.price} slotCount={quote.slot_count} total={item.service_total} />
-                </div>
-              ))}
-
-              <div className="booking-price-row">
-                <span>Subtotal</span>
-                <strong>{formatPrice(quote.subtotal)}</strong>
-              </div>
-
-              <div className="booking-price-row">
-                <span>Platform fee</span>
-                <strong>{formatPrice(quote.platform_fee)}</strong>
-              </div>
-
-              <div className="booking-price-row">
-                <span>Tax</span>
-                <strong>{formatPrice(quote.tax_amount)}</strong>
-              </div>
-
-              <div className="booking-total-row">
-                <span>Estimated total</span>
-                <strong>{formatPrice(quote.final_total ?? quote.total_amount)}</strong>
-              </div>
-
-              {hasSchedule && <BookingSlotDisplay date={availability.date} slots={availability.selectedSlots} />}
-
-              <button
-                type="button"
-                className="booking-primary-button"
-                onClick={handleConfirmBooking}
-                disabled={!ready || bookingLoading}
-              >
-                {bookingLoading ? "Submitting..." : "Confirm Booking"}
-              </button>
-
-              <button
-                type="button"
-                className="booking-secondary-button"
-                onClick={() => setReview(null)}
-                disabled={bookingLoading}
-              >
-                Edit details
-              </button>
-            </>
-          )}
-        </aside>
-      </div>
+          <button type="button" className="booking-primary-button" onClick={handleConfirmBooking} disabled={bookingLoading}>
+            {bookingLoading ? "Submitting..." : "Confirm Booking"}
+          </button>
+          <button type="button" className="booking-secondary-button" onClick={() => editDetails()} disabled={bookingLoading}>
+            Edit Details
+          </button>
+        </section>
+      )}
     </main>
   );
 }

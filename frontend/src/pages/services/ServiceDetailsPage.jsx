@@ -4,7 +4,8 @@ import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
 import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getJson } from "../../services/api.js";
+import { getServiceDetails, getServicePortfolio } from "../../services/marketplaceService.js";
+import { getProviderService } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { getLandingPath, landingPaths } from "../../routes/landingPath.js";
 import "./ServiceDetailsPage.css";
@@ -40,13 +41,10 @@ export default function ServiceDetailsPage() {
 
       try {
         if (refreshing && !isProviderView) {
-          const latest = await getJson(`/api/services/${serviceId}`);
+          const latest = await getServiceDetails(serviceId);
           if (isCurrent) setService(latest);
         } else if (isProviderView) {
-          const serviceData = await getJson(
-            `/api/provider/services/${serviceId}`,
-            { authenticated: true }
-          );
+          const serviceData = await getProviderService(serviceId);
 
           if (isCurrent) {
             setService(serviceData);
@@ -58,8 +56,8 @@ export default function ServiceDetailsPage() {
           }
         } else {
           const [serviceData, portfolioData] = await Promise.all([
-            getJson(`/api/services/${serviceId}`),
-            getJson(`/api/services/${serviceId}/portfolio`),
+            getServiceDetails(serviceId),
+            getServicePortfolio(serviceId),
           ]);
 
           if (isCurrent) {

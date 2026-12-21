@@ -1,5 +1,3 @@
-# Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad)
-
 from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, WebSocket
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +12,6 @@ from app.schemas.chat_schema import (
     ConversationMessagesResponse,
     SendMessageRequest,
 )
-from app.services.chat_service import handle_chat_websocket
 
 router = APIRouter(
     prefix="/api/chat",
@@ -77,4 +74,4 @@ async def create_attachment_message(
 
 @router.websocket("/ws/{conversation_id}")
 async def chat_websocket(websocket: WebSocket, conversation_id: UUID):
-    await handle_chat_websocket(websocket, conversation_id)
+    await controller.chat_websocket(websocket, conversation_id)

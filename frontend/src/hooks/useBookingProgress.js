@@ -26,7 +26,7 @@ export function useBookingProgress(bookingId) {
       bookingId,
       readSnapshotRequest: (signal) => getBookingProgress(bookingId, signal),
       openSocket: () => new WebSocket(getBookingProgressStreamUrl(bookingId)),
-      readToken: () => sessionStorage.getItem("access_token"),
+      readToken: () => accessToken,
       onProgress: (fields) => setResult((previous) => ({
         ...((previous?.scope === scope && previous.accessToken === accessToken && previous) || {}),
         scope, accessToken, ...fields,

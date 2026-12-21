@@ -1,7 +1,5 @@
-/* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
-
 import { formatBookingAmount } from "../../utils/bookingFormatting.js";
-import { refreshMarketplace } from "../../utils/marketplaceRefresh.js";
+import { useMarketplacePage } from "../../hooks/useMarketplacePage.js";
 import VerifiedBadge from "../../components/VerifiedBadge.jsx";
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -9,7 +7,6 @@ import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocat
 import { useAuth } from "../../hooks/useAuth.js";
 import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
 import { getMarketplaceCategories } from "../../services/marketplaceService.js";
-import { getJson } from "../../services/api.js";
 import "./MarketplaceSearchPage.css";
 import "../../components/discovery/ProviderDiscovery.css";
 
@@ -49,9 +46,6 @@ export default function MarketplaceSearchPage() {
 
   const [sort, setSort] = useState("recommended");
   const [offset, setOffset] = useState(0);
-  const [items, setItems] = useState([]);
-  const [hasNext, setHasNext] = useState(false);
-  const [status, setStatus] = useState("loading");
   const [priceError, setPriceError] = useState("");
 
   const showProviderDiscovery = account?.role === "customer";
@@ -70,8 +64,6 @@ export default function MarketplaceSearchPage() {
     setPreviousNearbyParams(nearbyParams);
     if (!nearbyParams && sort === "nearest") setSort("recommended");
     setOffset(0);
-    setHasNext(false);
-    setStatus("loading");
   }
 
   useEffect(() => {
@@ -84,42 +76,9 @@ export default function MarketplaceSearchPage() {
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const endpoint =
-      tab === "services" ? "/api/marketplace/services/search" : "/api/marketplace/providers";
-
-    const params = new URLSearchParams({
-      sort,
-      limit: String(PAGE_SIZE + 1),
-      offset: String(offset),
-    });
-
-    Object.entries(appliedFilters).forEach(([key, val]) => {
-      if (val !== "" && val != null) params.set(key, String(val));
-    });
-    new URLSearchParams(nearbyParams).forEach((value, key) => params.set(key, value));
-
-    async function loadResults(refreshing = false) {
-      if (!refreshing) setStatus("loading");
-      try {
-        const data = await getJson(`${endpoint}?${params}`, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        const list = Array.isArray(data?.[tab]) ? data[tab] : [];
-        setItems(list.slice(0, PAGE_SIZE));
-        setHasNext(list.length > PAGE_SIZE);
-        setStatus("loaded");
-      } catch (err) {
-        if (!controller.signal.aborted && err.name !== "AbortError") setStatus("error");
-      }
-    }
-
-    const stop = refreshMarketplace(loadResults);
-    return () => {
-      stop();
-      controller.abort();
-    };
-  }, [tab, appliedFilters, offset, nearbyParams, sort]);
+  const { items, status, hasNext } = useMarketplacePage(tab, PAGE_SIZE, offset, {
+    sort, filters: appliedFilters, nearbyParams,
+  });
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -162,10 +121,6 @@ export default function MarketplaceSearchPage() {
   }
 
   function switchTab(nextTab) {
-    if (nextTab !== tab) {
-      setHasNext(false);
-      setStatus("loading");
-    }
     setTab(nextTab);
     setOffset(0);
   }

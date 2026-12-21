@@ -6,6 +6,7 @@ from app.core.security import ADMIN_ROLES
 from app.schemas.auth_schema import AdminLoginRequest, AdminSessionRequest
 from app.schemas.booking_dispute_schema import DisputeStatus, ResolveBookingDispute
 from app.schemas.booking_request_schema import BookingAccount
+from app.services import refund_processing_service, refund_service
 from app.services import auth_service, booking_dispute_service
 
 
@@ -42,3 +43,15 @@ async def start_review(account: BookingAccount, dispute_id: UUID, supabase):
 
 async def resolve_dispute(account: BookingAccount, dispute_id: UUID, body: ResolveBookingDispute, supabase):
     return await booking_dispute_service.resolve_dispute(account, dispute_id, body, supabase)
+
+
+async def list_refund_requests(db, status, page, limit):
+    return await refund_service.list_admin_requests(db, status, page, limit)
+
+
+async def review_refund_request(request_id, account, body, db):
+    return await refund_service.review_request(db, request_id, account.account_id, body)
+
+
+async def process_refund_request(request_id, db):
+    return await refund_processing_service.process_request(db, request_id)

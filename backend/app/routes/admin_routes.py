@@ -12,7 +12,6 @@ from app.schemas.auth_schema import AdminIdentity, AdminLoginRequest, AdminSessi
 from app.schemas.booking_dispute_schema import AdminBookingDispute, AdminDisputePage, DisputeStatus, ResolveBookingDispute
 from app.schemas.booking_request_schema import BookingAccount, BookingError
 from app.schemas.payment_schema import RefundRequest, RefundRequestPage, RefundStatus, ReviewRefundRequest
-from app.services import refund_processing_service, refund_service
 
 
 router = APIRouter(prefix="/api/admin", tags=["Administration"], responses={401: {"model": BookingError}})
@@ -116,14 +115,14 @@ async def list_refund_requests(
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
-    return await refund_service.list_admin_requests(db, status, page, limit)
+    return await admin_controller.list_refund_requests(db, status, page, limit)
 
 
 @router.patch("/refund-requests/{request_id}/review", response_model=RefundRequest)
 async def review_refund_request(request_id: UUID, account: AdminAccount, body: ReviewRefundRequest, db: SessionDb):
-    return await refund_service.review_request(db, request_id, account.account_id, body)
+    return await admin_controller.review_refund_request(request_id, account, body, db)
 
 
 @router.post("/refund-requests/{request_id}/process", dependencies=[Depends(wake_queue_after_success)], response_model=RefundRequest)
 async def process_refund_request(request_id: UUID, account: AdminAccount, db: SessionDb):
-    return await refund_processing_service.process_request(db, request_id)
+    return await admin_controller.process_refund_request(request_id, db)

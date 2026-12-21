@@ -1,10 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import {
-  deleteJson,
-  getJson,
-  patchJson,
-} from "../../services/api.js";
+import { deactivateService, getProviderDashboard, reactivateService } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import ProviderActiveBookings from "../../components/bookings/ProviderActiveBookings.jsx";
 import ProviderServiceCard from "../services/ProviderServiceCard.jsx";
@@ -29,10 +25,7 @@ export default function ProviderDashboardPage() {
 
   async function loadProviderProfile() {
     try {
-      const data = await getJson(
-        "/api/provider/services/dashboard",
-        { authenticated: true }
-      );
+      const data = await getProviderDashboard();
 
       setProfile(data);
     } catch (err) {
@@ -51,9 +44,7 @@ export default function ProviderDashboardPage() {
     setError("");
 
     try {
-      await deleteJson(`/api/services/${serviceId}`, {
-        authenticated: true,
-      });
+      await deactivateService(serviceId);
 
       await loadProviderProfile();
     } catch (err) {
@@ -68,11 +59,7 @@ export default function ProviderDashboardPage() {
     setError("");
 
     try {
-      await patchJson(
-        `/api/provider/services/${serviceId}/reactivate`,
-        {},
-        { authenticated: true }
-      );
+      await reactivateService(serviceId);
 
       await loadProviderProfile();
     } catch (err) {
@@ -94,10 +81,7 @@ export default function ProviderDashboardPage() {
       setError("");
 
       try {
-        const data = await getJson(
-          "/api/provider/services/dashboard",
-          { authenticated: true }
-        );
+        const data = await getProviderDashboard();
 
         if (isCurrent) {
           setProfile(data);

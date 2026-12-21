@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { getJson } from "../services/api.js";
+import { getProviderProfile } from "../services/marketplaceService.js";
 import { Outlet, matchRoutes, useLocation } from "react-router-dom";
 import DashboardHeader from "../components/dashboard/DashboardHeader.jsx";
 import Sidebar from "../components/dashboard/Sidebar.jsx";
@@ -24,7 +24,7 @@ export default function DashboardLayout({ pages }) {
   useEffect(() => {
     if (!providerId || pageLoadsProfile || profile) return;
     const controller = new AbortController();
-    getJson(`/api/marketplace/providers/${providerId}`, { signal: controller.signal })
+    getProviderProfile(providerId, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) updateIdentity(data);
       })

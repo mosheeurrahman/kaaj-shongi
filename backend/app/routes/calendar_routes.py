@@ -1,5 +1,3 @@
-# Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
-
 from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import RedirectResponse
@@ -81,4 +79,4 @@ async def sync_all_bookings(
     current_user: dict = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    return await controller.sync_all_accepted(current_user, db)
+    return await controller.sync_all(current_user, db)

@@ -4,5 +4,6 @@ export const landingPaths = {
 };
 
 export function getLandingPath(role) {
+  if (role === "admin") return "/admin/dashboard";
   return Object.hasOwn(landingPaths, role) ? landingPaths[role] : null;
 }

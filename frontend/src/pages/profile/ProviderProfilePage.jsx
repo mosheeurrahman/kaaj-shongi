@@ -1,10 +1,7 @@
 import { useOutletContext } from "react-router-dom";
 import { useEffect, useState } from "react";
-import {
-  getJson,
-  putJson,
-  postForm,
-} from "../../services/api.js";
+import { getProviderProfile } from "../../services/marketplaceService.js";
+import { updateProviderProfile, uploadProfilePicture } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import "./ProviderProfilePage.css";
 
@@ -54,9 +51,7 @@ export default function ProviderProfilePage() {
 
     async function fetchProfile() {
       try {
-        const data = await getJson(
-          `/api/marketplace/providers/${account.id}`
-        );
+        const data = await getProviderProfile(account.id);
 
         if (isCurrent) {
           setProfile(data);
@@ -148,17 +143,13 @@ export default function ProviderProfilePage() {
     setIsSaving(true);
 
     try {
-      const updatedProfile = await putJson(
-        "/api/provider/profile/me",
-        {
-          name: form.name.trim(),
-          email: form.email.trim(),
-          phone_no: form.phone_no.trim() || null,
-          address: form.address.trim(),
-          bio: form.bio.trim() || null,
-        },
-        { authenticated: true }
-      );
+      const updatedProfile = await updateProviderProfile({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone_no: form.phone_no.trim() || null,
+        address: form.address.trim(),
+        bio: form.bio.trim() || null,
+      });
 
       setProfile((previous) => ({
         ...previous,
@@ -215,11 +206,7 @@ export default function ProviderProfilePage() {
     setIsUploading(true);
 
     try {
-      const result = await postForm(
-        "/api/provider/profile/me/picture",
-        formData,
-        { authenticated: true }
-      );
+      const result = await uploadProfilePicture(formData);
 
       setProfile((previous) => ({
         ...previous,

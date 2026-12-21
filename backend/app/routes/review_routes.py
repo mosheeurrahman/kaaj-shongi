@@ -1,5 +1,3 @@
-# Feature 4.4: Rating and Review System — Member 4 (Fuad)
-
 from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession

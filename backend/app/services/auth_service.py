@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -12,6 +14,7 @@ from app.core.security import (
     AuthRole,
     create_access_token,
     create_refresh_token,
+    hash_password,
     hash_refresh_token,
     run_password_task,
     verify_password,
@@ -50,6 +53,112 @@ async def create_session(db: AsyncSession, user_id: UUID, role: AuthRole) -> dic
     session_id, customer_name = result.one()
     await db.commit()
     return _tokens(user_id, session_id, role, refresh_token, customer_name)
+
+
+async def register_account(
+    db: AsyncSession,
+    role: Literal["customer", "provider"],
+    name: str,
+    email: str,
+    password: str,
+    phone_no: str | None,
+    address: str | None,
+    bio: str | None = None,
+):
+    table = ACCOUNT_TABLES[role]
+
+    try:
+        # Check whether this email already exists for this account type.
+        result = await db.execute(
+            text(f"""
+                SELECT id
+                FROM {table}
+                WHERE LOWER(email) = LOWER(:email)
+            """),
+            {"email": email},
+        )
+
+        if result.scalar_one_or_none() is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="An account with this email already exists.",
+            )
+
+        # Hash the password before storing it.
+        password_hash = await run_password_task(hash_password, password)
+
+        # Insert the account.
+        if role == "customer":
+            account_result = await db.execute(
+                text("""
+                    INSERT INTO customers (
+                        name,
+                        email,
+                        password_hash,
+                        phone_no,
+                        address
+                    )
+                    VALUES (
+                        :name,
+                        :email,
+                        :password_hash,
+                        :phone_no,
+                        :address
+                    )
+                    RETURNING id
+                """),
+                {
+                    "name": name,
+                    "email": email,
+                    "password_hash": password_hash,
+                    "phone_no": phone_no,
+                    "address": address,
+                },
+            )
+
+        else:
+            account_result = await db.execute(
+                text("""
+                    INSERT INTO providers (
+                        name,
+                        email,
+                        password_hash,
+                        phone_no,
+                        address,
+                        bio
+                    )
+                    VALUES (
+                        :name,
+                        :email,
+                        :password_hash,
+                        :phone_no,
+                        :address,
+                        :bio
+                    )
+                    RETURNING id
+                """),
+                {
+                    "name": name,
+                    "email": email,
+                    "password_hash": password_hash,
+                    "phone_no": phone_no,
+                    "address": address,
+                    "bio": bio,
+                },
+            )
+
+        return await create_session(db, account_result.scalar_one(), role)
+
+    except HTTPException:
+        await db.rollback()
+        raise
+
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="An account with this email already exists.",
+        )
 
 
 async def login(db: AsyncSession, role: AuthRole, email: str, password: str) -> dict[str, str]:

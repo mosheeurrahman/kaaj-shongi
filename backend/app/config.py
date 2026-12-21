@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: SecretStr = SecretStr("")
 
-    # Feature 2.1: Google Calendar OAuth settings (optional until configured)
     google_client_id: str = ""
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:5000/api/calendar/google/callback"

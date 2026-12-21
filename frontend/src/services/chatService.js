@@ -1,14 +1,12 @@
-// Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad)
-
 import { apiWebSocketUrl, getJson, postForm, postJson } from "./api.js";
 
 export function fetchConversations(signal) {
   return getJson("/api/chat/conversations", { authenticated: true, signal });
 }
 
-export function openBookingConversation(bookingId) {
+export function openBookingConversation(bookingId, signal) {
   return postJson(`/api/chat/bookings/${encodeURIComponent(bookingId)}/conversation`, {}, {
-    authenticated: true,
+    authenticated: true, signal,
   });
 }
 

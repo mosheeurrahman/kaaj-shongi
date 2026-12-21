@@ -1,6 +1,4 @@
-/* Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad) */
-
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
 import {
@@ -28,7 +26,7 @@ function formatDateLabel(isoDate) {
 }
 
 export default function MessagesPage() {
-  const { account } = useAuth();
+  const { account, accessToken } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const fileInputId = useId();
   const messageInputId = useId();
@@ -54,45 +52,40 @@ export default function MessagesPage() {
   const remoteTypingTimerRef = useRef(null);
   const messagesListRef = useRef(null);
 
-  const loadConversations = useCallback(async (signal) => {
-    try {
-      const data = await fetchConversations(signal);
-      const list = Array.isArray(data?.conversations) ? data.conversations : [];
-      setConversations(list);
-      return list;
-    } catch (err) {
-      if (err.name !== "AbortError") {
-        setError(err.message || "Could not load conversations.");
-      }
-      return [];
-    } finally {
-      setLoadingConvs(false);
-    }
-  }, []);
-
   useEffect(() => {
     const controller = new AbortController();
-    const bookingIdParam = searchParams.get("booking_id");
+    const { signal } = controller;
+    const bookingId = searchParams.get("booking_id");
 
     async function init() {
-      const list = await loadConversations(controller.signal);
-      if (bookingIdParam) {
+      if (bookingId) {
         try {
-          const conv = await openBookingConversation(bookingIdParam);
-          setSelectedId(conv.conversation_id);
-          await loadConversations(controller.signal);
+          const conversation = await openBookingConversation(bookingId, signal);
+          if (!signal.aborted) setSelectedId(conversation.conversation_id);
         } catch (err) {
-          if (err.name !== "AbortError") setError(err.message || "Cannot open conversation.");
+          if (!signal.aborted) setError(err.message || "Cannot open conversation.");
         }
-        setSearchParams({}, { replace: true });
-      } else if (list.length > 0) {
-        setSelectedId((prev) => prev || list[0].conversation_id);
+        // Clearing the booking link reruns this effect and loads the updated list once.
+        if (!signal.aborted) setSearchParams({}, { replace: true });
+        return;
+      }
+
+      try {
+        const data = await fetchConversations(signal);
+        if (signal.aborted) return;
+        const list = Array.isArray(data?.conversations) ? data.conversations : [];
+        setConversations(list);
+        if (list.length) setSelectedId((prev) => prev || list[0].conversation_id);
+      } catch (err) {
+        if (!signal.aborted) setError(err.message || "Could not load conversations.");
+      } finally {
+        if (!signal.aborted) setLoadingConvs(false);
       }
     }
 
     void init();
     return () => controller.abort();
-  }, [loadConversations, searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!selectedId) return undefined;
@@ -127,7 +120,7 @@ export default function MessagesPage() {
 
   useEffect(() => {
     if (!selectedId) return undefined;
-    const token = sessionStorage.getItem("access_token");
+    const token = accessToken;
     if (!token) return undefined;
 
     let closedIntentionally = false;
@@ -211,7 +204,7 @@ export default function MessagesPage() {
       }
       if (socketRef.current === ws) socketRef.current = null;
     };
-  }, [selectedId]);
+  }, [selectedId, accessToken]);
 
   useEffect(() => {
     const el = messagesListRef.current;

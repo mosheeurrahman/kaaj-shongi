@@ -19,7 +19,7 @@ export default function PublicRoute() {
     }
     const calendar = state?.calendarReturn;
     const calendarPath = `/${account.role}/calendar`;
-    if (calendar?.pathname === "/calendar" || calendar?.pathname === calendarPath) {
+    if (account.role !== "admin" && (calendar?.pathname === "/calendar" || calendar?.pathname === calendarPath)) {
       const google = new URLSearchParams(calendar.search).get("google");
       if (google) return <Navigate to={{ pathname: calendarPath, search: `?google=${encodeURIComponent(google)}` }} replace />;
     }

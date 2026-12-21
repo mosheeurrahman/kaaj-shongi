@@ -1,5 +1,3 @@
-// Feature 4.4: Rating and Review System — Member 4 (Fuad)
-
 import { deleteJson, getJson, patchJson, postJson } from "./api.js";
 
 export function fetchReviewsDashboard(signal) {

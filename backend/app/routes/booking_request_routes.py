@@ -37,8 +37,6 @@ from app.schemas.booking_request_schema import (
     VerifyBookingOtpRequest,
 )
 from app.schemas.booking_schedule_schema import CalendarDate, ProviderSchedule
-from app.services import booking_request_service
-from app.services.booking_progress_stream import stream_booking_progress
 
 router = APIRouter(
     prefix="/api/booking-requests",
@@ -141,7 +139,7 @@ async def get_provider_schedule(
     summary="List the assigned provider's active bookings",
 )
 async def get_active_provider_bookings(account: AuthenticatedAccount, page: PageNumber = 1, limit: PageLimit = 10):
-    return await booking_request_service.get_active_provider_bookings(account, page, limit)
+    return await controller.get_active_provider_bookings(account, page, limit)
 
 
 @router.get(
@@ -286,7 +284,7 @@ async def add_dispute_images(
 
 @router.websocket("/{booking_id}/progress/stream")
 async def booking_progress_stream(websocket: WebSocket, booking_id: UUID):
-    await stream_booking_progress(websocket, booking_id)
+    await controller.booking_progress_stream(websocket, booking_id)
 
 
 @router.patch(

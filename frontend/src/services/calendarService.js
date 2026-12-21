@@ -1,5 +1,3 @@
-// Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
-
 import { getJson, postJson } from "./api.js";
 
 export function fetchCalendarStatus(signal) {

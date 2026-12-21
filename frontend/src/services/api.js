@@ -1,3 +1,5 @@
+import { discardSession, currentSession } from "./sessionStore.js";
+
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
 export function apiWebSocketUrl(path) {
@@ -16,10 +18,11 @@ async function request(path, {
 } = {}) {
   const headers = { ...additionalHeaders };
 
+  const session = authenticated ? currentSession() : null;
   if (authenticated) {
-    const accessToken = sessionStorage.getItem("access_token");
+    const accessToken = session?.accessToken;
 
-    if (!accessToken) {
+    if (!accessToken || session.account.role === "admin" || session.expiresAt <= Date.now()) {
       throw Object.assign(new Error("Please log in to continue."), { status: 401 });
     }
 
@@ -47,8 +50,9 @@ async function request(path, {
       signal: deadline && signal ? AbortSignal.any([signal, deadline]) : deadline ?? signal,
     });
 
-    if (response.ok && responseType === "blob") return response.blob();
-    data = await response.json().catch(() => null);
+    data = response.ok && responseType === "blob"
+      ? await response.blob()
+      : await response.json().catch(() => null);
     deadline?.throwIfAborted();
   } catch (error) {
     if (!isAuth || signal?.aborted) throw error;
@@ -56,6 +60,11 @@ async function request(path, {
       ? "Authentication timed out. Please try again."
       : "Could not reach the authentication service. Check your connection and try again.");
   }
+
+  if (session && currentSession()?.id !== session.id) {
+    throw Object.assign(new Error("Your session changed."), { status: 401 });
+  }
+  if (session && response.status === 401) await discardSession(session.accessToken);
 
   if (!response.ok) {
     const detail = data?.detail;

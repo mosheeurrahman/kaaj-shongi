@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { deleteJson, getJson } from "../../services/api.js";
+import { getProviderProfile } from "../../services/marketplaceService.js";
+import { deactivateService } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import ProviderServiceCard from "./ProviderServiceCard.jsx";
 import "./ProviderServicesPage.css";
@@ -26,9 +27,7 @@ export default function ProviderServicesPage() {
     setError("");
 
     try {
-      await deleteJson(`/api/services/${serviceId}`, {
-        authenticated: true,
-      });
+      await deactivateService(serviceId);
 
       setServices((currentServices) =>
         currentServices.filter(
@@ -54,9 +53,7 @@ export default function ProviderServicesPage() {
       setError("");
 
       try {
-        const profile = await getJson(
-          `/api/marketplace/providers/${account.id}`
-        );
+        const profile = await getProviderProfile(account.id);
 
         if (isCurrent) {
           updateIdentity(profile);

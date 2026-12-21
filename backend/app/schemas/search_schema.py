@@ -1,5 +1,3 @@
-# Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
-
 from datetime import datetime
 from uuid import UUID
 from typing import Literal
