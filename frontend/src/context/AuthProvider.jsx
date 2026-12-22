@@ -6,6 +6,7 @@ import { AuthContext } from "./AuthContext.js";
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined);
   const [failure, setFailure] = useState("");
+  const [profileRevision, setProfileRevision] = useState(0);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -44,7 +45,10 @@ export default function AuthProvider({ children }) {
       try {
         await initializeStorage();
         if (!active) return;
-        unsubscribe = watchSession(sync);
+        unsubscribe = watchSession(sync, () => {
+          setProfileRevision((value) => value + 1);
+          void sync();
+        });
         await sync();
       } catch {
         if (active) setFailure("Sign-in requires browser storage and Web Locks on HTTPS or localhost.");
@@ -85,6 +89,7 @@ export default function AuthProvider({ children }) {
 
   return (
     <AuthContext key={session?.id ?? "guest"} value={{
+      profileRevision,
       status: session ? "authenticated" : "unauthenticated",
       account: session?.account ?? null, accessToken: session?.accessToken, expiresAt: session?.expiresAt,
       renewAccessSession, login: loginAccount, signup: signupAccount, logout: () => logoutAccount(session?.id),

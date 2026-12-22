@@ -8,14 +8,13 @@ from app.schemas.assistant_schema import AssistantLanguage, GeminiAssistantReply
 
 
 RECOMMENDATION_LIMIT = 3
-# Respect the customer's saved location when matching new suggestions.
+
 PROVIDER_JOIN = """
     JOIN providers p ON p.id = services.provider_id
     JOIN provider_verification_metrics m ON m.provider_id = p.id
-    JOIN ai_sessions conversation ON conversation.id = :session_id
-    JOIN customers origin ON origin.id = conversation.customer_id
+    CROSS JOIN (SELECT CAST(:latitude AS float8) AS latitude, CAST(:longitude AS float8) AS longitude) origin
 """ + DISTANCE_JOIN
-COVERAGE = "(origin.latitude IS NULL OR d.distance_km <= 10)"
+COVERAGE = "d.distance_km <= :radius_km"
 COMMON_WORDS = [
     "about", "after", "and", "are", "can", "cannot", "does", "fix", "for", "from", "get", "have",
     "help", "into", "need", "not", "please", "problem", "repair", "replace", "service", "that", "the",
@@ -24,7 +23,7 @@ COMMON_WORDS = [
 ]
 
 
-async def find_service_matches(db: AsyncSession, session_id: UUID, category_id: UUID, search_terms: list[str]):
+async def find_service_matches(db: AsyncSession, origin, category_id: UUID, search_terms: list[str]):
     # Treat punctuation and repeated spaces as word separators in both the search and the catalog.
     result = await db.execute(text(f"""
         WITH terms AS (
@@ -64,13 +63,13 @@ async def find_service_matches(db: AsyncSession, session_id: UUID, category_id: 
         LIMIT :limit
         FOR SHARE OF services, categories
     """), {
-        "session_id": session_id, "category_id": category_id,
+        **origin, "category_id": category_id,
         "search_terms": search_terms, "limit": RECOMMENDATION_LIMIT,
     })
     return result.mappings().all()
 
 
-async def find_fallback_matches(db: AsyncSession, session_id: UUID, category_id: UUID | None, search_text: str):
+async def find_fallback_matches(db: AsyncSession, origin, category_id: UUID | None, search_text: str):
     # Look across active categories when Gemini's category or exact wording produces no listings.
     result = await db.execute(text(f"""
         WITH keywords AS (
@@ -104,7 +103,7 @@ async def find_fallback_matches(db: AsyncSession, session_id: UUID, category_id:
         FOR SHARE OF services, categories
     """), {
         "category_id": category_id,
-        "session_id": session_id,
+        **origin,
         "search_text": search_text,
         "common_words": COMMON_WORDS,
         "limit": RECOMMENDATION_LIMIT,
@@ -119,7 +118,8 @@ def recommendation_reason(search_term: str, language: AssistantLanguage) -> str:
 
 
 async def save_recommendations(
-    db: AsyncSession, session_id: UUID, assistant_message_id: UUID, reply: GeminiAssistantReply, customer_message: str,
+    db: AsyncSession, session_id: UUID, assistant_message_id: UUID,
+    reply: GeminiAssistantReply, customer_message: str, origin: dict,
 ):
     if reply.outcome != "ready_to_match":
         return []
@@ -129,10 +129,10 @@ async def save_recommendations(
     if reply.category_id is not None:
         category_id = UUID(reply.category_id)
         if reply.search_terms:
-            matches = await find_service_matches(db, session_id, category_id, reply.search_terms)
+            matches = await find_service_matches(db, origin, category_id, reply.search_terms)
     if not matches:
         search_text = " ".join([customer_message, *reply.search_terms])
-        matches = await find_fallback_matches(db, session_id, category_id, search_text)
+        matches = await find_fallback_matches(db, origin, category_id, search_text)
     if not matches:
         return []
 

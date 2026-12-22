@@ -315,3 +315,10 @@ ul.assistant-message__guidance {
     max-width: 96%;
   }
 }
+
+.assistant-chat .discovery-location {
+  padding-inline: 1rem;
+  max-height: 12rem;
+  overflow: auto;
+  flex-shrink: 0;
+}

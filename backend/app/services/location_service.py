@@ -2,15 +2,26 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.service_area import in_bangladesh
 from app.schemas.location_schema import LocationUpdateRequest
-from app.services import marketplace_service
-from app.services.geocoding_service import geocode_address
 
 
-async def get_customer_location(db: AsyncSession, current_user: dict):
-    if current_user["role"] != "customer":
-        raise HTTPException(403, "Customer location requires a customer account.")
-    return await marketplace_service.customer_location(db, current_user["user_id"])
+def _table(user):
+    if user["role"] == "provider":
+        return "providers"
+    if user["role"] == "customer":
+        return "customers"
+    raise HTTPException(403, "Only customers and providers can manage their location.")
+
+
+async def get_my_location(db: AsyncSession, current_user: dict):
+    result = await db.execute(text(f"""
+        SELECT address, latitude, longitude FROM {_table(current_user)}
+        WHERE id = :id AND latitude IS NOT NULL AND longitude IS NOT NULL
+    """), {"id": current_user["user_id"]})
+    saved = result.mappings().first()
+    if saved and in_bangladesh(saved["latitude"], saved["longitude"]):
+        return saved
 
 
 async def update_my_location(
@@ -18,28 +29,8 @@ async def update_my_location(
     current_user: dict,
     location_data: LocationUpdateRequest,
 ):
-    """
-    Geocode an address and save the coordinates
-    for the currently authenticated customer or provider.
-    """
-
-    role = current_user["role"]
+    table_name = _table(current_user)
     user_id = current_user["user_id"]
-
-    # Select the correct table based on the authenticated user's role.
-    if role == "provider":
-        table_name = "providers"
-    elif role == "customer":
-        table_name = "customers"
-    else:
-        raise HTTPException(
-            status_code=403,
-            detail="Only customers and providers can update locations.",
-        )
-
-    # Convert the address into geographic coordinates.
-    location = await geocode_address(location_data.address)
-
     query = text(f"""
         UPDATE {table_name}
         SET address = :address,
@@ -52,12 +43,7 @@ async def update_my_location(
     try:
         result = await db.execute(
             query,
-            {
-                "address": location["formatted_address"],
-                "latitude": location["latitude"],
-                "longitude": location["longitude"],
-                "user_id": user_id,
-            },
+            {**location_data.model_dump(), "user_id": user_id},
         )
 
         updated_location = result.mappings().first()

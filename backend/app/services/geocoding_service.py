@@ -1,50 +1,64 @@
+from collections import deque
+from time import monotonic
+
 import httpx
-
 from fastapi import HTTPException
+
 from app.config import settings
+from app.schemas.location_schema import Coordinates, LocationUpdateRequest
+
+_calls = deque()
 
 
-async def geocode_address(address: str) -> dict:
-    """
-    Convert a human-readable address into latitude and longitude
-    using the Geoapify Geocoding API.
-    """
+def limit_lookups(client: str):
+    # One process shares the free quota across search and reverse lookups.
+    now = monotonic()
+    while _calls and _calls[0][0] <= now - 86400:
+        _calls.popleft()
+    if len(_calls) >= 3000:
+        raise HTTPException(429, "Daily address lookup limit reached. Please try later.")
+    if len(_calls) >= 5 and _calls[-5][0] > now - 1:
+        raise HTTPException(429, "Address lookup is busy. Please retry in a moment.")
+    recent = 0
+    for timestamp, host in reversed(_calls):
+        if timestamp <= now - 60:
+            break
+        recent += host == client
+    if recent >= 30:
+        raise HTTPException(429, "Too many address lookups. Please wait a minute.")
+    _calls.append((now, client))
 
-    api_key = settings.geoapify_api_key.get_secret_value()
 
-    url = "https://api.geoapify.com/v1/geocode/search"
-
-    params = {
-        "text": address,
-        "apiKey": api_key,
-        "format": "json",
-        "limit": 1,
-    }
-
+async def _lookup(operation, **params):
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.get(url, params=params)
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(
+                f"https://api.geoapify.com/v1/geocode/{operation}",
+                params={**params, "format": "json", "apiKey": settings.geoapify_api_key.get_secret_value()},
+            )
             response.raise_for_status()
-            data = response.json()
+            results = response.json()["results"]
+            if not isinstance(results, list):
+                raise ValueError
+            return [row for row in results if isinstance(row, dict) and row.get("country_code") == "bd"]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(502, "Address lookup unavailable. Please try again.") from None
 
-    except httpx.HTTPError:
-        raise HTTPException(
-            status_code=502,
-            detail="Address geocoding service is unavailable.",
-        )
 
-    results = data.get("results", [])
+async def search_addresses(query: str):
+    rows = await _lookup("search", text=query, filter="countrycode:bd", limit=6)
+    results = []
+    for row in rows:
+        try:
+            point = LocationUpdateRequest(address=row["formatted"], latitude=row["lat"], longitude=row["lon"])
+        except (KeyError, ValueError):
+            continue
+        if point not in results:
+            results.append(point)
+    return results
 
-    if not results:
-        raise HTTPException(
-            status_code=404,
-            detail="Could not find coordinates for this address.",
-        )
 
-    location = results[0]
-
-    return {
-        "latitude": location["lat"],
-        "longitude": location["lon"],
-        "formatted_address": location.get("formatted", address),
-    }
+async def reverse_address(point: Coordinates):
+    rows = await _lookup("reverse", lat=point.latitude, lon=point.longitude, limit=1)
+    address = rows[0].get("formatted") if rows else None
+    return {"address": address if isinstance(address, str) and len(address) <= 500 else None}

@@ -1,0 +1,64 @@
+.location-field {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: .9rem;
+}
+
+.location-field button, .location-confirm {
+  min-height: 2.75rem;
+  padding: .55rem .9rem;
+  color: var(--color-primary);
+  background: var(--color-highlight);
+  border: 1px solid var(--color-secondary);
+  border-radius: var(--radius-button);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+dialog.location-picker {
+  width: min(40rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overscroll-behavior: contain;
+}
+
+.location-picker form { grid-template-columns: minmax(0, 1fr); }
+.location-picker [role="alert"] { color: var(--color-error); }
+.location-picker small, .location-field small { color: var(--color-text-secondary); }
+.location-search { display: flex; gap: .5rem; }
+.location-picker input, .location-picker textarea, .discovery-location select {
+  min-width: 0;
+  width: 100%;
+  padding: .6rem;
+  font: inherit;
+  background: var(--color-surface);
+  border-radius: var(--radius-button);
+  border: 1px solid var(--color-control-border);
+}
+
+.location-picker label { display: grid; gap: .35rem; }
+.location-picker textarea { resize: vertical; }
+.location-picker .location-map {
+  height: clamp(13rem, 35dvh, 21rem);
+  border-radius: var(--radius-button);
+  isolation: isolate;
+}
+
+.location-matches { display: grid; max-height: 9rem; overflow: auto; }
+.location-matches button {
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  padding: .7rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.location-matches button:hover { background: var(--color-highlight); }
+.location-confirm { color: var(--color-white); background: var(--color-primary); }
+.location-confirm:disabled { opacity: .55; cursor: default; }
+.location-picker :focus-visible, .location-field button:focus-visible { outline: 2px solid var(--color-focus); }

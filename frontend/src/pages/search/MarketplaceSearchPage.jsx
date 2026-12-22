@@ -39,7 +39,7 @@ export default function MarketplaceSearchPage() {
   }
   const filters = new URLSearchParams(criteria);
   filters.set("sort", sort);
-  const result = useMarketplacePage(restoring ? null : kind, PAGE_SIZE, {
+  const result = useMarketplacePage(origin ? kind : null, PAGE_SIZE, {
     page, filters: filters.toString(), origin, radiusKm: distance,
   });
 
@@ -56,6 +56,7 @@ export default function MarketplaceSearchPage() {
 
   function submit(event) {
     event.preventDefault();
+    if (!origin) return;
     const form = new FormData(event.currentTarget);
     const values = {};
     for (const name of filterNames) values[name] = form.get(name)?.trim() || "";
@@ -98,7 +99,7 @@ export default function MarketplaceSearchPage() {
               <input type="search" name="keyword" defaultValue={criteria.get("keyword") || ""}
                 placeholder={providers ? "Provider or service name" : "Service, category or provider"} />
             </label>
-            <button type="submit" className="msp-btn msp-btn--primary">Search</button>
+            <button type="submit" disabled={!origin} className="msp-btn msp-btn--primary">Search</button>
           </div>
           <details className="msp-filters" open={expandFilters}>
             <summary>Advanced filters</summary>
@@ -133,51 +134,50 @@ export default function MarketplaceSearchPage() {
           {formError && <p className="msp-error" role="alert">{formError}</p>}
         </form>
         <DiscoveryLocationControls radiusKm={distance} onRadiusChange={(value) => change({ radius_km: value })}
-          onLocationChange={(enabled) => change({
-            radius_km: enabled ? distance : "",
-            sort: !enabled && sort === "nearest" ? "" : sort,
-          })} />
+          onLocationChange={() => change({ radius_km: distance })} />
       </section>
 
-      <div className="msp-heading">
-        <h2>{providers ? "Providers" : "Services"}</h2>
-        {providers && (
-          <div className="msp-switch" role="group" aria-label="Provider display">
-            <button type="button" aria-pressed={!map} onClick={() => change({ view: "" }, false)}>Results</button>
-            <button type="button" aria-pressed={map} onClick={() => change({ view: "map" }, false)}>Map</button>
-          </div>
+      {!origin ? <p role="status">{restoring ? "Checking location…" : "Confirm your location to see results."}</p> : <>
+        <div className="msp-heading">
+          <h2>{providers ? "Providers" : "Services"}</h2>
+          {providers && (
+            <div className="msp-switch" role="group" aria-label="Provider display">
+              <button type="button" aria-pressed={!map} onClick={() => change({ view: "" }, false)}>Results</button>
+              <button type="button" aria-pressed={map} onClick={() => change({ view: "map" }, false)}>Map</button>
+            </div>
+          )}
+          <label className="msp-field">Sort by
+            <select value={sort} onChange={(event) => change({ sort: event.target.value })}>
+              <option value="recommended">Recommended</option>
+              <option value="nearest" disabled={!origin}>Nearest provider</option>
+              <option value="lowest_price">Lowest price</option>
+            </select>
+          </label>
+        </div>
+        {result.status === "loaded" && result.items.length > 0 && (
+          <p className="msp-status" role="status">
+            Page {page} · {result.items.length} {result.items.length === 1 ? kind.slice(0, -1) : kind} on this page
+            {map && ". The map shows only providers on this page with a known location."}
+          </p>
         )}
-        <label className="msp-field">Sort by
-          <select value={sort} onChange={(event) => change({ sort: event.target.value })}>
-            <option value="recommended">Recommended</option>
-            <option value="nearest" disabled={!origin}>Nearest provider</option>
-            <option value="lowest_price">Lowest price</option>
-          </select>
-        </label>
-      </div>
-      {result.status === "loaded" && result.items.length > 0 && (
-        <p className="msp-status" role="status">
-          Page {page} · {result.items.length} {result.items.length === 1 ? kind.slice(0, -1) : kind} on this page
-          {map && ". The map shows only providers on this page with a known location."}
-        </p>
-      )}
-      <MarketplaceCards kind={kind} result={result}
-        empty={origin ? `No matching ${kind} within ${distance} km.` : undefined}>
-        {map ? (
-          <Suspense fallback={<p role="status">Loading provider map…</p>}>
-            <ProviderDiscoveryMap providers={result.items} />
-          </Suspense>
-        ) : null}
-      </MarketplaceCards>
-      {(page > 1 || result.hasNext) && (
-        <nav className="msp-pager" aria-label="Search results pages">
-          <button type="button" className="msp-btn msp-btn--outline" disabled={page === 1}
-            onClick={() => change({ page: page - 1 }, false)}>Previous</button>
-          <span>Page {page}</span>
-          <button type="button" className="msp-btn msp-btn--outline" disabled={!result.hasNext}
-            onClick={() => change({ page: page + 1 }, false)}>Next</button>
-        </nav>
-      )}
+        <MarketplaceCards kind={kind} result={result}
+          empty={origin ? `No matching ${kind} within ${distance} km.` : undefined}>
+          {map ? (
+            <Suspense fallback={<p role="status">Loading provider map…</p>}>
+              <ProviderDiscoveryMap providers={result.items} />
+            </Suspense>
+          ) : null}
+        </MarketplaceCards>
+        {(page > 1 || result.hasNext) && (
+          <nav className="msp-pager" aria-label="Search results pages">
+            <button type="button" className="msp-btn msp-btn--outline" disabled={page === 1}
+              onClick={() => change({ page: page - 1 }, false)}>Previous</button>
+            <span>Page {page}</span>
+            <button type="button" className="msp-btn msp-btn--outline" disabled={!result.hasNext}
+              onClick={() => change({ page: page + 1 }, false)}>Next</button>
+          </nav>
+        )}
+      </>}
     </div>
   );
 }

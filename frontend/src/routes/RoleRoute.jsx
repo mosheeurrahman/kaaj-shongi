@@ -5,7 +5,8 @@ import NotFoundPage from "../pages/NotFoundPage.jsx";
 
 function CustomerPortal({ customerId }) {
   const { pathname } = useLocation();
-  const discovery = useDiscoveryState(customerId, /^\/customer\/(home|search)\/?$/i.test(pathname));
+  const { profileRevision } = useAuth();
+  const discovery = useDiscoveryState(customerId, /^\/customer\/(home|search|assistant)\/?$/i.test(pathname), profileRevision);
   return <DiscoveryLocationContext value={discovery}><Outlet /></DiscoveryLocationContext>;
 }
 
