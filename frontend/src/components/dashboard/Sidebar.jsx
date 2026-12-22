@@ -117,8 +117,8 @@ export default function Sidebar({ id = "dashboard-sidebar", role, profile, logou
       </nav>
       <div className="dashboard-sidebar__actions">
         {error && <p className="dashboard-sidebar__error" role="alert">{error}</p>}
-        {role === "provider" ? (
-          <NavLink to="/provider/profile" className="dashboard-sidebar__profile" onClick={onNavigate}>
+        {role !== "admin" ? (
+          <NavLink to={`/${role}/profile`} className="dashboard-sidebar__profile" onClick={onNavigate}>
             {identity}
           </NavLink>
         ) : (

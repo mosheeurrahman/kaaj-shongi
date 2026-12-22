@@ -1,4 +1,4 @@
-import { getJson, putJson } from "./api.js";
+import { getJson } from "./api.js";
 
 // Only public category metadata is shared. Keep prices, rankings and bookings live.
 let categories;
@@ -23,10 +23,6 @@ export function getProviderProfile(providerId, signal) {
 
 export function getDiscoveryLocation(signal) {
   return getJson("/api/location/me", { authenticated: true, signal });
-}
-
-export function saveDiscoveryLocation(address, signal) {
-  return putJson("/api/location/me", { address }, { authenticated: true, signal });
 }
 
 export function getServiceDetails(serviceId, signal) {

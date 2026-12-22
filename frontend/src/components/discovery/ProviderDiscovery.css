@@ -1,77 +1,24 @@
 .discovery-location {
-  border-top: 1px solid var(--color-border);
-  min-inline-size: 0;
-  margin-block-start: 1rem;
-  font-size: .9rem;
-}
-
-.discovery-location summary {
-  padding-block-start: .9rem;
-  cursor: pointer;
-  color: var(--color-text-secondary);
-}
-
-.discovery-location summary strong {
-  display: inline-block;
-  margin-inline-start: .75rem;
-  color: var(--color-primary);
-  text-decoration: underline;
-  text-underline-offset: .2rem;
-}
-
-.discovery-location[open] > :not(summary) {
-  margin-block-start: .875rem;
-}
-
-.discovery-location [role="status"] {
-  display: grid;
-  gap: 0.25rem;
-  overflow-wrap: anywhere;
-}
-
-.discovery-location .msp-error {
-  margin: 0;
-}
-
-.discovery-location__actions,
-.discovery-location__address,
-.discovery-location__filters {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem;
-}
-
-.discovery-location__address {
-  flex: 1 1 24rem;
-  min-inline-size: 0;
-}
-
-.discovery-location__address .msp-field {
-  flex: 1 1 12rem;
-  min-inline-size: 0;
-}
-
-.discovery-location__filters {
-  padding-block-start: 0.75rem;
-  border-block-start: 1px solid var(--color-border-booking-control);
-}
-
-.discovery-location__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-block-size: 2.625rem;
+  gap: .75rem;
+  align-items: end;
+  padding: .75rem 0;
+  font-size: .875rem;
+  min-width: 0;
   color: var(--color-text-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
 }
 
-.discovery-location__toggle input {
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
-  margin: 0;
-  accent-color: var(--color-input-accent);
+.discovery-location > div { flex: 1 1 14rem; min-width: 0; }
+.discovery-location .location-field { margin-top: .35rem; justify-items: start; }
+.discovery-location label { display: grid; gap: .35rem; }
+.discovery-location > button {
+  padding: .65rem;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  color: var(--color-primary);
+  cursor: pointer;
 }
 
 .discovery-map {
@@ -103,18 +50,4 @@
 .discovery-map :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
-}
-
-@media (max-width: 36rem) {
-  .discovery-location__actions,
-  .discovery-location__address,
-  .discovery-location__filters {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .discovery-location__address,
-  .discovery-location__address .msp-field {
-    flex: 0 1 auto;
-  }
 }

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
 import MarketplaceCards from "../../components/discovery/MarketplaceCards.jsx";
@@ -16,6 +17,59 @@ export default function CustomerHomePage() {
   return <DiscoveryHome />;
 }
 
+function CategoryGrid({ categories, searchPath }) {
+  const grid = useRef(null);
+  const [limit, setLimit] = useState(4);
+  const [expanded, setExpanded] = useState(false);
+
+  useLayoutEffect(() => {
+    const list = grid.current;
+    function measure() {
+      const columns = getComputedStyle(list).gridTemplateColumns.split(" ").length;
+      setLimit(columns * 2);
+    }
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+
+  function toggle(event) {
+    const button = event.currentTarget;
+    const keyboard = event.detail === 0;
+    setExpanded(!expanded);
+    requestAnimationFrame(() => {
+      if (expanded) button.scrollIntoView({ block: "nearest" });
+      else if (keyboard) grid.current?.children[limit]?.querySelector("a")?.focus();
+    });
+  }
+
+  const visible = expanded ? categories : categories.slice(0, limit);
+  return (
+    <>
+      <ul className="chp-categories" id="home-categories" ref={grid}>
+        {visible.map((category, index) => (
+          <li key={category.id} className={index >= limit ? "chp-extra" : undefined}>
+            <Link to={searchPath({ category_id: category.id })} title={category.description || category.name}>
+              <strong>{category.name}</strong>
+              <span>{category.service_count} {category.service_count === 1 ? "service" : "services"}
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M2 8h12m-5-5 5 5-5 5" />
+                </svg>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {categories.length > limit && (
+        <button type="button" className="chp-toggle" aria-expanded={expanded} aria-controls="home-categories" onClick={toggle}>
+          {expanded ? "Show Less" : "View All Categories"}
+        </button>
+      )}
+    </>
+  );
+}
+
 function DiscoveryHome() {
   const { account } = useAuth();
   const navigate = useNavigate();
@@ -23,7 +77,7 @@ function DiscoveryHome() {
   const { categories, error } = useMarketplaceCategories();
   const preview = { origin, radiusKm, preview: true };
   const providers = useMarketplacePage(origin ? "providers" : null, 5, preview);
-  const services = useMarketplacePage(restoring ? null : "services", 4, preview);
+  const services = useMarketplacePage(origin ? "services" : null, 4, preview);
 
   function searchPath(criteria = {}) {
     const params = new URLSearchParams(criteria);
@@ -34,6 +88,7 @@ function DiscoveryHome() {
   function quickSearch(event) {
     event.preventDefault();
     const keyword = new FormData(event.currentTarget).get("keyword").trim();
+    if (!origin) return;
     navigate(searchPath(keyword ? { keyword } : {}));
   }
 
@@ -44,7 +99,7 @@ function DiscoveryHome() {
         <p>Find local help, compare providers and book services together.</p>
         <form role="search" className="chp-search" onSubmit={quickSearch}>
           <input type="search" aria-label="Find a service" name="keyword" placeholder="What service do you need?" />
-          <button className="msp-btn msp-btn--primary">Search</button>
+          <button disabled={!origin} className="msp-btn msp-btn--primary">Search</button>
         </form>
         <DiscoveryLocationControls radiusKm={radiusKm} onRadiusChange={setRadiusKm} />
       </header>
@@ -56,16 +111,7 @@ function DiscoveryHome() {
         </div>
         {error ? <p role="alert">Categories unavailable. You can still search for a service.</p>
           : !categories ? <p role="status">Loading categories…</p>
-          : <ul className="chp-categories">
-            {categories.map((category) => (
-              <li key={category.id}>
-                <Link to={searchPath({ category_id: category.id })} title={category.description || undefined}>
-                  <strong>{category.name}</strong>
-                  <span>{category.service_count} {category.service_count === 1 ? "service" : "services"} →</span>
-                </Link>
-              </li>
-            ))}
-          </ul>}
+          : <CategoryGrid categories={categories} searchPath={searchPath} />}
       </section>
 
       <section className="chp-assistant">
@@ -81,7 +127,7 @@ function DiscoveryHome() {
           <h2>Top five providers near you</h2>
           <Link to={searchPath({ by: "providers" })}>View All Providers</Link>
         </div>
-        {!origin && !restoring ? <p>Choose a location and enable distance filtering to see nearby providers.</p>
+        {!origin && !restoring ? <p>Choose a location to see nearby providers.</p>
           : <MarketplaceCards kind="providers" result={providers} empty={`No providers within ${radiusKm} km.`} />}
       </section>
 
@@ -90,8 +136,8 @@ function DiscoveryHome() {
           <h2>Explore services</h2>
           <Link to={searchPath()}>View All Services</Link>
         </div>
-        <MarketplaceCards kind="services" result={services}
-          empty={origin ? `No services within ${radiusKm} km. Try a wider radius.` : "No available services."} />
+        {origin ? <MarketplaceCards kind="services" result={services}
+          empty={`No services within ${radiusKm} km. Try a wider radius.`} /> : <p>Select a location to see services.</p>}
       </section>
 
       <section className="chp-guide">

@@ -38,8 +38,7 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
                 VALUES ('Admin',:email,'fixture') RETURNING id"""), {"email": uuid4().hex+"@example.org"})
             customer = await db.scalar(text("""INSERT INTO customers(name,email,password_hash,latitude,longitude)
                 VALUES ('Customer',:email,'fixture',23,90) RETURNING id"""), {"email": uuid4().hex+"@example.org"})
-            session = await db.scalar(text("INSERT INTO ai_sessions(customer_id) VALUES (:id) RETURNING id"),
-                                      {"id": customer})
+            origin = dict(latitude=23, longitude=90, radius_km=10)
             ids = {}
             for name, lat, price, paid in [
                 ("Nearby", 23.001, 200, False), ("Cheapest", 23.01, 20, False),
@@ -100,11 +99,17 @@ class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await names(max_price=100), ["Cheapest"])
                 self.assertEqual(await names(min_rating=4.5, limit=1), ["Cheapest"])
 
-            matches = await assistant.find_service_matches(db, session, category, ["kitchen plumbing"])
+            matches = await assistant.find_service_matches(db, origin, category, ["kitchen plumbing"])
             self.assertEqual([row["service_id"] for row in matches],
                              [ids["Verified"], ids["Cheapest"], ids["Nearby"]])
-            matches = await assistant.find_fallback_matches(db, session, category, "kitchen plumbing")
+            matches = await assistant.find_fallback_matches(db, origin, category, "kitchen plumbing")
             self.assertEqual(matches[0]["service_id"], ids["Verified"])
+
+            moved = dict(origin, latitude=24)
+            matches = await assistant.find_service_matches(db, moved, category, ["kitchen plumbing"])
+            self.assertEqual([row["service_id"] for row in matches], [ids["Distant"]])
+            shifted = await marketplace.search(db, providers=True, category_id=category, **moved)
+            self.assertEqual([row["name"] for row in shifted["providers"]], ["Distant"])
 
             await db.execute(text("""UPDATE provider_verifications SET status='revoked',revoked_by=:admin,
                 revoked_at=clock_timestamp(),reason='fixture' WHERE provider_id=:id"""),

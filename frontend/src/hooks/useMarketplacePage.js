@@ -26,18 +26,19 @@ export function useMarketplaceCategories() {
 export function useMarketplacePage(kind, pageSize, { page = 1, filters = "", origin, radiusKm, preview = false } = {}) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const { latitude, longitude } = origin ?? {};
   const query = useMemo(() => {
     const params = new URLSearchParams(filters);
     // Only paginated results need a lookahead row.
     params.set("limit", preview ? pageSize : pageSize + 1);
     params.set("offset", (page - 1) * pageSize);
-    if (origin) {
-      params.set("latitude", origin.latitude);
-      params.set("longitude", origin.longitude);
+    if (latitude != null && longitude != null) {
+      params.set("latitude", latitude);
+      params.set("longitude", longitude);
       params.set("radius_km", radiusKm);
     }
     return { kind, params, pageSize, attempt };
-  }, [kind, pageSize, page, filters, origin, radiusKm, preview, attempt]);
+  }, [kind, pageSize, page, filters, latitude, longitude, radiusKm, preview, attempt]);
 
   useEffect(() => {
     if (!query.kind) return;

@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.schemas.location_schema import NearbyProvidersRequest
+
 
 AssistantLanguage = Literal["en", "bn", "mixed"]
 AssistantOutcome = Literal["needs_details", "ready_to_match", "off_topic"]
@@ -68,7 +70,7 @@ class AssistantSessionDetails(AssistantSession):
     messages: list[AssistantMessage]
 
 
-class SendAssistantMessage(BaseModel):
+class SendAssistantMessage(NearbyProvidersRequest):
     message_id: UUID
     content: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=r"^[^\x00]+$")

@@ -92,8 +92,9 @@ export function initializeStorage() {
   });
 }
 
-export function watchSession(sync) {
+export function watchSession(sync, profileChanged) {
   function onStorage(event) {
+    if (event.key === "kaajshongi.profile-change") return profileChanged();
     if (event.key !== key && event.key !== null) return;
     if (!event.newValue || !event.oldValue) clearAccountData();
     sync();
@@ -109,4 +110,10 @@ export function watchSession(sync) {
     window.removeEventListener("storage", onStorage);
     window.removeEventListener("pageshow", onShow);
   };
+}
+
+// Refresh verified identity without replacing or rotating the token pair.
+export function notifyProfileChange() {
+  localStorage.setItem("kaajshongi.profile-change", crypto.randomUUID());
+  window.dispatchEvent(new Event(change));
 }

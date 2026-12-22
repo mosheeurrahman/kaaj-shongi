@@ -8,7 +8,6 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.image_uploads import PROVIDER_IMAGE_BUCKET, read_provider_image
 from app.schemas.provider_profile_schema import ProviderProfileUpdate
-from app.services.geocoding_service import geocode_address
 
 
 async def update_provider_profile(
@@ -27,7 +26,7 @@ async def update_provider_profile(
     try:
         result = await db.execute(
             text("""
-                SELECT address, latitude, longitude, EXISTS (
+                SELECT EXISTS (
                     SELECT 1 FROM providers
                     WHERE LOWER(email) = LOWER(:email) AND id != :provider_id
                 ) AS email_taken
@@ -51,29 +50,16 @@ async def update_provider_profile(
                 detail="This email is already used by another provider.",
             )
 
-        # Geocode only when the address changes.
-        if data.address != existing_profile["address"]:
-            location = await geocode_address(data.address)
-
-            saved_address = location["formatted_address"]
-            latitude = location["latitude"]
-            longitude = location["longitude"]
-
-        else:
-            saved_address = existing_profile["address"]
-            latitude = existing_profile["latitude"]
-            longitude = existing_profile["longitude"]
-
         update_result = await db.execute(
             text("""
                 UPDATE providers
                 SET name = :name,
                     email = :email,
                     phone_no = :phone_no,
-                    address = :address,
+                    address = COALESCE(:address, address),
                     bio = :bio,
-                    latitude = :latitude,
-                    longitude = :longitude
+                    latitude = COALESCE(:latitude, latitude),
+                    longitude = COALESCE(:longitude, longitude)
                 WHERE id = :provider_id
                 RETURNING
                     id,
@@ -92,10 +78,10 @@ async def update_provider_profile(
                 "name": data.name,
                 "email": str(data.email),
                 "phone_no": data.phone_no,
-                "address": saved_address,
+                "address": data.address,
                 "bio": data.bio,
-                "latitude": latitude,
-                "longitude": longitude,
+                "latitude": data.latitude,
+                "longitude": data.longitude,
             },
         )
 

@@ -24,7 +24,7 @@ const ProviderDashboardPage = lazy(() => import("../pages/dashboard/ProviderDash
 const CustomerHomePage = lazy(() => import("../pages/home/CustomerHomePage.jsx"));
 const CustomerInvoiceDetailsPage = lazy(() => import("../pages/invoices/CustomerInvoiceDetailsPage.jsx"));
 const ProviderVerificationPage = lazy(() => import("../pages/verification/ProviderVerificationPage.jsx"));
-const ProviderProfilePage = lazy(() => import("../pages/profile/ProviderProfilePage.jsx"));
+const MemberProfilePage = lazy(() => import("../pages/profile/ProviderProfilePage.jsx"));
 const PublicProviderProfilePage = lazy(() => import("../pages/profile/PublicProviderProfilePage.jsx"));
 const MarketplaceSearchPage = lazy(() => import("../pages/search/MarketplaceSearchPage.jsx"));
 const CalendarPage = lazy(() => import("../pages/calendar/CalendarPage.jsx"));
@@ -56,7 +56,9 @@ const memberPages = [
   ["/customer/services/:serviceId/book", "Book Service", CreateBookingPage],
   [customerBookingInvoiceRoute, "Invoice", CustomerInvoiceDetailsPage],
   [landingPaths.provider, "Dashboard", ProviderDashboardPage],
-  ["/provider/profile", "My Profile", ProviderProfilePage],
+  ["/provider/profile", "My Profile", MemberProfilePage],
+  ["/customer/profile", "My Profile", MemberProfilePage],
+  ["/customer/profile/edit", "Edit Profile", MemberProfilePage],
   ["/provider/verification", "Verification", ProviderVerificationPage],
   ["/provider/services", "My Services", ProviderServicesPage],
   ["/provider/services/create", "Create Service", ProviderCreateServicePage],

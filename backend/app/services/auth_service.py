@@ -62,7 +62,9 @@ async def register_account(
     email: str,
     password: str,
     phone_no: str | None,
-    address: str | None,
+    address: str,
+    latitude: float,
+    longitude: float,
     bio: str | None = None,
 ):
     table = ACCOUNT_TABLES[role]
@@ -96,14 +98,14 @@ async def register_account(
                         email,
                         password_hash,
                         phone_no,
-                        address
+                        latitude, longitude, address
                     )
                     VALUES (
                         :name,
                         :email,
                         :password_hash,
                         :phone_no,
-                        :address
+                        :latitude, :longitude, :address
                     )
                     RETURNING id
                 """),
@@ -113,6 +115,8 @@ async def register_account(
                     "password_hash": password_hash,
                     "phone_no": phone_no,
                     "address": address,
+                    "latitude": latitude,
+                    "longitude": longitude,
                 },
             )
 
@@ -124,7 +128,7 @@ async def register_account(
                         email,
                         password_hash,
                         phone_no,
-                        address,
+                        latitude, longitude, address,
                         bio
                     )
                     VALUES (
@@ -132,7 +136,7 @@ async def register_account(
                         :email,
                         :password_hash,
                         :phone_no,
-                        :address,
+                        :latitude, :longitude, :address,
                         :bio
                     )
                     RETURNING id
@@ -143,6 +147,8 @@ async def register_account(
                     "password_hash": password_hash,
                     "phone_no": phone_no,
                     "address": address,
+                    "latitude": latitude,
+                    "longitude": longitude,
                     "bio": bio,
                 },
             )

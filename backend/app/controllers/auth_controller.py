@@ -17,6 +17,8 @@ async def signup_customer(
         password=data.password,
         phone_no=data.phone_no,
         address=data.address,
+        latitude=data.latitude,
+        longitude=data.longitude,
     )
 
 
@@ -32,6 +34,8 @@ async def signup_provider(
         password=data.password,
         phone_no=data.phone_no,
         address=data.address,
+        latitude=data.latitude,
+        longitude=data.longitude,
         bio=data.bio,
     )
 

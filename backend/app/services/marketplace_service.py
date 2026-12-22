@@ -25,14 +25,6 @@ DISTANCE_JOIN = """
 RECOMMENDED = "m.is_verified DESC, m.average_rating DESC, d.distance_km, m.completed_jobs DESC"
 
 
-async def customer_location(db: AsyncSession, customer_id: UUID):
-    result = await db.execute(text("""
-        SELECT address, latitude, longitude FROM customers
-        WHERE id=:id AND latitude IS NOT NULL AND longitude IS NOT NULL
-    """), {"id": customer_id})
-    return result.mappings().first()
-
-
 async def search(
     db: AsyncSession, *, providers: bool, supabase=None, keyword: str | None = None,
     category_id: UUID | None = None, category_name: str | None = None,

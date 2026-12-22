@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { useAuth } from "../../hooks/useAuth.js";
+import LocationField from "../../components/discovery/LocationField.jsx";
+import { hasLocation } from "../../utils/location.js";
 import AuthLayout from "./AuthLayout.jsx";
 
 export default function SignupPage() {
   const { signup } = useAuth();
   const [userType, setUserType] = useState("customer");
   const [error, setError] = useState("");
+  const [location, setLocation] = useState(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSignup(e) {
@@ -24,12 +27,17 @@ export default function SignupPage() {
       return;
     }
 
+    if (!hasLocation(location)) {
+      setError("Select and confirm your location before creating an account.");
+      return;
+    }
+
     const data = {
       name: formData.get("name"),
       email: formData.get("email"),
       password: password,
       phone_no: formData.get("phone_no") || null,
-      address: formData.get("address") || null,
+      ...location,
     };
 
     if (userType === "provider") {
@@ -48,7 +56,9 @@ export default function SignupPage() {
   }
 
   return (
-    <AuthLayout signup role={userType} pending={loading} onRoleChange={setUserType}>
+    <AuthLayout signup role={userType} pending={loading} onRoleChange={(role) => {
+      if (role !== userType) { setUserType(role); setLocation(null); setError(""); }
+    }}>
       <form onSubmit={handleSignup}>
         <label htmlFor="name">Full name
           <input id="name" name="name" type="text" autoComplete="name" placeholder="Enter your full name" maxLength={100} required />
@@ -70,9 +80,8 @@ export default function SignupPage() {
           <label htmlFor="phone">Phone number (optional)
             <input id="phone" name="phone_no" type="tel" autoComplete="tel" placeholder="Phone number" maxLength={25} />
           </label>
-          <label htmlFor="address">Address (optional)
-            <input id="address" name="address" type="text" autoComplete="street-address" placeholder="Address" />
-          </label>
+          <LocationField value={location} disabled={loading} business={userType === "provider"}
+            onChange={(point) => { setLocation(point); setError(""); }} />
         </div>
         <div className="member-auth__bio" inert={userType !== "provider"}>
           <label htmlFor="bio">About you (optional)
