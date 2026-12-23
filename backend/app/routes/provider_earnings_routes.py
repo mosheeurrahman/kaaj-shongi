@@ -18,7 +18,7 @@ from app.schemas.provider_earnings_schema import (
     EarningsSeriesQuery,
     EarningsSummary,
 )
-from app.services import provider_earnings_service as earnings
+from app.controllers import provider_earnings_controller as controller
 
 
 router = APIRouter(prefix="/api/provider/earnings", tags=["Provider Earnings"])
@@ -37,37 +37,33 @@ Filters = Annotated[EarningsFilters, Query()]
 
 @router.get("/summary", response_model=EarningsSummary)
 async def get_summary(provider_id: ProviderId, db: DatabaseSession, filters: Filters):
-    return await earnings.get_summary(db, provider_id, filters)
+    return await controller.get_summary(provider_id, db, filters)
 
 
 @router.get("/series", response_model=EarningsSeries)
 async def get_series(provider_id: ProviderId, db: DatabaseSession, query: Annotated[EarningsSeriesQuery, Query()]):
-    return await earnings.get_series(db, provider_id, query, query.period)
+    return await controller.get_series(provider_id, db, query)
 
 
 @router.get("/categories", response_model=EarningsCategories)
 async def get_categories(
     provider_id: ProviderId, db: DatabaseSession, query: Annotated[EarningsCategoriesQuery, Query()],
 ):
-    return await earnings.get_categories(db, provider_id, query, query.limit)
+    return await controller.get_categories(provider_id, db, query)
 
 
 @router.get("/history", response_model=EarningsHistory)
 async def list_history(
     provider_id: ProviderId, db: DatabaseSession, query: Annotated[EarningsHistoryQuery, Query()],
 ):
-    return await earnings.list_history(db, provider_id, query, query.page, query.limit)
+    return await controller.list_history(provider_id, db, query)
 
 
 @router.get("/jobs/{booking_id}", response_model=EarningsJobDetail)
 async def get_job(booking_id: UUID, provider_id: ProviderId, db: DatabaseSession):
-    return await earnings.get_job(db, provider_id, booking_id)
+    return await controller.get_job(booking_id, provider_id, db)
 
 
 @router.get("/export", response_class=StreamingResponse)
 async def export_csv(provider_id: ProviderId, db: DatabaseSession, filters: Filters):
-    return StreamingResponse(
-        earnings.stream_csv(db, provider_id, filters),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="provider-earnings.csv"'},
-    )
+    return await controller.export_csv(provider_id, db, filters)

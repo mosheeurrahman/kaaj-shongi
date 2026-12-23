@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAssistantSession, sendAssistantMessage } from "../../services/assistantService.js";
+import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
+import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
 import AssistantMessage from "./AssistantMessage.jsx";
 
 const messageLimit = 2000;
@@ -7,6 +9,7 @@ const messageLimit = 2000;
 export default function AssistantConversation({
   sessionId, activeAction, onDelete, onSendStart, onSendEnd, onConversationUpdated,
 }) {
+  const { origin, radiusKm, setRadiusKm } = useDiscoveryLocation();
   const [conversation, setConversation] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState("");
@@ -63,7 +66,7 @@ export default function AssistantConversation({
   async function handleSend(event) {
     event.preventDefault();
     const content = draft.trim();
-    if (activeAction || needsReload || !conversation || !content || content.length > messageLimit) return;
+    if (!origin || activeAction || needsReload || !conversation || !content || content.length > messageLimit) return;
     if (content.includes("\0")) {
       setSendError("Remove invalid characters from the message and try again.");
       return;
@@ -73,8 +76,11 @@ export default function AssistantConversation({
     onSendStart();
     try {
       // Reuse the ID if the original request may have saved the exchange before losing its response.
-      if (lastAttempt.current?.content !== content) {
-        lastAttempt.current = { message_id: crypto.randomUUID(), content };
+      const { latitude, longitude } = origin;
+      const previous = lastAttempt.current;
+      if (previous?.content !== content || previous.latitude !== latitude ||
+          previous.longitude !== longitude || previous.radius_km !== radiusKm) {
+        lastAttempt.current = { message_id: crypto.randomUUID(), content, latitude, longitude, radius_km: radiusKm };
       }
       const exchange = await sendAssistantMessage(sessionId, lastAttempt.current);
       rememberExchange(exchange);
@@ -106,6 +112,7 @@ export default function AssistantConversation({
           {activeAction !== "deleting" && "Delete chat"}
         </button>
       </header>
+      <DiscoveryLocationControls radiusKm={radiusKm} onRadiusChange={setRadiusKm} disabled={isBusy} />
 
       {!conversation && !loadError && <p className="assistant-note" role="status">Loading messages…</p>}
       {loadError && (
@@ -147,7 +154,7 @@ export default function AssistantConversation({
             <div className="assistant-composer__actions">
               <span>{draft.length} / {messageLimit}</span>
               <button type="submit" className="assistant-button assistant-button--primary"
-                disabled={isBusy || needsReload || !draft.trim()}>
+                disabled={!origin || isBusy || needsReload || !draft.trim()}>
                 {isSending && "Sending…"}
                 {!isSending && "Send message"}
               </button>

@@ -1,4 +1,5 @@
 import asyncio
+from base64 import b64encode
 from dataclasses import dataclass
 from typing import Literal
 
@@ -49,6 +50,7 @@ async def send_email(
     recipient_name: str | None = None,
     text_content: str | None = None,
     html_content: str | None = None,
+    pdf_attachment: tuple[str, bytes] | None = None,
 ) -> EmailDeliveryResult:
     """Submit one transactional email and report whether Brevo accepted it."""
     api_key, sender_email, sender_name = _sender_configuration()
@@ -79,6 +81,12 @@ async def send_email(
     if html_content and html_content.strip():
         payload["htmlContent"] = html_content
 
+    if pdf_attachment:
+        filename, content = pdf_attachment
+        if not filename.endswith(".pdf") or not content.startswith(b"%PDF-"):
+            return EmailDeliveryResult("failed", reason="invalid_attachment")
+        payload["attachment"] = [{"name": filename, "content": b64encode(content).decode("ascii")}]
+
     # A transport failure can occur after Brevo receives the request. Send only once.
     try:
         async with asyncio.timeout(TOTAL_TIMEOUT_SECONDS):
@@ -97,7 +105,9 @@ async def send_email(
     if status in (401, 403):
         return EmailDeliveryResult("failed", reason="invalid_credentials", http_status=status)
     if status == 429:
-        return EmailDeliveryResult("failed", reason="rate_limited", http_status=status)
+        delay = response.headers.get("Retry-After", "")
+        return EmailDeliveryResult("failed", reason="rate_limited", http_status=status,
+                                   retry_after_seconds=int(delay) if delay.isdecimal() and len(delay) <= 6 else None)
     if status == 408:
         return EmailDeliveryResult("uncertain", reason="timeout", http_status=status)
     if response.is_server_error:

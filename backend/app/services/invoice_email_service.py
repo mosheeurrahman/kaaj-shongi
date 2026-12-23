@@ -4,12 +4,11 @@ from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services import gmail_invoice_email_service
+from app.services import email_service
 from app.services.email_service import EmailDeliveryResult
 
 
-async def queue_ready_invoices(db: AsyncSession, invoice_id: UUID | None = None) -> None:
-    # Without a specific ID this also catches PDFs generated before email delivery was deployed.
+async def queue_ready_invoices(db: AsyncSession, invoice_id: UUID) -> None:
     await db.execute(text("""
             INSERT INTO invoice_email_attempts (invoice_id, recipient_email, kind)
             SELECT invoices.id, customers.email, 'automatic'
@@ -17,12 +16,10 @@ async def queue_ready_invoices(db: AsyncSession, invoice_id: UUID | None = None)
             JOIN bookings ON bookings.booking_id = invoices.booking_id
             JOIN customers ON customers.id = bookings.customer_id
             WHERE invoices.pdf_status = 'ready'
-              AND (CAST(:invoice_id AS uuid) IS NULL OR invoices.id = :invoice_id)
+              AND invoices.id = :invoice_id
               AND NOT EXISTS (
                   SELECT 1 FROM invoice_email_attempts WHERE invoice_id = invoices.id
               )
-            ORDER BY invoices.issued_at, invoices.id
-            LIMIT 20
             FOR UPDATE OF invoices SKIP LOCKED
             ON CONFLICT DO NOTHING
     """), {"invoice_id": invoice_id})
@@ -73,7 +70,7 @@ async def claim_invoice_email(db: AsyncSession) -> dict | None:
     async with db.begin():
         result = await db.execute(text("""
             WITH next_email AS (
-                SELECT attempts.id, invoices.invoice_number, invoices.pdf_content, customers.email
+                SELECT attempts.id, invoices.invoice_number, invoices.pdf_content, invoices.refund_amount_poisha, customers.email
                 FROM invoice_email_attempts AS attempts
                 JOIN invoices ON invoices.id = attempts.invoice_id AND invoices.pdf_status = 'ready'
                 JOIN bookings ON bookings.booking_id = invoices.booking_id
@@ -88,7 +85,7 @@ async def claim_invoice_email(db: AsyncSession) -> dict | None:
             FROM next_email
             WHERE attempts.id = next_email.id
             RETURNING attempts.id, attempts.invoice_id, attempts.recipient_email,
-                      next_email.invoice_number, next_email.pdf_content
+                      next_email.invoice_number, next_email.pdf_content, next_email.refund_amount_poisha
         """))
         attempt = result.mappings().one_or_none()
         if attempt is None:
@@ -132,13 +129,13 @@ async def save_email_result(db: AsyncSession, attempt: dict, result: EmailDelive
             "id": attempt["id"], "status": result.outcome, "message_id": result.message_id,
             "reason": result.reason,
         })
-        if saved is not None and result.outcome == "failed" and result.reason in ("rate_limited", "token_service_unavailable"):
+        if saved is not None and result.outcome == "failed" and result.reason == "rate_limited":
             await queue_email_retry(db, attempt, result)
 
 
 async def resolve_expired_sends(db: AsyncSession) -> None:
     async with db.begin():
-        # A worker may have stopped after Gmail received the message.
+        # A worker may have stopped after Brevo received the message.
         await db.execute(text("""
             UPDATE invoice_email_attempts
             SET status = 'uncertain', reason = 'send_interrupted', finished_at = clock_timestamp()
@@ -148,16 +145,19 @@ async def resolve_expired_sends(db: AsyncSession) -> None:
 
 async def process_next_email(db: AsyncSession) -> bool:
     await resolve_expired_sends(db)
-    async with db.begin():
-        await queue_ready_invoices(db)
-    if not gmail_invoice_email_service.gmail_is_configured():
+    if not email_service.email_is_configured():
         return False
 
     attempt = await claim_invoice_email(db)
     if attempt is None:
         return False
-    result = await gmail_invoice_email_service.send_invoice_email(
-        attempt["recipient_email"], attempt["invoice_number"], attempt["pdf_content"],
+    amount = attempt["refund_amount_poisha"]
+    refund = f"\nConfirmed refund: BDT {amount // 100}.{amount % 100:02d}." if amount else ""
+    number = attempt["invoice_number"]
+    result = await email_service.send_email(
+        recipient_email=attempt["recipient_email"], subject=f"Your KaajShongi invoice {number}",
+        text_content=f"Your invoice is attached.{refund}\nStripe Sandbox test transaction. No real money transferred.",
+        pdf_attachment=(f"{number}.pdf", attempt["pdf_content"]),
     )
     await save_email_result(db, attempt, result)
     return True

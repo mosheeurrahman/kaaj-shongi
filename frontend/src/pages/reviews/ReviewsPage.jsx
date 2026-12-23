@@ -1,5 +1,3 @@
-/* Feature 4.4: Rating and Review System — Member 4 (Fuad) */
-
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../../hooks/useAuth.js";
 import {
@@ -79,22 +77,18 @@ export default function ReviewsPage() {
   const [notice, setNotice] = useState("");
   const [busyKey, setBusyKey] = useState("");
 
-  // Per-pending-booking draft state: { [bookingId]: { rating, comment } }
   const [drafts, setDrafts] = useState({});
 
-  // Customer edit review state
   const [editingReviewId, setEditingReviewId] = useState("");
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState("");
 
-  // Provider reply draft/edit state
   const [activeReplyReviewId, setActiveReplyReviewId] = useState("");
   const [replyText, setReplyText] = useState("");
   const [replyMode, setReplyMode] = useState("create"); // "create" | "edit"
 
-  const refreshDashboard = useCallback(async (signal) => {
-    try {
-      const data = await fetchReviewsDashboard(signal);
+  const refreshDashboard = useCallback((signal) => {
+    return fetchReviewsDashboard(signal).then((data) => {
       if (signal?.aborted) return;
       setDashboard({
         role: data?.role || "customer",
@@ -103,39 +97,20 @@ export default function ReviewsPage() {
         reviews: Array.isArray(data?.reviews) ? data.reviews : [],
       });
       setError("");
-    } catch (err) {
+    }).catch((err) => {
       if (!signal?.aborted && err.name !== "AbortError") {
         setError(err.message || "Could not load reviews.");
       }
-    } finally {
+    }).finally(() => {
       if (!signal?.aborted) setLoading(false);
-    }
+    });
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    async function loadInitial() {
-      try {
-        const data = await fetchReviewsDashboard(controller.signal);
-        if (controller.signal.aborted) return;
-        setDashboard({
-          role: data?.role || "customer",
-          summary: data?.summary || { average_rating: 0, total_reviews: 0 },
-          pending_bookings: Array.isArray(data?.pending_bookings) ? data.pending_bookings : [],
-          reviews: Array.isArray(data?.reviews) ? data.reviews : [],
-        });
-        setError("");
-      } catch (err) {
-        if (!controller.signal.aborted && err.name !== "AbortError") {
-          setError(err.message || "Could not load reviews.");
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-    void loadInitial();
+    void refreshDashboard(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [refreshDashboard]);
 
   function getDraft(bookingId) {
     return drafts[bookingId] || { rating: 5, comment: "" };
@@ -276,7 +251,7 @@ export default function ReviewsPage() {
     }
   }
 
-  const summary = dashboard.summary || { average_rating: 0, total_reviews: 0 };
+  const { summary } = dashboard;
 
   return (
     <div className="rev-page">

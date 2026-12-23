@@ -1,13 +1,10 @@
-
 import "./ProviderServiceForm.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getJson, postJson, postForm } from "../../services/api.js";
+import { MAX_IMAGES, useServiceForm, validateService } from "../../hooks/useServiceForm.js";
+import { getMarketplaceCategories } from "../../services/marketplaceService.js";
+import { createService, uploadPortfolio } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
-
-const MAX_IMAGES = 5;
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function ProviderCreateServicePage() {
   const { account } = useAuth();
@@ -17,27 +14,18 @@ export default function ProviderCreateServicePage() {
   const [isLoadingCategories, setIsLoadingCategories] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [selectedFiles, setSelectedFiles] = useState([]);
+  const { formData, handleChange, selectedFiles, selectImages, removeImage } = useServiceForm();
   const [createdServiceId, setCreatedServiceId] = useState(null);
-
-  const [formData, setFormData] = useState({
-    category_id: "",
-    service_name: "",
-    description: "",
-    price: "",
-    included_details: "",
-    excluded_details: "",
-  });
 
   useEffect(() => {
     let isCurrent = true;
 
     async function loadCategories() {
       try {
-        const data = await getJson("/api/marketplace/categories");
+        const data = await getMarketplaceCategories();
 
         if (isCurrent) {
-          setCategories(data.categories || []);
+          setCategories(data);
         }
       } catch (err) {
         if (isCurrent) {
@@ -57,88 +45,18 @@ export default function ProviderCreateServicePage() {
     };
   }, []);
 
-  const selectedFilesRef = useRef(selectedFiles);
-
-    useEffect(() => {
-        selectedFilesRef.current = selectedFiles;
-    }, [selectedFiles]);
-
-    useEffect(() => {
-        return () => {
-            selectedFilesRef.current.forEach((item) => {
-                URL.revokeObjectURL(item.preview);
-            });
-        };
-    }, []);
-
-  function handleChange(event) {
-    const { name, value } = event.target;
-
-    setFormData((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  }
-
   function handleImageSelection(event) {
-    const newFiles = Array.from(event.target.files || []);
-    event.target.value = "";
-
-    setError("");
-
-    if (selectedFiles.length + newFiles.length > MAX_IMAGES) {
-      setError("You can upload a maximum of 5 portfolio images.");
-      return;
-    }
-
-    for (const file of newFiles) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        setError("Only JPEG, PNG and WebP images are allowed.");
-        return;
-      }
-
-      if (file.size > MAX_FILE_SIZE) {
-        setError(`${file.name} exceeds the 5 MB file size limit.`);
-        return;
-      }
-    }
-
-    const filesWithPreviews = newFiles.map((file) => ({
-      file,
-      preview: URL.createObjectURL(file),
-    }));
-
-    setSelectedFiles((previous) => [
-      ...previous,
-      ...filesWithPreviews,
-    ]);
-  }
-
-  function removeImage(index) {
-    setSelectedFiles((previous) =>
-      previous.filter((_, fileIndex) => fileIndex !== index)
-    );
+    setError(selectImages(event.target));
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
 
-    if (!createdServiceId) {
-      if (!formData.category_id) {
-        setError("Please select a service category.");
-        return;
-      }
-
-      if (!formData.service_name.trim()) {
-        setError("Please enter a service name.");
-        return;
-      }
-
-      if (formData.price === "" || Number(formData.price) < 0) {
-        setError("Please enter a valid service price.");
-        return;
-      }
+    const validationError = createdServiceId ? "" : validateService(formData);
+    if (validationError) {
+      setError(validationError);
+      return;
     }
 
     setIsSubmitting(true);
@@ -147,18 +65,7 @@ export default function ProviderCreateServicePage() {
       let serviceId = createdServiceId;
 
       if (!serviceId) {
-        const createdService = await postJson(
-          "/api/services",
-          {
-            ...formData,
-            service_name: formData.service_name.trim(),
-            price: Number(formData.price),
-            description: formData.description.trim() || null,
-            included_details: formData.included_details.trim() || null,
-            excluded_details: formData.excluded_details.trim() || null,
-          },
-          { authenticated: true }
-        );
+        const createdService = await createService(formData);
 
         serviceId = createdService.service_id;
         setCreatedServiceId(serviceId);
@@ -171,17 +78,7 @@ export default function ProviderCreateServicePage() {
       }
 
       if (selectedFiles.length > 0) {
-        const uploadData = new FormData();
-
-        selectedFiles.forEach(({ file }) => {
-          uploadData.append("files", file);
-        });
-
-        await postForm(
-          `/api/services/${serviceId}/portfolio`,
-          uploadData,
-          { authenticated: true }
-        );
+        await uploadPortfolio(serviceId, selectedFiles);
       }
 
       navigate("/provider/services");

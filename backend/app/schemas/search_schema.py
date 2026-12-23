@@ -1,8 +1,10 @@
-# Feature 1.4: Service Search & Discovery — Member 4 (Fuad)
-
 from datetime import datetime
 from uuid import UUID
+from typing import Literal
 from pydantic import BaseModel
+
+
+MarketplaceSort = Literal["recommended", "nearest", "lowest_price"]
 
 
 class CategoryItem(BaseModel):
@@ -19,6 +21,10 @@ class CategoryListResponse(BaseModel):
 
 
 class ServiceSearchItem(BaseModel):
+    review_count: int = 0
+    distance_km: float | None = None
+    is_verified: bool
+    average_rating: float
     service_id: UUID
     service_name: str
     description: str | None = None
@@ -39,6 +45,11 @@ class ServiceSearchResponse(BaseModel):
 
 
 class ProviderSummaryItem(BaseModel):
+    profile_pic_url: str | None = None
+    review_count: int = 0
+    service_names: list[str] = []
+    is_verified: bool
+    average_rating: float
     id: UUID
     name: str
     address: str | None = None
@@ -75,6 +86,8 @@ class ProviderServiceDetail(BaseModel):
 
 
 class ProviderProfileResponse(BaseModel):
+    is_verified: bool
+    average_rating: float
     id: UUID
     name: str
     email: str

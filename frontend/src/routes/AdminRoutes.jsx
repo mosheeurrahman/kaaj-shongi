@@ -1,54 +1,39 @@
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { useAdminAuth } from "../context/AdminAuthContext.js";
-import AdminAuthProvider from "../context/AdminAuthProvider.jsx";
+import { useAuth } from "../hooks/useAuth.js";
+import { getLandingPath } from "./landingPath.js";
 import AdminLayout from "../layouts/AdminLayout.jsx";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
 import AdminDashboardPage from "../pages/admin/AdminDashboardPage.jsx";
 import AdminDisputeDetailsPage from "../pages/admin/AdminDisputeDetailsPage.jsx";
 import AdminDisputesPage from "../pages/admin/AdminDisputesPage.jsx";
+import AdminVerificationsPage from "../pages/admin/AdminVerificationsPage.jsx";
 import AdminLoginPage from "../pages/admin/AdminLoginPage.jsx";
 import AdminRefundsPage from "../pages/admin/AdminRefundsPage.jsx";
 import "../layouts/AdminPages.css";
 
-function SessionCheck({ status, retry }) {
-  return (
-    <main className="admin-session-status">
-      {status === "initializing" ? <p role="status">Checking admin session…</p> : (
-        <div className="admin-feedback admin-feedback--error">
-          <p role="alert">Could not verify the admin session.</p>
-          <button type="button" className="admin-button" onClick={retry}>Try again</button>
-        </div>
-      )}
-    </main>
-  );
-}
-
 function AdminGate({ mode }) {
-  const { status, account, retry } = useAdminAuth();
-  if (status === "initializing" || status === "unavailable") return <SessionCheck status={status} retry={retry} />;
-  const signedIn = status === "authenticated" && account?.role === "admin";
-
-  if (mode === "login") return signedIn ? <Navigate to="/admin/dashboard" replace /> : <AdminLoginPage />;
-  if (mode === "index") return <Navigate to={signedIn ? "/admin/dashboard" : "/admin/login"} replace />;
-  return signedIn ? <Outlet /> : <Navigate to="/admin/login" replace />;
+  const { account } = useAuth();
+  if (mode === "login") return account ? <Navigate to={getLandingPath(account.role)} replace /> : <AdminLoginPage />;
+  if (!account) return <Navigate to="/admin/login" replace />;
+  if (account.role !== "admin") return <NotFoundPage />;
+  return mode === "index" ? <Navigate to="/admin/dashboard" replace /> : <Outlet />;
 }
 
 export default function AdminRoutes() {
   return (
-    <AdminAuthProvider>
-      <Routes>
-        <Route index element={<AdminGate mode="index" />} />
-        <Route path="login" element={<AdminGate mode="login" />} />
-        <Route element={<AdminGate />}>
-          <Route element={<AdminLayout />}>
-            <Route path="dashboard" element={<AdminDashboardPage />} />
-            <Route path="disputes" element={<AdminDisputesPage />} />
-            <Route path="disputes/:disputeId" element={<AdminDisputeDetailsPage />} />
-            <Route path="refunds" element={<AdminRefundsPage />} />
-          </Route>
+    <Routes>
+      <Route index element={<AdminGate mode="index" />} />
+      <Route path="login" element={<AdminGate mode="login" />} />
+      <Route element={<AdminGate />}>
+        <Route element={<AdminLayout />}>
+          <Route path="dashboard" element={<AdminDashboardPage />} />
+          <Route path="disputes" element={<AdminDisputesPage />} />
+          <Route path="disputes/:disputeId" element={<AdminDisputeDetailsPage />} />
+          <Route path="verifications" element={<AdminVerificationsPage />} />
+          <Route path="refunds" element={<AdminRefundsPage />} />
         </Route>
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
-    </AdminAuthProvider>
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   );
 }

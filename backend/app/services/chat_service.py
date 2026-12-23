@@ -1,6 +1,3 @@
-# Feature 3.3: Real-Time Customer-Provider Communication — Member 4 (Fuad)
-
-import asyncio
 import json
 import logging
 from datetime import datetime, timezone
@@ -12,15 +9,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.dependencies import verify_access_session
+from app.core.dependencies import receive_access_token, verify_access_session
 from app.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 
 READ_ONLY_STATUSES = ("completed", "cancelled", "declined")
 ALLOWED_CHAT_STATUSES = ("accepted", "on_the_way", "in_progress", "awaiting_otp", "completed", "cancelled")
-AUTH_TIMEOUT_SECONDS = 5
-MAX_AUTH_MESSAGE_LENGTH = 4096
 MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 
 
@@ -627,22 +622,6 @@ async def send_attachment_message(
     return message_dto
 
 
-async def _receive_ws_auth_token(websocket: WebSocket) -> str:
-    message = await asyncio.wait_for(websocket.receive(), timeout=AUTH_TIMEOUT_SECONDS)
-    if message["type"] == "websocket.disconnect":
-        raise WebSocketDisconnect()
-    raw = message.get("text")
-    if raw is None or len(raw) > MAX_AUTH_MESSAGE_LENGTH:
-        raise ValueError("Invalid authentication message.")
-    payload = json.loads(raw)
-    if not isinstance(payload, dict) or payload.get("type") != "authenticate":
-        raise ValueError("Invalid authentication message.")
-    token = payload.get("access_token")
-    if not isinstance(token, str) or not token:
-        raise ValueError("Invalid access token.")
-    return token
-
-
 async def handle_chat_websocket(websocket: WebSocket, conversation_id: UUID) -> None:
     """Real-time WebSocket handler for messages, typing indicators, and online presence."""
     origin = websocket.headers.get("origin")
@@ -657,8 +636,8 @@ async def handle_chat_websocket(websocket: WebSocket, conversation_id: UUID) -> 
 
     try:
         try:
-            token = await _receive_ws_auth_token(websocket)
-        except (TimeoutError, ValueError, json.JSONDecodeError, RecursionError):
+            token = await receive_access_token(websocket)
+        except (TimeoutError, ValueError, RecursionError):
             await websocket.close(code=1008)
             return
 

@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { disputeResolutionLabel, disputeStatusLabel } from "../../utils/adminDisputes.js";
-import { formatBookingTime } from "../../utils/bookingFormatting.js";
+import { formatBookingTime, formatPaymentAmount } from "../../utils/bookingFormatting.js";
 import BookingRequestError from "./BookingRequestError.jsx";
 import { DisputeStatus } from "./BookingStatus.jsx";
 import ServiceAttachmentCarousel from "./ServiceAttachmentCarousel.jsx";
@@ -8,6 +8,7 @@ import "./BookingHistoryTimeline.css";
 import "./BookingDisputes.css";
 
 const eventLabels = {
+  responded: "Provider responded",
   submitted: "Dispute submitted",
   images_added: "Supporting images added",
   review_started: "Review started",
@@ -31,8 +32,11 @@ function Dispute({ dispute, onRetry, actions }) {
       <p className="booking-management__history-reason">{dispute.description}</p>
       <dl className="booking-management__facts">
         <DisputeTime label="Submitted" value={dispute.created_at} />
+        <DisputeTime label="Response deadline" value={dispute.response_deadline} />
+        <DisputeTime label="Responded" value={dispute.provider_responded_at} />
+        {dispute.refund_status && <div><dt>Refund</dt><dd>{formatPaymentAmount(dispute.refund_amount_poisha)} · {dispute.refund_status}</dd></div>}
         <DisputeTime label="Review started" value={dispute.review_started_at} />
-        <DisputeTime label="Decision recorded" value={dispute.resolved_at} />
+        <DisputeTime label="Decision recorded" value={dispute.decided_at ?? dispute.resolved_at} />
         {dispute.resolution && <div><dt>Administrative decision</dt><dd>{disputeResolutionLabel(dispute.resolution)}</dd></div>}
         {dispute.resolution_note && <div><dt>Resolution note</dt><dd className="booking-management__history-reason">{dispute.resolution_note}</dd></div>}
       </dl>
@@ -60,6 +64,11 @@ function Dispute({ dispute, onRetry, actions }) {
           </ol>
         )}
       </div>
+      {dispute.provider_response && <div>
+        <h4>Your private response</h4>
+        <p className="booking-management__history-reason">{dispute.provider_response}</p>
+        <ServiceAttachmentCarousel serviceName="response" images={dispute.provider_attachments ?? []} onRetry={onRetry} />
+      </div>}
       {actions}
     </article>
   );

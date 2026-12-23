@@ -12,7 +12,7 @@ from app.schemas.assistant_schema import (
     AssistantSessionList,
     SendAssistantMessage,
 )
-from app.services import assistant_service
+from app.controllers import assistant_controller as controller
 
 
 router = APIRouter(prefix="/api/assistant/sessions", tags=["AI Assistant"])
@@ -29,7 +29,7 @@ async def create_session(
     customer_id: UUID = Depends(require_customer_id),
     db: AsyncSession = Depends(get_db),
 ):
-    return await assistant_service.create_session(db, customer_id)
+    return await controller.create_session(customer_id, db)
 
 
 @router.get("", response_model=AssistantSessionList)
@@ -39,7 +39,7 @@ async def list_sessions(
     customer_id: UUID = Depends(require_customer_id),
     db: AsyncSession = Depends(get_db),
 ):
-    return await assistant_service.list_sessions(db, customer_id, limit, offset)
+    return await controller.list_sessions(limit, offset, customer_id, db)
 
 
 @router.get("/{session_id}", response_model=AssistantSessionDetails)
@@ -48,7 +48,7 @@ async def get_session_details(
     customer_id: UUID = Depends(require_customer_id),
     db: AsyncSession = Depends(get_db),
 ):
-    return await assistant_service.get_session_details(db, customer_id, session_id)
+    return await controller.get_session_details(session_id, customer_id, db)
 
 
 @router.post("/{session_id}/messages", response_model=AssistantExchange)
@@ -58,7 +58,7 @@ async def send_message(
     customer_id: UUID = Depends(require_customer_id),
     db: AsyncSession = Depends(get_db),
 ):
-    return await assistant_service.send_message(db, customer_id, session_id, message)
+    return await controller.send_message(session_id, message, customer_id, db)
 
 
 @router.delete("/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -67,5 +67,4 @@ async def delete_session(
     customer_id: UUID = Depends(require_customer_id),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    await assistant_service.delete_session(db, customer_id, session_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return await controller.delete_session(session_id, customer_id, db)

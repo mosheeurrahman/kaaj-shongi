@@ -1,9 +1,11 @@
+import LocationField from "../../components/discovery/LocationField.jsx";
+import { getCustomerProfile, updateCustomerProfile } from "../../services/locationService.js";
+import { notifyProfileChange } from "../../services/sessionStore.js";
+import { useMatch, useNavigate, useOutletContext } from "react-router-dom";
 import { useEffect, useState } from "react";
-import {
-  getJson,
-  putJson,
-  postForm,
-} from "../../services/api.js";
+import { getDiscoveryLocation, getProviderProfile } from "../../services/marketplaceService.js";
+import { updateProviderProfile, uploadProfilePicture } from "../../services/providerService.js";
+import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import "./ProviderProfilePage.css";
 
@@ -21,70 +23,54 @@ function formatDate(dateValue) {
   });
 }
 
-const emptyForm = {
-  name: "",
-  email: "",
-  phone_no: "",
-  address: "",
-  bio: "",
-};
+async function loadProvider(id) {
+  const [profile, location] = await Promise.all([getProviderProfile(id), getDiscoveryLocation()]);
+  return { ...profile, ...location };
+}
 
-export default function ProviderProfilePage() {
-  const { account } = useAuth();
+function formValues(data) {
+  return {
+    name: data.name || "",
+    email: data.email || "",
+    phone_no: data.phone_no || "",
+    address: data.address || "",
+    latitude: data.latitude,
+    longitude: data.longitude,
+    bio: data.bio || "",
+  };
+}
 
+export default function MemberProfilePage() {
+  const { account, profileRevision } = useAuth();
+  const discovery = useDiscoveryLocation();
+  const customer = account.role === "customer";
+  const navigate = useNavigate();
+  const editingCustomer = useMatch("/customer/profile/edit");
   const [profile, setProfile] = useState(null);
-  const [form, setForm] = useState(emptyForm);
+  const [edits, setEdits] = useState({});
   const [isLoading, setIsLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [editingProvider, setEditingProvider] = useState(false);
+  const isEditing = customer ? Boolean(editingCustomer) : editingProvider;
+
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  async function loadProfile() {
-    if (!account?.id) return;
-
-    const data = await getJson(
-      `/api/marketplace/providers/${account.id}`
-    );
-
-    setProfile(data);
-
-    setForm({
-      name: data.name || "",
-      email: data.email || "",
-      phone_no: data.phone_no || "",
-      address: data.address || "",
-      bio: data.bio || "",
-    });
-  }
+  const updateIdentity = useOutletContext();
+  useEffect(() => {
+    if (profile && !customer) updateIdentity(profile);
+  }, [profile, updateIdentity, customer]);
 
   useEffect(() => {
-    if (!account?.id || account.role !== "provider") {
-      setIsLoading(false);
-      return;
-    }
-
     let isCurrent = true;
 
     async function fetchProfile() {
-      setIsLoading(true);
-      setError("");
-
       try {
-        const data = await getJson(
-          `/api/marketplace/providers/${account.id}`
-        );
+        const data = customer ? await getCustomerProfile() : await loadProvider(account.id);
 
         if (isCurrent) {
           setProfile(data);
-          setForm({
-            name: data.name || "",
-            email: data.email || "",
-            phone_no: data.phone_no || "",
-            address: data.address || "",
-            bio: data.bio || "",
-          });
         }
       } catch (err) {
         if (isCurrent) {
@@ -102,9 +88,7 @@ export default function ProviderProfilePage() {
     return () => {
       isCurrent = false;
     };
-  }, [account?.id, account?.role]);
-
-  if (account?.role !== "provider") return null;
+  }, [account.id, customer, profileRevision]);
 
   if (isLoading) {
     return (
@@ -126,6 +110,13 @@ export default function ProviderProfilePage() {
 
   if (!profile) return null;
 
+  const form = { ...formValues(profile), ...edits };
+
+  function setIsEditing(next) {
+    if (customer) navigate(next ? "/customer/profile/edit" : "/customer/profile", { replace: !next });
+    else setEditingProvider(next);
+  }
+
   const initials = profile.name
     ? profile.name
         .split(" ")
@@ -138,21 +129,14 @@ export default function ProviderProfilePage() {
   function handleChange(event) {
     const { name, value } = event.target;
 
-    setForm((previous) => ({
+    setEdits((previous) => ({
       ...previous,
       [name]: value,
     }));
   }
 
   function handleCancel() {
-    setForm({
-      name: profile.name || "",
-      email: profile.email || "",
-      phone_no: profile.phone_no || "",
-      address: profile.address || "",
-      bio: profile.bio || "",
-    });
-
+    setEdits({});
     setIsEditing(false);
     setError("");
     setSuccess("");
@@ -166,32 +150,20 @@ export default function ProviderProfilePage() {
     setIsSaving(true);
 
     try {
-      const updatedProfile = await putJson(
-        "/api/provider/profile/me",
-        {
-          name: form.name.trim(),
-          email: form.email.trim(),
-          phone_no: form.phone_no.trim() || null,
-          address: form.address.trim(),
-          bio: form.bio.trim() || null,
-        },
-        { authenticated: true }
-      );
-
-      setProfile((previous) => ({
-  ...previous,
-  ...updatedProfile,
-  profile_pic_path: previous.profile_pic_path,
-}));
-
-      setForm({
-        name: updatedProfile.name || "",
-        email: updatedProfile.email || "",
-        phone_no: updatedProfile.phone_no || "",
-        address: updatedProfile.address || "",
-        bio: updatedProfile.bio || "",
+      const changes = {
+        name: form.name.trim(),
+        phone_no: form.phone_no.trim() || null,
+        ...form.selectedLocation,
+      };
+      const updated = customer ? await updateCustomerProfile(changes) : await updateProviderProfile({
+        ...changes, email: form.email.trim(), bio: form.bio.trim() || null,
       });
-
+      setProfile((previous) => ({ ...previous, ...updated, profile_pic_path: previous.profile_pic_path }));
+      setEdits({});
+      if (customer) {
+        if (form.selectedLocation) discovery.updateSavedLocation(form.selectedLocation);
+        notifyProfileChange();
+      }
       setIsEditing(false);
       setSuccess("Profile updated successfully.");
     } catch (err) {
@@ -233,11 +205,7 @@ export default function ProviderProfilePage() {
     setIsUploading(true);
 
     try {
-      const result = await postForm(
-        "/api/provider/profile/me/picture",
-        formData,
-        { authenticated: true }
-      );
+      const result = await uploadProfilePicture(formData);
 
       setProfile((previous) => ({
         ...previous,
@@ -257,12 +225,12 @@ export default function ProviderProfilePage() {
     <main className="provider-profile">
       <section className="provider-profile__heading">
         <p className="provider-profile__eyebrow">
-          PROVIDER WORKSPACE
+          {customer ? "CUSTOMER" : "PROVIDER"} WORKSPACE
         </p>
 
         <h1>My Profile</h1>
 
-        <p>View and manage your account and professional information.</p>
+        <p>View and manage your account information.</p>
       </section>
 
       <section className="provider-profile__card">
@@ -282,9 +250,9 @@ export default function ProviderProfilePage() {
 
           <div className="provider-profile__identity-info">
             <h2>{profile.name}</h2>
-            <p>Service Provider</p>
+            <p>{customer ? "Customer" : "Service Provider"}</p>
 
-            <label className="provider-profile__picture-button">
+            {!customer && <label className="provider-profile__picture-button">
               {isUploading ? "Uploading..." : "Change Profile Picture"}
               <input
                 type="file"
@@ -292,7 +260,7 @@ export default function ProviderProfilePage() {
                 onChange={handlePictureChange}
                 disabled={isUploading}
               />
-            </label>
+            </label>}
           </div>
         </div>
 
@@ -331,6 +299,7 @@ export default function ProviderProfilePage() {
                 <input
                   name="email"
                   type="email"
+                  readOnly={customer}
                   value={form.email}
                   onChange={handleChange}
                   required
@@ -348,22 +317,13 @@ export default function ProviderProfilePage() {
                 />
               </label>
 
-              <label className="provider-profile__input-group provider-profile__input-group--full">
+              <div className="provider-profile__input-group provider-profile__input-group--full">
                 Address
-                <textarea
-                  name="address"
-                  value={form.address}
-                  onChange={handleChange}
-                  maxLength={500}
-                  rows={3}
-                  required
-                />
-                <small>
-                  Updating your address also updates your service location.
-                </small>
-              </label>
+                <LocationField value={form.selectedLocation ?? form} disabled={isSaving} business={!customer}
+                  onChange={(point) => setEdits((current) => ({ ...current, selectedLocation: point }))} />
+              </div>
 
-              <label className="provider-profile__input-group provider-profile__input-group--full">
+              {!customer && <label className="provider-profile__input-group provider-profile__input-group--full">
                 About Me
                 <textarea
                   name="bio"
@@ -372,7 +332,7 @@ export default function ProviderProfilePage() {
                   maxLength={2000}
                   rows={5}
                 />
-              </label>
+              </label>}
             </div>
 
             <div className="provider-profile__actions">
@@ -403,6 +363,7 @@ export default function ProviderProfilePage() {
                 onClick={() => {
                   setError("");
                   setSuccess("");
+                  setEdits({});
                   setIsEditing(true);
                 }}
               >
@@ -431,22 +392,22 @@ export default function ProviderProfilePage() {
                 <strong>{profile.address || "Not provided"}</strong>
               </div>
 
-              <div className="provider-profile__field provider-profile__field--full">
+              {!customer && <div className="provider-profile__field provider-profile__field--full">
                 <span>About Me</span>
                 <strong>
                   {profile.bio || "No biography provided."}
                 </strong>
-              </div>
+              </div>}
 
               <div className="provider-profile__field">
                 <span>Member Since</span>
                 <strong>{formatDate(profile.created_at)}</strong>
               </div>
 
-              <div className="provider-profile__field">
+              {!customer && <div className="provider-profile__field">
                 <span>Active Services</span>
                 <strong>{profile.services?.length || 0}</strong>
-              </div>
+              </div>}
             </div>
           </>
         )}

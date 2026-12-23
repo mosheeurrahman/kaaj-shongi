@@ -21,7 +21,7 @@ export default function BookingHistoryTimeline({ request, className, heading = "
                 <BookingStatus status={entry.status} />
                 <time dateTime={entry.changed_at}>{formatBookingTime(entry.changed_at)}</time>
               </div>
-              <p>{entry.changed_by === "provider" ? "Provider" : "Customer"}</p>
+              <p>{entry.changed_by === "admin" ? "Administrator" : entry.changed_by === "provider" ? "Provider" : "Customer"}</p>
               {entry.reason && <p className="booking-management__history-reason">{entry.reason}</p>}
             </li>
           ))}

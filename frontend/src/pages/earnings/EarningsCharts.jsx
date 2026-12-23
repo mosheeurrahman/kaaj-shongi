@@ -7,10 +7,10 @@ import { buildEarningsChartPoints, formatEarningsDate } from "./earningsFilters.
 
 const axisMoney = new Intl.NumberFormat("en-BD", { notation: "compact", maximumFractionDigits: 1 });
 const formatAxisMoney = (poisha) => `৳${axisMoney.format(poisha / 100)}`;
-const gridColor = "#eae5df";
-const netColor = "#14766a";
-const grossColor = "#79719c";
-const axisTick = { fill: "#625b54", fontSize: 11 };
+const gridColor = "var(--color-chart-grid)";
+const netColor = "var(--color-chart-net)";
+const grossColor = "var(--color-chart-gross)";
+const axisTick = { fill: "var(--color-chart-axis)", fontSize: 11 };
 
 function ChartTooltip({ active, payload, period }) {
   const item = payload?.[0]?.payload;
@@ -94,7 +94,7 @@ export function EarningsCategoryChart({ items }) {
             domain={[0, (max) => Math.max(max, 100)]} tickCount={4} />
           <YAxis type="category" dataKey="category_name" width={106} tick={axisTick} axisLine={false}
             tickLine={false} tickFormatter={(name) => name.length > 16 ? `${name.slice(0, 15)}…` : name} />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: "#f1f7f5" }} />
+          <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--color-chart-cursor)" }} />
           <Bar dataKey="net_poisha" name="Net earnings" fill={netColor} radius={[0, 4, 4, 0]} barSize={14}
             isAnimationActive={false} />
         </BarChart>

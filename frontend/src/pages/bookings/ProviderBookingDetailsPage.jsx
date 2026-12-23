@@ -1,3 +1,4 @@
+import { useCurrentTime } from "../../hooks/useCurrentTime.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import BookingActionNotice from "../../components/bookings/BookingActionNotice.jsx";
@@ -10,6 +11,7 @@ import BookingSlotDisplay from "../../components/bookings/BookingSlotDisplay.jsx
 import BookingStatus from "../../components/bookings/BookingStatus.jsx";
 import ProviderBookingActions from "../../components/bookings/ProviderBookingActions.jsx";
 import ProviderBookingCompletion from "../../components/bookings/ProviderBookingCompletion.jsx";
+import StatementForm from "../../components/bookings/StatementForm.jsx";
 import BookingDisputes from "../../components/bookings/BookingDisputes.jsx";
 import ProviderProgressActions from "../../components/bookings/ProviderProgressActions.jsx";
 import ServiceAttachmentCarousel from "../../components/bookings/ServiceAttachmentCarousel.jsx";
@@ -78,6 +80,7 @@ export default function ProviderBookingDetailsPage() {
 }
 
 function ProviderBookingDetails({ bookingId }) {
+  const now = useCurrentTime();
   const { search } = useLocation();
   const { accessToken } = useAuth();
   const [notice, setNotice] = useState(null);
@@ -110,8 +113,12 @@ function ProviderBookingDetails({ bookingId }) {
   const loadDisputes = useCallback((signal) => getBookingDisputes(bookingId, signal), [bookingId]);
   const canReadBooking = Boolean(details) && !bookingAccessError && !scheduleBehind;
   const awaitingOtp = status === "awaiting_otp";
-  const completion = useBookingRequest(canReadBooking && awaitingOtp ? loadCompletion : null, { keepData: true, refreshKey });
-  const disputes = useBookingRequest(canReadBooking ? loadDisputes : null, { keepData: true, refreshKey });
+  const completion = useBookingRequest(canReadBooking && awaitingOtp ? loadCompletion : null, { keepData: true, refreshKey, refreshIntervalMs: 15000 });
+  const disputes = useBookingRequest(canReadBooking ? loadDisputes : null, {
+    keepData: true,
+    refreshKey: JSON.stringify([refreshKey, completion.data?.dispute_active]),
+    refreshIntervalMs: awaitingOtp && completion.data?.dispute_active ? 60000 : 0,
+  });
   const accessError = bookingAccessError ?? [completion.error, disputes.error].find(isBookingAccessError);
   const canResume = completion.data?.status === "awaiting_otp" && completion.data.rework_required
     && !completion.data.dispute_active && !completion.data.refund_referral;
@@ -157,28 +164,28 @@ function ProviderBookingDetails({ bookingId }) {
     <div className="provider-booking-details-page booking-management">
       <BookingActionNotice notice={notice?.bookingId === bookingId ? notice : null} />
       <Link
-        className="booking-management__button booking-management__back"
+        className="booking-management__back"
         to={{ pathname: bookingPaths.provider, search }}
       >
-        Back to Bookings
+        ← Back to Bookings
       </Link>
       {!valid && <p role="alert">The booking reference is invalid.</p>}
       {!accessError && (isLoading || (scheduleBehind && !error)) && <p role="status">Loading booking details…</p>}
       {(accessError || error) && <BookingRequestError error={accessError ?? error} fallback="Could not load the booking details." onRetry={retry} />}
       {details && !accessError && !scheduleBehind && (
         <>
+          <div className="booking-management__section-heading">
+            <h1 ref={bookingHeading} tabIndex={-1}>Booking Details</h1>
+            <BookingStatus status={status} />
+          </div>
           <section className="booking-management__panel">
-            <div className="booking-management__section-heading">
-              <h2 ref={bookingHeading} tabIndex={-1}>Booking details</h2>
-              <BookingStatus status={status} />
-            </div>
             <dl className="booking-management__facts">
               <div><dt>Created</dt><dd><time dateTime={details.created_at}>{formatBookingTime(details.created_at)}</time></dd></div>
               <div><dt>Appointment</dt><dd><BookingSlotDisplay date={details.appointment_date}
                 slots={details.slot_numbers} detailed /></dd></div>
               <div><dt>Service address</dt><dd>{details.service_address}</dd></div>
             </dl>
-            <ProviderBookingActions
+            <ProviderBookingActions booking={details}
               key={details.booking_id}
               bookingId={details.booking_id}
               status={status}
@@ -195,7 +202,13 @@ function ProviderBookingDetails({ bookingId }) {
           <BookingProgressTracker request={{ ...progress, data: matchedProgress }} />
           {awaitingOtp && <ProviderBookingCompletion bookingId={bookingId} request={completion}
             disabled={updatingProgress} onUpdated={refreshBooking} onVerified={handleVerified} onAccessDenied={denyAccess} />}
-          <BookingDisputes request={disputes} className="booking-management__panel" />
+          <BookingDisputes request={disputes} className="booking-management__panel" onRefresh={refreshBooking}
+            renderActions={(item) => item.status === "awaiting_provider_response" && (
+              Date.parse(item.response_deadline) > now
+                ? <StatementForm bookingId={bookingId} disputeId={item.dispute_id} onUpdated={refreshBooking}
+                  disabled={disputes.isLoading || Boolean(disputes.error)} />
+                : <p>Response deadline passed. Awaiting administrative review.</p>
+            )} />
           <section className="booking-management__panel">
             <h2>Customer information</h2>
             <dl className="booking-management__facts">

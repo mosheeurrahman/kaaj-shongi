@@ -264,5 +264,6 @@ async def save_exchange(db: AsyncSession, session, message: SendAssistantMessage
     assistant_message = dict(assistant_result.mappings().one())
     assistant_message["recommendations"] = await assistant_recommendation_service.save_recommendations(
         db, session["id"], assistant_message["id"], reply, message.content,
+        message.model_dump(include={"latitude", "longitude", "radius_km"}),
     )
     return {"session": session, "customer_message": customer_message, "assistant_message": assistant_message}

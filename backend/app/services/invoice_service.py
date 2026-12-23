@@ -17,27 +17,19 @@ async def create_paid_booking_invoice(
                CASE WHEN customers.name ~ '[^[:space:]]' THEN customers.name ELSE 'Customer' END AS customer_name,
                customers.email AS customer_email,
                CASE WHEN providers.name ~ '[^[:space:]]' THEN providers.name ELSE 'Service provider' END AS provider_name,
-               completion.verified_at AS completed_at,
-               payments.updated_at AS paid_at, payments.currency,
+               f.completed_at, f.paid_at, f.settlement_dispute_id, bookings.appointment_date, bookings.slot_numbers,
+               f.refund_poisha AS refund_amount_poisha,f.stripe_refund_id,f.resolved_at AS dispute_resolved_at,
+               f.resolution,f.resolution_note, payments.currency,
                payments.service_subtotal_poisha AS service_fee_poisha, payments.platform_fee_poisha,
                payments.tax_amount_poisha AS tax_poisha, payments.total_amount_poisha AS total_paid_poisha
         FROM payments
         JOIN bookings ON bookings.booking_id = payments.booking_id
         JOIN customers ON customers.id = bookings.customer_id
         JOIN providers ON providers.id = bookings.provider_id
-        JOIN public.otps AS completion ON completion.booking_id = bookings.booking_id
-            AND completion.type = 'booking_completion' AND completion.status = 'verified'
-        JOIN transactions ON transactions.payment_id = payments.id
-        JOIN payment_status_history AS history ON history.payment_id = payments.id
-            AND history.new_status = 'paid' AND history.source = 'stripe'
-            AND history.stripe_event_id = :stripe_event_id
-        WHERE payments.id = :payment_id AND payments.status = 'paid' AND payments.currency = 'bdt'
-          AND bookings.status = 'completed' AND completion.verified_at IS NOT NULL
-          AND transactions.id = :checkout_transaction_id AND transactions.kind = 'checkout'
-          AND transactions.status = 'succeeded' AND transactions.last_error_code IS NULL
-          AND left(transactions.stripe_checkout_session_id, 8) = 'cs_test_'
-          AND transactions.stripe_payment_intent_id IS NOT NULL
-          AND transactions.currency = payments.currency AND transactions.amount_poisha = payments.total_amount_poisha
+        JOIN confirmed_booking_finances f ON f.payment_id=payments.id
+        JOIN transactions ON transactions.id=f.checkout_transaction_id
+        WHERE payments.id=:payment_id AND f.checkout_transaction_id=:checkout_transaction_id
+          AND f.stripe_event_id=:stripe_event_id
     """), {
         "payment_id": payment_id, "checkout_transaction_id": checkout_transaction_id,
         "stripe_event_id": stripe_event_id,
@@ -53,10 +45,14 @@ async def create_paid_booking_invoice(
         INSERT INTO invoices (
             booking_id, payment_id, checkout_transaction_id, stripe_payment_intent_id,
             customer_name, customer_email, provider_name, service_items,
+            settlement_dispute_id,appointment_date,slot_numbers,refund_amount_poisha,stripe_refund_id,
+            dispute_resolved_at,resolution,resolution_note,
             completed_at, paid_at, currency, service_fee_poisha, platform_fee_poisha, tax_poisha, total_paid_poisha
         ) VALUES (
             :booking_id, :payment_id, :checkout_transaction_id, :stripe_payment_intent_id,
             :customer_name, :customer_email, :provider_name, CAST(:service_items AS jsonb),
+            :settlement_dispute_id,:appointment_date,:slot_numbers,:refund_amount_poisha,:stripe_refund_id,
+            :dispute_resolved_at,:resolution,:resolution_note,
             :completed_at, :paid_at, :currency, :service_fee_poisha, :platform_fee_poisha, :tax_poisha, :total_paid_poisha
         )
         ON CONFLICT (booking_id) DO NOTHING
@@ -90,7 +86,8 @@ async def load_invoice_items(db: AsyncSession, booking_id: UUID) -> list[dict]:
 
 INVOICE_SUMMARY_COLUMNS = """
     invoices.id, invoices.invoice_number, invoices.booking_id, invoices.issued_at,
-    invoices.currency, invoices.total_paid_poisha, invoices.pdf_status, email.status AS email_status
+    invoices.currency, invoices.total_paid_poisha, invoices.refund_amount_poisha,
+    invoices.total_paid_poisha-invoices.refund_amount_poisha AS net_paid_poisha, invoices.pdf_status, email.status AS email_status
 """
 
 INVOICE_CUSTOMER_QUERY = """
@@ -124,7 +121,9 @@ async def list_customer_invoices(
 
 async def get_customer_invoice(db: AsyncSession, customer_id: UUID, invoice_id: UUID) -> dict:
     result = await db.execute(text("SELECT " + INVOICE_SUMMARY_COLUMNS + """,
-        invoices.customer_name, invoices.customer_email, invoices.provider_name,
+        invoices.pdf_next_attempt_at, invoices.customer_name, invoices.customer_email, invoices.provider_name,
+        invoices.appointment_date,invoices.slot_numbers,invoices.stripe_refund_id,invoices.dispute_resolved_at,
+        invoices.resolution,invoices.resolution_note,
         invoices.completed_at, invoices.paid_at, invoices.service_items, invoices.service_fee_poisha,
         invoices.platform_fee_poisha, invoices.tax_poisha, invoices.stripe_payment_intent_id
     """ + INVOICE_CUSTOMER_QUERY + " AND invoices.id = :invoice_id"), {

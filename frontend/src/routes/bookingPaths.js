@@ -20,3 +20,9 @@ export function getCheckoutReturnLocation(location) {
   if (!checkout) return null;
   return { pathname: location.pathname, search: `?checkout=${checkout}` };
 }
+
+export function getSubscriptionReturnLocation(location) {
+  if (location?.pathname !== "/provider/verification") return null;
+  const checkout = getCheckoutReturnState(location.search);
+  return checkout ? { pathname: location.pathname, search: `?checkout=${checkout}` } : null;
+}

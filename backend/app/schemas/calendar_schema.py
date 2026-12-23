@@ -1,5 +1,3 @@
-# Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
-
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID

@@ -1,9 +1,12 @@
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.dependencies import get_current_user
+from app.core.dependencies import auth_deadline, get_current_user
 
 from app.database import get_db
+from app.controllers.customer_profile_controller import my_profile
 from app.schemas.auth_schema import (
     CustomerSignup,
     ProviderSignup,
@@ -21,9 +24,27 @@ from app.controllers.auth_controller import (
     logout_account,
 )
 
+
+class MemberAuthRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def handle(request):
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                # Missing fields can cause FastAPI to echo the entire signup body.
+                errors = [{key: error[key] for key in ("loc", "type", "msg")} for error in exc.errors()]
+                raise HTTPException(422, errors) from None
+
+        return handle
+
+
 router = APIRouter(
+    route_class=MemberAuthRoute,
     prefix="/api/auth",
     tags=["Authentication"],
+    dependencies=[Depends(auth_deadline, scope="function")],
 )
 
 
@@ -102,5 +123,9 @@ async def logout(
 @router.get("/me")
 async def get_my_profile(
     current_user: dict = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
+    if current_user["role"] == "customer":
+        profile = await my_profile(db, current_user)
+        return {**current_user, "name": profile["name"]}
     return current_user

@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { bookingPaths } from "../../routes/bookingPaths.js";
 import { getCustomerBookingNotifications } from "../../services/bookingRequestService.js";
 import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
@@ -12,11 +12,9 @@ export default function DashboardHeader({
   onToggleSidebar,
   toggleRef,
   sidebarId = "dashboard-sidebar",
-  showNotifications = true,
+  showNotifications = false,
 }) {
   const navigate = useNavigate();
-  const location = useLocation();
-  const isCustomer = showNotifications && !location.pathname.startsWith("/provider");
 
   const [notifications, setNotifications] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -42,27 +40,34 @@ export default function DashboardHeader({
   const dropdownRef = useRef(null);
 
   useEffect(() => {
-    if (!isCustomer) return;
+    if (!showNotifications) return;
 
-    let active = true;
+    const controller = new AbortController();
+    let loading = false;
 
     async function loadNotifications() {
+      if (document.hidden || loading) return;
+      loading = true;
       try {
-        const response = await getCustomerBookingNotifications();
-        if (active) setNotifications(response?.notifications ?? []);
+        const response = await getCustomerBookingNotifications(controller.signal);
+        if (!controller.signal.aborted) setNotifications(response?.notifications ?? []);
       } catch {
         // Keep the header usable if notifications cannot be loaded.
+      } finally {
+        loading = false;
       }
     }
 
     loadNotifications();
+    document.addEventListener("visibilitychange", loadNotifications);
     const interval = window.setInterval(loadNotifications, 15000);
 
     return () => {
-      active = false;
+      controller.abort();
+      document.removeEventListener("visibilitychange", loadNotifications);
       window.clearInterval(interval);
     };
-  }, [isCustomer]);
+  }, [showNotifications]);
 
   useEffect(() => {
     function handleOutsideClick(event) {
@@ -152,7 +157,7 @@ export default function DashboardHeader({
 
       <h1>{title}</h1>
 
-      {isCustomer && (
+      {showNotifications && (
         <div className="dashboard-header__notifications" ref={dropdownRef}>
           <button
             type="button"

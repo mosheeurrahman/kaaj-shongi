@@ -83,7 +83,9 @@ class EarningsJob(EarningsAmounts):
     checkout_transaction_id: UUID
     refund_transaction_id: UUID | None
     currency: Literal["bdt"]
-    payment_status: Literal["paid", "refunded"]
+    payment_status: Literal["paid", "partially_refunded", "refunded"]
+    recognized_at: datetime
+    original_net_poisha: int
     completed_at: datetime
     paid_at: datetime
     refunded_at: datetime | None

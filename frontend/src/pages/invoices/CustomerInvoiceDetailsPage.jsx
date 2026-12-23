@@ -1,3 +1,4 @@
+import { formatBookingSlot } from "../../utils/bookingSchedule.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
@@ -49,7 +50,9 @@ function InvoiceBreakdown({ invoice }) {
         <InvoiceAmount label="Service fee" poisha={invoice.service_fee_poisha} />
         <InvoiceAmount label="Platform fee" poisha={invoice.platform_fee_poisha} />
         <InvoiceAmount label="Tax" poisha={invoice.tax_poisha} />
-        <InvoiceAmount label="Total paid" poisha={invoice.total_paid_poisha} />
+        <InvoiceAmount label="Original payment" poisha={invoice.total_paid_poisha} />
+        <InvoiceAmount label="Confirmed refund" poisha={invoice.refund_amount_poisha} />
+        <InvoiceAmount label="Net payment" poisha={invoice.net_paid_poisha} />
       </dl>
     </section>
   );
@@ -63,6 +66,9 @@ function InvoiceBookingInfo({ invoice }) {
         <div><dt>Customer</dt><dd>{invoice.customer_name}<br />{invoice.customer_email}</dd></div>
         <div><dt>Provider</dt><dd>{invoice.provider_name}</dd></div>
         <div><dt>Service completed</dt><dd>{formatBookingTime(invoice.completed_at)}</dd></div>
+        {invoice.appointment_date && <div><dt>Appointment</dt><dd>{invoice.appointment_date} · Slots {invoice.slot_numbers.map(formatBookingSlot).join(", ")}</dd></div>}
+        {invoice.stripe_refund_id && <div><dt>Stripe refund</dt><dd>{invoice.stripe_refund_id}</dd></div>}
+        {invoice.resolution && <div><dt>Settlement</dt><dd>{invoice.resolution.replaceAll("_", " ")} · {invoice.resolution_note}</dd></div>}
         <div><dt>Payment confirmed</dt><dd>{formatBookingTime(invoice.paid_at)}</dd></div>
         <div><dt>Payment reference</dt><dd>{invoice.stripe_payment_intent_id}</dd></div>
         <div><dt>Booking reference</dt><dd><Link to={`${bookingPaths.customer}/${invoice.booking_id}`}>{invoice.booking_id}</Link></dd></div>
@@ -82,7 +88,8 @@ function InvoiceDetails({ invoiceId, accessToken, bookingLocation }) {
   const [retryDelay, setRetryDelay] = useState(0);
   const pdfReady = invoice?.pdf_status === "ready";
   const emailActive = invoice?.email_status === "queued" || invoice?.email_status === "sending";
-  const awaitingUpdate = Boolean(invoice) && (!pdfReady || emailActive);
+  const pdfFailed = invoice?.pdf_status === "failed";
+  const awaitingUpdate = Boolean(invoice) && (pdfReady ? emailActive : !pdfFailed || Boolean(invoice.pdf_next_attempt_at));
   const actionDisabled = !pdfReady || Boolean(action) || isLoading;
 
   useEffect(() => {
@@ -142,7 +149,9 @@ function InvoiceDetails({ invoiceId, accessToken, bookingLocation }) {
   if (error?.status === 404) errorMessage = "Invoice not found.";
   if (error?.status === 401) errorMessage = "Your session expired. Sign in again to view your invoice.";
   let pdfMessage = "The PDF will be available once it’s generated.";
-  if (invoice?.pdf_status === "failed") pdfMessage = "PDF generation failed. The worker will retry.";
+  if (pdfFailed) pdfMessage = invoice.pdf_next_attempt_at
+    ? "PDF generation failed. Another attempt is scheduled."
+    : "PDF generation failed after the final attempt. Contact support for your invoice.";
   let downloadLabel = "Download PDF";
   if (action === "download") downloadLabel = "Downloading…";
   let resendLabel = "Resend email";

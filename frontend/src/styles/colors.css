@@ -1,109 +1,153 @@
 :root {
-  /* Brand */
-  --color-primary: #533726;
-  --color-secondary: #926247;
+  /* Forest & Sage */
+  --color-brand-dark: #203D35;
+  --color-primary: #3E6A59;
+  --color-primary-hover: #315747;
+  --color-secondary: #739386;
+  --color-highlight: #DDE9E3;
+  --color-background: #F3F5F4;
   --color-white: #FFFFFF;
-
-  /* Page and component surfaces */
-  --color-background: var(--color-white);
   --color-surface: var(--color-white);
-  --color-surface-muted: #f4f4f4;
-  --color-surface-secondary: #f3ebe6;
-  --color-surface-booking-note: #f7f3f0;
-  --color-surface-service-detail: #f3eee8;
-  --color-surface-service-placeholder: #f5eee8;
-  --color-surface-upload: #fcf9f6;
-  --color-surface-provider-avatar: #f1e7df;
-  --color-surface-provider-booking-icon: #f3eae3;
+  --color-text-primary: #20362E;
+  --color-text-secondary: #61716A;
+  --color-border: #DCE5E0;
+  --color-verified: #2563EB;
 
-  /* Text, links and placeholders */
-  --color-text-primary: var(--color-primary);
-  --color-text-secondary: #666666;
+  /* Feedback and status */
+  --color-success-background: #E1EEE6;
+  --color-success-text: #2E6849;
+  --color-success: var(--color-success-text);
+  --color-success-border: color-mix(in srgb, var(--color-success) 30%, var(--color-success-background));
+  --color-pending-background: #F7EEDC;
+  --color-pending-text: #90621D;
+  --color-info-background: #E5ECEF;
+  --color-info-text: #426575;
+  --color-error-background: #F5E4E4;
+  --color-error: #A34444;
+  --color-booking-pending-text: var(--color-pending-text);
+  --color-booking-pending-background: var(--color-pending-background);
+  --color-booking-accepted-text: var(--color-success);
+  --color-booking-accepted-background: var(--color-success-background);
+  --color-booking-closed-text: var(--color-error);
+  --color-booking-closed-background: var(--color-error-background);
+  --color-error-booking: var(--color-error);
+  --color-error-booking-background: var(--color-error-background);
+  --color-error-profile: var(--color-error);
+  --color-error-profile-background: var(--color-error-background);
+  --color-error-profile-border: color-mix(in srgb, var(--color-error) 30%, var(--color-error-background));
+  --color-error-service-list: var(--color-error);
+  --color-error-service-list-background: var(--color-error-background);
+
+  /* Surfaces */
+  --color-surface-muted: var(--color-background);
+  --color-surface-secondary: var(--color-highlight);
+  --color-surface-booking-note: var(--color-info-background);
+  --color-surface-service-detail: var(--color-background);
+  --color-surface-service-placeholder: var(--color-highlight);
+  --color-surface-upload: var(--color-background);
+  --color-surface-provider-avatar: var(--color-highlight);
+  --color-surface-provider-booking-icon: var(--color-highlight);
+
+  /* Text and links */
   --color-text-inverse: var(--color-white);
-  --color-text-accent: var(--color-secondary);
+  --color-text-accent: var(--color-primary);
   --color-text-placeholder: var(--color-text-secondary);
-  --color-text-subtle: #777777;
-  --color-text-portfolio-count: #888888;
-  --color-text-booking: #34271f;
-  --color-text-booking-detail: #62574f;
-  --color-text-booking-muted: #76685f;
-  --color-text-booking-reference: #94847a;
-  --color-text-provider: #3d3029;
-  --color-text-provider-muted: #81736b;
-  --color-text-profile-label: #8b7d74;
-  --color-text-profile-value: #44352c;
-  --color-link: var(--color-text-primary);
-  --color-link-hover: var(--color-text-accent);
-  --color-link-accent: var(--color-text-accent);
-  --color-link-accent-hover: var(--color-text-primary);
+  --color-text-subtle: var(--color-text-secondary);
+  --color-text-portfolio-count: var(--color-text-secondary);
+  --color-text-booking: var(--color-text-primary);
+  --color-text-booking-detail: var(--color-text-secondary);
+  --color-text-booking-muted: var(--color-text-secondary);
+  --color-text-booking-reference: var(--color-text-secondary);
+  --color-text-provider: var(--color-text-primary);
+  --color-text-provider-muted: var(--color-text-secondary);
+  --color-text-profile-label: var(--color-text-secondary);
+  --color-text-profile-value: var(--color-text-primary);
+  --color-link: var(--color-primary);
+  --color-link-hover: var(--color-primary-hover);
+  --color-link-accent: var(--color-link);
+  --color-link-accent-hover: var(--color-link-hover);
 
-  /* Header, sidebar and icons */
-  --color-header-background: var(--color-background);
-  --color-header-icon: var(--color-text-primary);
-  --color-sidebar-background: var(--color-primary);
+  /* Header, sidebar and notifications */
+  --color-header-background: var(--color-surface);
+  --color-header-icon: var(--color-brand-dark);
+  --color-sidebar-background: var(--color-brand-dark);
   --color-sidebar-text: var(--color-text-inverse);
-  --color-sidebar-link-hover: rgba(255, 255, 255, 0.12);
-  --color-sidebar-profile-hover: rgba(255, 255, 255, 0.14);
-  --color-sidebar-error-background: rgba(180, 35, 24, 0.35);
-  --color-sidebar-selected: var(--color-secondary);
+  --color-sidebar-link-hover: rgb(255 255 255 / 10%);
+  --color-sidebar-profile-hover: var(--color-sidebar-link-hover);
+  --color-sidebar-error-background: var(--color-error);
+  --color-sidebar-selected: var(--color-primary);
+  --color-notification-indicator: var(--color-error);
+  --color-dismiss-hover-background: var(--color-error-background);
+  --color-dismiss-hover-text: var(--color-error);
 
-  /* Buttons, form controls and focus */
+  /* Controls */
   --color-button-primary: var(--color-primary);
-  --color-button-primary-hover: var(--color-secondary);
-  --color-button-secondary: var(--color-secondary);
-  --color-button-secondary-hover: #a87557;
+  --color-button-primary-hover: var(--color-primary-hover);
+  --color-button-primary-dark: var(--color-brand-dark);
+  --color-button-secondary: var(--color-primary);
+  --color-button-secondary-hover: var(--color-primary-hover);
+  --color-button-secondary-dark: var(--color-primary-hover);
   --color-button-text: var(--color-text-inverse);
   --color-button-disabled-background: var(--color-surface-muted);
   --color-button-disabled-text: var(--color-text-secondary);
-  --color-button-remove: #f5e9e3;
-  --color-button-remove-hover: #ead7ca;
+  --color-button-remove: var(--color-error-background);
+  --color-button-remove-hover: var(--color-error-profile-border);
+  --color-button-danger-border: var(--color-error);
+  --color-button-danger: var(--color-error);
+  --color-button-success-border: var(--color-success);
+  --color-button-success: var(--color-success);
   --color-input-background: var(--color-surface);
   --color-input-text: var(--color-text-primary);
-  --color-input-booking-text: var(--color-text-booking);
+  --color-input-booking-text: var(--color-text-primary);
   --color-input-accent: var(--color-primary);
-  --color-selected-background: var(--color-secondary);
+  --color-selected-background: var(--color-primary);
   --color-focus: var(--color-primary);
-  --color-focus-accent: var(--color-secondary);
+  --color-focus-accent: var(--color-primary);
   --color-focus-inverse: var(--color-text-inverse);
-
-  /* Borders and dividers */
-  --color-border: #d4d4d4;
-  --color-control-border: #8a8a8a;
-  --color-border-provider: #eadfd6;
-  --color-border-booking: #eadfd8;
-  --color-border-booking-divider: #eee6e0;
-  --color-border-booking-control: #d9cbc2;
-  --color-border-profile-divider: #eee5df;
-  --color-border-upload: #c9ad9a;
-  --color-border-service-empty: #cbb5a5;
-
-  /* Feedback and booking statuses */
-  --color-success: #237a43;
-  --color-error: #dc2626;
-  --color-error-background: #fef2f2;
-  --color-error-booking: #b42318;
-  --color-error-booking-background: #fef3f2;
-  --color-error-profile: #a33b30;
-  --color-error-profile-background: #fff1ef;
-  --color-error-profile-border: #f0c9c3;
-  --color-error-service-list: #a52b1c;
-  --color-error-service-list-background: #fff0ed;
-  --color-info-background: var(--color-surface-service-detail);
-  --color-booking-pending-text: #875b00;
-  --color-booking-pending-background: #fff3d6;
-  --color-booking-accepted-text: #267443;
-  --color-booking-accepted-background: #e5f4e9;
-  --color-booking-closed-text: #a32d26;
-  --color-booking-closed-background: #fcebea;
+  --color-control-border: var(--color-secondary);
+  --color-border-provider: var(--color-border);
+  --color-border-booking: var(--color-border);
+  --color-border-booking-divider: var(--color-border);
+  --color-border-booking-control: var(--color-control-border);
+  --color-border-profile-divider: var(--color-border);
+  --color-border-upload: var(--color-control-border);
+  --color-border-service-empty: var(--color-control-border);
 
   /* Overlays and shadows */
-  --color-backdrop: color-mix(in srgb, var(--color-primary) 25%, transparent);
+  --color-backdrop: color-mix(in srgb, var(--color-brand-dark) 40%, transparent);
   --color-signup-photo-overlay: rgb(0 0 0 / 42%);
-  --color-signup-photo-gradient-start: rgba(35, 35, 35, 0.25);
-  --color-signup-photo-gradient-end: rgba(35, 35, 35, 0.45);
-  --color-shadow-drawer: rgba(0, 0, 0, 0.12);
-  --color-shadow-card: rgba(0, 0, 0, 0.05);
-  --color-shadow-brand-soft: rgba(83, 55, 38, 0.05);
-  --color-shadow-brand-card: rgba(83, 55, 38, 0.06);
-  --color-shadow-brand-hover: rgba(83, 55, 38, 0.12);
+  --color-signup-photo-gradient-start: rgb(32 61 53 / 25%);
+  --color-signup-photo-gradient-end: rgb(32 61 53 / 52%);
+  --color-shadow-drawer: rgb(32 61 53 / 14%);
+  --color-shadow-card: rgb(32 61 53 / 5%);
+  --color-shadow-brand-soft: var(--color-shadow-card);
+  --color-shadow-brand-card: rgb(32 61 53 / 7%);
+  --color-shadow-brand-hover: rgb(32 61 53 / 12%);
+  --color-shadow-popover: var(--color-shadow-drawer);
+  --shadow-card: 0 2px 6px var(--color-shadow-card);
+
+  /* Earnings, payments and charts */
+  --color-earnings-ink: var(--color-text-primary);
+  --color-earnings-muted: var(--color-text-secondary);
+  --color-earnings-border: var(--color-border);
+  --color-earnings-accent: var(--color-primary);
+  --color-earnings-accent-dark: var(--color-primary-hover);
+  --color-earnings-background: var(--color-background);
+  --color-earnings-banner-start: var(--color-brand-dark);
+  --color-earnings-banner-end: var(--color-primary-hover);
+  --color-earnings-banner-text: var(--color-highlight);
+  --color-earnings-input-border: var(--color-control-border);
+  --color-earnings-net-border: var(--color-success-border);
+  --color-earnings-net-background: var(--color-success-background);
+  --color-earnings-period-background: var(--color-background);
+  --color-payment-status-background: var(--color-pending-background);
+  --color-payment-status-text: var(--color-pending-text);
+  --color-payment-paid-background: var(--color-success-background);
+  --color-payment-paid-text: var(--color-success);
+  --color-chart-grid: var(--color-border);
+  --color-chart-net: var(--color-primary);
+  --color-chart-gross: var(--color-info-text);
+  --color-chart-axis: var(--color-text-secondary);
+  --color-chart-cursor: var(--color-highlight);
+  --color-shadow-chart-tooltip: var(--color-shadow-brand-hover);
 }

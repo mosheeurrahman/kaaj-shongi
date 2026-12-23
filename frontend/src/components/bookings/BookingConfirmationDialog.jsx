@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import "./BookingActions.css";
 
 export default function BookingConfirmationDialog({
-  title, trigger, returnFocusRef, busy, onClose, onSubmit, children, actions, closeLabel = "Close",
+  title, trigger, returnFocusRef, busy, onClose, onSubmit, children, actions, closeLabel = "Close", className = "",
 }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(null);
@@ -22,7 +22,7 @@ export default function BookingConfirmationDialog({
   }, [trigger, returnFocusRef]);
 
   return (
-    <dialog ref={dialogRef} className="booking-management__dialog" aria-labelledby={titleId}
+    <dialog ref={dialogRef} className={`booking-management__dialog ${className}`} aria-labelledby={titleId}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
       <form onSubmit={onSubmit}>
         <h2 id={titleId}>{title}</h2>

@@ -3,21 +3,21 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr
 
+from app.schemas.location_schema import LocationUpdateRequest
 
-class CustomerSignup(BaseModel):
+
+class CustomerSignup(LocationUpdateRequest):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     phone_no: str | None = Field(default=None, max_length=25)
-    address: str | None = None
 
 
-class ProviderSignup(BaseModel):
+class ProviderSignup(LocationUpdateRequest):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     phone_no: str | None = Field(default=None, max_length=25)
-    address: str | None = None
     bio: str | None = None
 
 

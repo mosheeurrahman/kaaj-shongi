@@ -1,7 +1,8 @@
 .booking-page {
-  max-width: 1300px;
+  max-width: 48rem;
   margin: 0 auto;
-  padding: 32px;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
   color: var(--color-text-booking);
 }
 
@@ -13,30 +14,28 @@
   margin-bottom: 24px;
 }
 
-.booking-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
-  gap: 24px;
-  align-items: start;
-}
-
 .booking-form-card,
 .booking-price-card,
 .booking-success {
   background: var(--color-surface);
   border: 1px solid var(--color-border-booking);
-  border-radius: 12px;
-  padding: 28px;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  min-inline-size: 0;
+}
+
+.booking-form-card h1 {
+  font-size: var(--page-title-size);
 }
 
 .booking-form-card h1,
-.booking-price-card h2 {
+.booking-price-card h1 {
   color: var(--color-text-primary);
   margin-top: 0;
 }
 
-.booking-subtitle,
-.booking-muted {
+.booking-subtitle {
   color: var(--color-text-booking-muted);
   line-height: 1.6;
   font-size: 14px;
@@ -60,7 +59,7 @@
   margin: 0 0 12px;
 }
 
-.booking-service-summary strong {
+.booking-form-card .booking-service-summary strong {
   color: var(--color-text-primary);
   font-size: 20px;
 }
@@ -82,7 +81,7 @@
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--color-border-booking-control);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 12px 14px;
   font: inherit;
   color: var(--color-input-booking-text);
@@ -105,7 +104,7 @@
   display: block;
   width: 100%;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 14px;
   font: inherit;
   font-weight: 600;
@@ -135,9 +134,9 @@
   cursor: not-allowed;
 }
 
-.booking-price-card {
-  position: sticky;
-  top: 24px;
+.booking-price-card .booking-service-summary p {
+  margin: .625rem 0 0;
+  white-space: pre-wrap;
 }
 
 .booking-price-row,
@@ -176,57 +175,21 @@
   color: var(--color-text-primary);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1040px) {
   .booking-page {
     padding: 20px 16px;
-  }
-
-  .booking-layout {
-    grid-template-columns: 1fr;
   }
 
   .booking-form-card,
   .booking-price-card {
     padding: 20px;
   }
-
-  .booking-price-card {
-    position: static;
-  }
-}
-
-.booking-file-list {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0;
-}
-
-.booking-file-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  background: var(--color-surface-booking-note);
-  border-radius: 7px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.booking-file-list button {
-  border: none;
-  background: transparent;
-  color: var(--color-text-accent);
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
 .booking-upload-result {
   margin: 24px 0;
   padding: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--color-surface-booking-note);
 }
 
@@ -242,6 +205,52 @@
   margin: 0;
 }
 
-.booking-form-fields > .booking-image-picker {
-  margin-block-end: 22px;
+.booking-services {
+  margin-bottom: 1.5rem;
+}
+
+.booking-service-heading, .booking-reviewed-service {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+
+.booking-service-heading button, .booking-choices button {
+  font: inherit;
+  font-weight: 600;
+  padding: .6rem .875rem;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  cursor: pointer;
+}
+
+.booking-service-heading button {
+  color: var(--color-error);
+}
+
+.booking-choices {
+  display: grid;
+  gap: .5rem;
+  margin-top: .75rem;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.booking-reviewed-service > div {
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+
+.booking-reviewed-service > div strong {
+  white-space: normal;
+}
+
+.booking-reviewed-service p, .booking-reviewed-service small {
+  display: block;
+  white-space: pre-wrap;
+  margin: .375rem 0 0;
+  color: var(--color-text-secondary);
 }

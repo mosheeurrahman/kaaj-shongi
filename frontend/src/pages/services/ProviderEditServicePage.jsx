@@ -1,19 +1,11 @@
-
 import "./ProviderServiceForm.css";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  getJson,
-  putJson,
-  postForm,
-  deleteJson,
-} from "../../services/api.js";
+import { MAX_IMAGES, useServiceForm, validateService } from "../../hooks/useServiceForm.js";
+import { getMarketplaceCategories } from "../../services/marketplaceService.js";
+import { deletePortfolioImage, getProviderService, updateService, uploadPortfolio } from "../../services/providerService.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { landingPaths } from "../../routes/landingPath.js";
-
-const MAX_IMAGES = 5;
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export default function ProviderEditServicePage() {
   const { account } = useAuth();
@@ -22,16 +14,7 @@ export default function ProviderEditServicePage() {
 
   const [categories, setCategories] = useState([]);
   const [existingImages, setExistingImages] = useState([]);
-  const [selectedFiles, setSelectedFiles] = useState([]);
-
-  const [formData, setFormData] = useState({
-    category_id: "",
-    service_name: "",
-    description: "",
-    price: "",
-    included_details: "",
-    excluded_details: "",
-  });
+  const { formData, setFormData, handleChange, selectedFiles, selectImages, removeImage } = useServiceForm();
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,23 +22,8 @@ export default function ProviderEditServicePage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const selectedFilesRef = useRef(selectedFiles);
-
-  useEffect(() => {
-    selectedFilesRef.current = selectedFiles;
-  }, [selectedFiles]);
-
-  useEffect(() => {
-    return () => {
-      selectedFilesRef.current.forEach((item) => {
-        URL.revokeObjectURL(item.preview);
-      });
-    };
-  }, []);
-
   useEffect(() => {
     if (account?.role !== "provider") {
-      setIsLoading(false);
       return;
     }
 
@@ -63,13 +31,16 @@ export default function ProviderEditServicePage() {
 
     async function loadData() {
       try {
-        const [service, categoryData, portfolio] = await Promise.all([
-          getJson(`/api/services/${serviceId}`),
-          getJson("/api/marketplace/categories"),
-          getJson(`/api/services/${serviceId}/portfolio`),
+        const [service, categoryData] = await Promise.all([
+          getProviderService(serviceId),
+          getMarketplaceCategories(),
         ]);
 
         if (!isCurrent) return;
+
+        if (!service.active) {
+          throw new Error("Reactivate this service before editing it.");
+        }
 
         if (service.provider_id !== account.id) {
           throw new Error("You cannot edit another provider's service.");
@@ -84,8 +55,8 @@ export default function ProviderEditServicePage() {
           excluded_details: service.excluded_details || "",
         });
 
-        setCategories(categoryData.categories || []);
-        setExistingImages(portfolio || []);
+        setCategories(categoryData);
+        setExistingImages(service.portfolio || []);
       } catch (err) {
         if (isCurrent) {
           setError(err.message || "Unable to load service.");
@@ -102,56 +73,11 @@ export default function ProviderEditServicePage() {
     return () => {
       isCurrent = false;
     };
-  }, [account?.id, account?.role, serviceId]);
-
-  function handleChange(event) {
-    const { name, value } = event.target;
-
-    setFormData((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  }
+  }, [account?.id, account?.role, serviceId, setFormData]);
 
   function handleImageSelection(event) {
-    const newFiles = Array.from(event.target.files || []);
-    event.target.value = "";
-
-    setError("");
+    setError(selectImages(event.target, existingImages.length));
     setMessage("");
-
-    if (existingImages.length + selectedFiles.length + newFiles.length > MAX_IMAGES) {
-      setError("A service can have a maximum of 5 portfolio images.");
-      return;
-    }
-
-    for (const file of newFiles) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        setError("Only JPEG, PNG and WebP images are allowed.");
-        return;
-      }
-
-      if (file.size > MAX_FILE_SIZE) {
-        setError(`${file.name} exceeds the 5 MB file size limit.`);
-        return;
-      }
-    }
-
-    const filesWithPreviews = newFiles.map((file) => ({
-      file,
-      preview: URL.createObjectURL(file),
-    }));
-
-    setSelectedFiles((previous) => [
-      ...previous,
-      ...filesWithPreviews,
-    ]);
-  }
-
-  function removeSelectedImage(index) {
-    setSelectedFiles((previous) =>
-      previous.filter((_, fileIndex) => fileIndex !== index)
-    );
   }
 
   async function removeExistingImage(image) {
@@ -166,10 +92,7 @@ export default function ProviderEditServicePage() {
     setDeletingImageId(image.id);
 
     try {
-      await deleteJson(
-        `/api/services/${serviceId}/portfolio/${image.id}`,
-        { authenticated: true }
-      );
+      await deletePortfolioImage(serviceId, image.id);
 
       setExistingImages((previous) =>
         previous.filter((item) => item.id !== image.id)
@@ -188,18 +111,9 @@ export default function ProviderEditServicePage() {
     setError("");
     setMessage("");
 
-    if (!formData.category_id) {
-      setError("Please select a service category.");
-      return;
-    }
-
-    if (!formData.service_name.trim()) {
-      setError("Please enter a service name.");
-      return;
-    }
-
-    if (formData.price === "" || Number(formData.price) < 0) {
-      setError("Please enter a valid service price.");
+    const validationError = validateService(formData);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -211,31 +125,10 @@ export default function ProviderEditServicePage() {
     setIsSubmitting(true);
 
     try {
-      await putJson(
-        `/api/services/${serviceId}`,
-        {
-          category_id: formData.category_id,
-          service_name: formData.service_name.trim(),
-          description: formData.description.trim() || null,
-          price: Number(formData.price),
-          included_details: formData.included_details.trim() || null,
-          excluded_details: formData.excluded_details.trim() || null,
-        },
-        { authenticated: true }
-      );
+      await updateService(serviceId, formData);
 
       if (selectedFiles.length > 0) {
-        const uploadData = new FormData();
-
-        selectedFiles.forEach(({ file }) => {
-          uploadData.append("files", file);
-        });
-
-        await postForm(
-          `/api/services/${serviceId}/portfolio`,
-          uploadData,
-          { authenticated: true }
-        );
+        await uploadPortfolio(serviceId, selectedFiles);
       }
 
       navigate(landingPaths.provider);
@@ -362,6 +255,7 @@ export default function ProviderEditServicePage() {
                 key={image.id}
               >
                 <img
+                  loading="lazy"
                   src={image.file_location}
                   alt="Existing portfolio"
                 />
@@ -388,7 +282,7 @@ export default function ProviderEditServicePage() {
 
                 <button
                   type="button"
-                  onClick={() => removeSelectedImage(index)}
+                  onClick={() => removeImage(index)}
                   disabled={isSubmitting}
                 >
                   Remove

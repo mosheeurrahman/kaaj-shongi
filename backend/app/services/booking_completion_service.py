@@ -59,7 +59,13 @@ async def get_completion_status(booking_id: UUID, account: BookingAccount):
                 WHERE booking_id = :id AND type = 'booking_completion' AND status = 'verified'
             """), {"id": booking_id})).mappings().one_or_none()
             if verified is not None:
-                result.update(otp_status="verified", **verified)
+                result.update(otp_status="verified", completion_method="otp", **verified)
+            else:
+                settled = await connection.scalar(text("""
+                    SELECT settlement_dispute_id FROM booking_status_history
+                    WHERE booking_id=:id AND status='completed' AND admin_id IS NOT NULL
+                """), {"id": booking_id})
+                result["completion_method"] = "admin_settlement" if settled else "legacy"
             return result
         if status != "awaiting_otp":
             return result
@@ -121,5 +127,9 @@ async def verify_completion(booking_id: UUID, account: BookingAccount, code: str
             return await otp.record_locked_incorrect_attempt(connection, current, account, now)
 
         await otp.consume_booking_otp(connection, booking_id, otp_id, account, now)
+        await connection.execute(text("""
+            UPDATE booking_dispute_intents SET status='expired',closed_at=:now,updated_at=:now
+            WHERE booking_id=:id AND status='draft'
+        """), {"id": booking_id, "now": now})
         await complete_service_execution(connection, booking_id, now)
         return await save_status(connection, booking_id, "completed", account, now, previous_status=booking["status"])

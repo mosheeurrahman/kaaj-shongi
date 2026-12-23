@@ -1,393 +1,183 @@
-/* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
-
-import { useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
-import ProviderDiscoveryMap from "../../components/discovery/ProviderDiscoveryMap.jsx";
-import { useAuth } from "../../hooks/useAuth.js";
-import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
-import { getJson } from "../../services/api.js";
+import MarketplaceCards from "../../components/discovery/MarketplaceCards.jsx";
+import { RADIUS_OPTIONS_KM, useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
+import { filterNames, useMarketplaceCategories, useMarketplacePage } from "../../hooks/useMarketplacePage.js";
+import { assistantPath } from "../../routes/assistantPath.js";
 import "./MarketplaceSearchPage.css";
-import "../../components/discovery/ProviderDiscovery.css";
 
+const ProviderDiscoveryMap = lazy(() => import("../../components/discovery/ProviderDiscoveryMap.jsx"));
 const PAGE_SIZE = 12;
-const DEFAULT_RADIUS_KM = 10;
-
-function formatPrice(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? `৳${num.toFixed(0)}` : "N/A";
-}
 
 export default function MarketplaceSearchPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { account } = useAuth();
-  const discoveryLocation = useDiscoveryLocation();
+  const [params, setParams] = useSearchParams();
+  const { origin, restoring, radiusKm, setRadiusKm } = useDiscoveryLocation();
+  const { categories, error } = useMarketplaceCategories();
+  const [formError, setFormError] = useState("");
+  const [expandFilters] = useState(() => window.matchMedia("(min-width: 761px)").matches);
 
-  const keywordId = useId();
-  const categoryId = useId();
-  const serviceNameId = useId();
-  const minPriceId = useId();
-  const maxPriceId = useId();
+  const providers = params.get("by") === "providers";
+  const kind = providers ? "providers" : "services";
+  const map = providers && params.get("view") === "map";
+  const pageNumber = Number(params.get("page"));
+  const page = Number.isSafeInteger(pageNumber * PAGE_SIZE) && pageNumber > 0 ? pageNumber : 1;
+  const radius = Number(params.get("radius_km"));
+  const distance = RADIUS_OPTIONS_KM.includes(radius) ? radius : radiusKm;
+  const requestedSort = params.get("sort");
+  const sort = requestedSort === "lowest_price" || (requestedSort === "nearest" && origin)
+    ? requestedSort : "recommended";
 
-  const [tab, setTab] = useState("services");
-  const [categories, setCategories] = useState([]);
-  const [radiusKm, setRadiusKm] = useState(DEFAULT_RADIUS_KM);
+  useEffect(() => {
+    if (distance !== radiusKm) setRadiusKm(distance);
+  }, [distance, radiusKm, setRadiusKm]);
 
-  const [keyword, setKeyword] = useState(() => searchParams.get("keyword") || "");
-  const [selectedCategory, setSelectedCategory] = useState(() => searchParams.get("category_id") || "");
-  const [serviceName, setServiceName] = useState(() => searchParams.get("service_name") || "");
-  const [minPrice, setMinPrice] = useState(() => searchParams.get("min_price") || "");
-  const [maxPrice, setMaxPrice] = useState(() => searchParams.get("max_price") || "");
+  const criteria = new URLSearchParams();
+  for (const name of filterNames) {
+    const value = params.get(name)?.trim();
+    if (value) criteria.set(name, value);
+  }
+  const filters = new URLSearchParams(criteria);
+  filters.set("sort", sort);
+  const result = useMarketplacePage(origin ? kind : null, PAGE_SIZE, {
+    page, filters: filters.toString(), origin, radiusKm: distance,
+  });
 
-  const [appliedFilters, setAppliedFilters] = useState(() => ({
-    keyword: searchParams.get("keyword") || "",
-    category_id: searchParams.get("category_id") || "",
-    service_name: searchParams.get("service_name") || "",
-    min_price: searchParams.get("min_price") || "",
-    max_price: searchParams.get("max_price") || "",
-  }));
-
-  const [offset, setOffset] = useState(0);
-  const [items, setItems] = useState([]);
-  const [hasNext, setHasNext] = useState(false);
-  const [status, setStatus] = useState("loading");
-  const [priceError, setPriceError] = useState("");
-
-  const showProviderDiscovery = tab === "providers" && account?.role === "customer";
-  const nearbyLocation = showProviderDiscovery && discoveryLocation.isLocationFilterEnabled
-    ? discoveryLocation.location
-    : null;
-  const nearbyParams = nearbyLocation ? new URLSearchParams({
-    latitude: String(nearbyLocation.latitude),
-    longitude: String(nearbyLocation.longitude),
-    radius_km: String(radiusKm),
-  }).toString() : "";
-  const [previousNearbyParams, setPreviousNearbyParams] = useState(nearbyParams);
-
-  if (nearbyParams !== previousNearbyParams) {
-    // Reset pagination before the effect requests results for the new nearby search.
-    setPreviousNearbyParams(nearbyParams);
-    setOffset(0);
-    setHasNext(false);
-    setStatus("loading");
+  function change(values, resetPage = true) {
+    const next = new URLSearchParams(params);
+    if (resetPage) next.delete("page");
+    if (origin) next.set("radius_km", distance);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    if (next.toString() !== params.toString()) setParams(next);
   }
 
-  useEffect(() => {
-    const controller = new AbortController();
-    getJson("/api/marketplace/categories", { signal: controller.signal })
-      .then((data) => setCategories(Array.isArray(data?.categories) ? data.categories : []))
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const endpoint =
-      tab === "services" ? "/api/marketplace/services/search" : "/api/marketplace/providers";
-
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE + 1),
-      offset: String(offset),
-    });
-
-    Object.entries(appliedFilters).forEach(([key, val]) => {
-      if (val !== "" && val != null) params.set(key, String(val));
-    });
-    new URLSearchParams(nearbyParams).forEach((value, key) => params.set(key, value));
-
-    async function loadResults() {
-      setStatus("loading");
-      try {
-        const data = await getJson(`${endpoint}?${params}`, { signal: controller.signal });
-        if (controller.signal.aborted) return;
-        const list = Array.isArray(data?.[tab]) ? data[tab] : [];
-        setItems(list.slice(0, PAGE_SIZE));
-        setHasNext(list.length > PAGE_SIZE);
-        setStatus("loaded");
-      } catch (err) {
-        if (!controller.signal.aborted && err.name !== "AbortError") setStatus("error");
-      }
-    }
-
-    loadResults();
-    return () => controller.abort();
-  }, [tab, appliedFilters, offset, nearbyParams]);
-
-  function handleSubmit(e) {
-    e.preventDefault();
-    if (minPrice !== "" && maxPrice !== "" && Number(minPrice) > Number(maxPrice)) {
-      setPriceError("Minimum price must be less than or equal to maximum price.");
+  function submit(event) {
+    event.preventDefault();
+    if (!origin) return;
+    const form = new FormData(event.currentTarget);
+    const values = {};
+    for (const name of filterNames) values[name] = form.get(name)?.trim() || "";
+    if (values.min_price && values.max_price && Number(values.min_price) > Number(values.max_price)) {
+      setFormError("Minimum price cannot exceed maximum price.");
       return;
     }
-
-    setPriceError("");
-    const next = {
-      keyword: keyword.trim(),
-      category_id: selectedCategory,
-      service_name: serviceName.trim(),
-      min_price: minPrice.trim(),
-      max_price: maxPrice.trim(),
-    };
-    setAppliedFilters(next);
-    setOffset(0);
-
-    const urlParams = new URLSearchParams();
-    Object.entries(next).forEach(([k, v]) => {
-      if (v) urlParams.set(k, v);
-    });
-    setSearchParams(urlParams, { replace: true });
+    setFormError("");
+    change(values);
   }
 
-  function handleReset() {
-    setKeyword("");
-    setSelectedCategory("");
-    setServiceName("");
-    setMinPrice("");
-    setMaxPrice("");
-    setPriceError("");
-    const empty = { keyword: "", category_id: "", service_name: "", min_price: "", max_price: "" };
-    setAppliedFilters(empty);
-    setOffset(0);
-    setSearchParams({}, { replace: true });
-  }
-
-  function switchTab(nextTab) {
-    if (nextTab !== tab) {
-      setHasNext(false);
-      setStatus("loading");
-    }
-    setTab(nextTab);
-    setOffset(0);
+  function reset(event) {
+    event.currentTarget.form.reset();
+    setFormError("");
+    const next = new URLSearchParams();
+    if (providers) next.set("by", "providers");
+    if (origin) next.set("radius_km", distance);
+    setParams(next);
   }
 
   return (
     <div className="msp-page">
-      <header className="msp-header">
+      <header className="msp-heading">
         <h1>Search the marketplace</h1>
-        <p>Find a specific service or filter providers by category, service name, and price range.</p>
+        <Link className="msp-link" to={assistantPath}>Ask the AI assistant</Link>
       </header>
-
-      <div className="msp-tabs" role="tablist" aria-label="Search target">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "services"}
-          className={`msp-tab ${tab === "services" ? "is-active" : ""}`}
-          onClick={() => switchTab("services")}
-        >
-          Services
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "providers"}
-          className={`msp-tab ${tab === "providers" ? "is-active" : ""}`}
-          onClick={() => switchTab("providers")}
-        >
-          Providers
-        </button>
-      </div>
-
-      <section className="msp-filter-box">
-        <search>
-          <form className="msp-filter-form" onSubmit={handleSubmit}>
-            <div className="msp-field">
-              <label htmlFor={keywordId}>Keyword</label>
-              <input
-                id={keywordId}
-                type="search"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="e.g. AC, Plumbing, Karim..."
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            </div>
-
-            <div className="msp-field">
-              <label htmlFor={categoryId}>Category</label>
-              <select
-                id={categoryId}
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-              >
-                <option value="">All categories</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
+      <section className="msp-filter-box" aria-label="Marketplace search">
+        <form role="search" key={criteria.toString()} onSubmit={submit}>
+          <div className="msp-search-row">
+            <label className="msp-field">Search by
+              <select value={kind} onChange={(event) => {
+                setFormError("");
+                change({ by: event.target.value === "providers" ? "providers" : "", view: "", service_name: "" });
+              }}>
+                <option value="services">By Service</option>
+                <option value="providers">By Provider</option>
               </select>
+            </label>
+            <label className="msp-field">{providers ? "Find a provider" : "Find a service"}
+              <input type="search" name="keyword" defaultValue={criteria.get("keyword") || ""}
+                placeholder={providers ? "Provider or service name" : "Service, category or provider"} />
+            </label>
+            <button type="submit" disabled={!origin} className="msp-btn msp-btn--primary">Search</button>
+          </div>
+          <details className="msp-filters" open={expandFilters}>
+            <summary>Advanced filters</summary>
+            <div className="msp-filter-form">
+              <label className="msp-field">Category
+                <select name="category_id" defaultValue={criteria.get("category_id") || ""} key={categories?.length}>
+                  <option value="">All categories</option>
+                  {categories?.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+                {error && <span role="alert">Categories unavailable</span>}
+              </label>
+              {(providers || criteria.has("service_name")) && (
+                <label className="msp-field">Service name
+                  <input name="service_name" type="search" defaultValue={criteria.get("service_name") || ""} />
+                </label>
+              )}
+              <label className="msp-field">Minimum price (৳)
+                <input name="min_price" type="number" min="0" step="any" defaultValue={criteria.get("min_price") || ""} />
+              </label>
+              <label className="msp-field">Maximum price (৳)
+                <input name="max_price" type="number" min="0" step="any" defaultValue={criteria.get("max_price") || ""} />
+              </label>
+              <label className="msp-field">Minimum rating
+                <select name="min_rating" defaultValue={criteria.get("min_rating") || ""}>
+                  <option value="">Any rating</option>
+                  {[4.5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value}+ stars</option>)}
+                </select>
+              </label>
+              <button type="button" className="msp-btn msp-btn--outline" onClick={reset}>Reset filters</button>
             </div>
-
-            {tab === "providers" && (
-              <div className="msp-field">
-                <label htmlFor={serviceNameId}>Service name</label>
-                <input
-                  id={serviceNameId}
-                  type="search"
-                  value={serviceName}
-                  onChange={(e) => setServiceName(e.target.value)}
-                  placeholder="e.g. Pipe repair"
-                />
-              </div>
-            )}
-
-            <div className="msp-field">
-              <label htmlFor={minPriceId}>Minimum price (৳)</label>
-              <input
-                id={minPriceId}
-                type="number"
-                min="0"
-                step="any"
-                value={minPrice}
-                onChange={(e) => setMinPrice(e.target.value)}
-                placeholder="0"
-              />
-            </div>
-
-            <div className="msp-field">
-              <label htmlFor={maxPriceId}>Maximum price (৳)</label>
-              <input
-                id={maxPriceId}
-                type="number"
-                min="0"
-                step="any"
-                value={maxPrice}
-                onChange={(e) => setMaxPrice(e.target.value)}
-                placeholder="5000"
-              />
-            </div>
-
-            <div className="msp-filter-actions">
-              <button type="submit" className="msp-btn msp-btn--primary">
-                Search
-              </button>
-              <button type="button" className="msp-btn msp-btn--outline" onClick={handleReset}>
-                Reset
-              </button>
-            </div>
-          </form>
-        </search>
-
-        {priceError && (
-          <p className="msp-error" role="alert">
-            {priceError}
-          </p>
-        )}
+          </details>
+          {formError && <p className="msp-error" role="alert">{formError}</p>}
+        </form>
+        <DiscoveryLocationControls radiusKm={distance} onRadiusChange={(value) => change({ radius_km: value })}
+          onLocationChange={() => change({ radius_km: distance })} />
       </section>
 
-      {showProviderDiscovery && (
-        <DiscoveryLocationControls
-          key={account.id}
-          discoveryLocation={discoveryLocation}
-          radiusKm={radiusKm}
-          onRadiusChange={setRadiusKm}
-        />
-      )}
-
-      {status === "loading" && (
-        <p className="msp-status" role="status">
-          Loading {tab}...
-        </p>
-      )}
-      {status === "error" && (
-        <p className="msp-error" role="alert">
-          Could not load {tab}. Please try again.
-        </p>
-      )}
-      {status === "loaded" && items.length === 0 && (
-        <p className="msp-status" role="status">
-          {nearbyLocation ? `No matching providers found within ${radiusKm} km.` : `No matching ${tab} found.`}
-        </p>
-      )}
-
-      {status === "loaded" && items.length > 0 && tab === "services" && (
-        <ul className="msp-grid">
-          {items.map((svc) => (
-            <li key={svc.service_id} className="msp-card">
-              <span className="msp-badge">{svc.category_name}</span>
-              <h3>{svc.service_name}</h3>
-              <p className="msp-desc">{svc.description || "Professional local service."}</p>
-              <div className="msp-price">Price {formatPrice(svc.price)}</div>
-              <div className="msp-provider-row">
-                <span>Provider: </span>
-                <Link to={`/providers/${encodeURIComponent(svc.provider_id)}`} className="msp-link">
-                  {svc.provider_name}
-                </Link>
-              </div>
-              {svc.provider_address && <div className="msp-muted">{svc.provider_address}</div>}
-              <Link
-                to={`/services/${encodeURIComponent(svc.service_id)}`}
-                className="msp-btn msp-btn--outline msp-card-action"
-              >
-                View details
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {status === "loaded" && items.length > 0 && showProviderDiscovery && (
-        <ProviderDiscoveryMap providers={items} />
-      )}
-
-      {status === "loaded" && items.length > 0 && tab === "providers" && (
-        <ul className="msp-grid">
-          {items.map((prov) => (
-            <li key={prov.id} className="msp-card">
-              <h3>
-                <Link to={`/providers/${encodeURIComponent(prov.id)}`} className="msp-link">
-                  {prov.name}
-                </Link>
-              </h3>
-              <p className="msp-desc">{prov.bio || "Experienced local service professional."}</p>
-              <div className="msp-muted">{prov.address || "Dhaka, Bangladesh"}</div>
-              <div className="msp-prov-stats">
-                <span>Services: <strong>{prov.service_count}</strong></span>
-                {nearbyLocation && Number.isFinite(prov.distance_km) && (
-                  <span><strong>{prov.distance_km} km away</strong></span>
-                )}
-                {prov.min_price != null && (
-                  <span>
-                    Price: <strong>{formatPrice(prov.min_price)}</strong>
-                    {prov.max_price !== prov.min_price ? ` – ${formatPrice(prov.max_price)}` : ""}
-                  </span>
-                )}
-              </div>
-              <Link
-                to={`/providers/${encodeURIComponent(prov.id)}`}
-                className="msp-btn msp-btn--primary msp-card-action"
-              >
-                View profile
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {(offset > 0 || hasNext) && (
-        <nav className="msp-pager" aria-label="Search results pages">
-          <button
-            type="button"
-            className="msp-btn msp-btn--outline"
-            disabled={offset === 0 || status === "loading"}
-            onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
-          >
-            Previous
-          </button>
-          <span aria-live="polite">Page {offset / PAGE_SIZE + 1}</span>
-          <button
-            type="button"
-            className="msp-btn msp-btn--outline"
-            disabled={!hasNext || status !== "loaded"}
-            onClick={() => setOffset((o) => o + PAGE_SIZE)}
-          >
-            Next
-          </button>
-        </nav>
-      )}
+      {!origin ? <p role="status">{restoring ? "Checking location…" : "Confirm your location to see results."}</p> : <>
+        <div className="msp-heading">
+          <h2>{providers ? "Providers" : "Services"}</h2>
+          {providers && (
+            <div className="msp-switch" role="group" aria-label="Provider display">
+              <button type="button" aria-pressed={!map} onClick={() => change({ view: "" }, false)}>Results</button>
+              <button type="button" aria-pressed={map} onClick={() => change({ view: "map" }, false)}>Map</button>
+            </div>
+          )}
+          <label className="msp-field">Sort by
+            <select value={sort} onChange={(event) => change({ sort: event.target.value })}>
+              <option value="recommended">Recommended</option>
+              <option value="nearest" disabled={!origin}>Nearest provider</option>
+              <option value="lowest_price">Lowest price</option>
+            </select>
+          </label>
+        </div>
+        {result.status === "loaded" && result.items.length > 0 && (
+          <p className="msp-status" role="status">
+            Page {page} · {result.items.length} {result.items.length === 1 ? kind.slice(0, -1) : kind} on this page
+            {map && ". The map shows only providers on this page with a known location."}
+          </p>
+        )}
+        <MarketplaceCards kind={kind} result={result}
+          empty={origin ? `No matching ${kind} within ${distance} km.` : undefined}>
+          {map ? (
+            <Suspense fallback={<p role="status">Loading provider map…</p>}>
+              <ProviderDiscoveryMap providers={result.items} />
+            </Suspense>
+          ) : null}
+        </MarketplaceCards>
+        {(page > 1 || result.hasNext) && (
+          <nav className="msp-pager" aria-label="Search results pages">
+            <button type="button" className="msp-btn msp-btn--outline" disabled={page === 1}
+              onClick={() => change({ page: page - 1 }, false)}>Previous</button>
+            <span>Page {page}</span>
+            <button type="button" className="msp-btn msp-btn--outline" disabled={!result.hasNext}
+              onClick={() => change({ page: page + 1 }, false)}>Next</button>
+          </nav>
+        )}
+      </>}
     </div>
   );
 }

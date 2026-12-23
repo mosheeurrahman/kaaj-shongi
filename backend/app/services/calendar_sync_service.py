@@ -1,5 +1,3 @@
-# Feature 2.1: Calendar Synchronization — Member 4 (Fuad)
-
 import logging
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -127,25 +125,29 @@ async def handle_google_callback(code: str | None, state: str | None, error: str
     """Exchange OAuth authorization code for tokens, save connection, and return frontend redirect URL."""
     frontend_base = settings.frontend_urls[0] if settings.frontend_urls else "http://localhost:5173"
 
-    if error:
-        return f"{frontend_base}/calendar?google=denied"
-    if not code or not state:
-        return f"{frontend_base}/calendar?google=error"
-    if not is_google_configured():
-        return f"{frontend_base}/calendar?google=unconfigured"
+    # Only a verified OAuth state can select a portal. The legacy route
+    # resolves the signed-in role when Google returns no usable state.
+    calendar_url = f"{frontend_base.rstrip('/')}/calendar"
+    if not state:
+        return f"{calendar_url}?google=denied" if error else f"{calendar_url}?google=error"
 
     try:
         payload = jwt.decode(state, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     except jwt.InvalidTokenError:
-        return f"{frontend_base}/calendar?google=invalid_state"
-
-    if payload.get("purpose") != "google_calendar_oauth":
-        return f"{frontend_base}/calendar?google=invalid_state"
+        return f"{calendar_url}?google=invalid_state"
 
     account_type = payload.get("account_type")
     account_id = payload.get("account_id")
-    if account_type not in ("customer", "provider") or not account_id:
-        return f"{frontend_base}/calendar?google=invalid_state"
+    if payload.get("purpose") != "google_calendar_oauth" or account_type not in ("customer", "provider") or not account_id:
+        return f"{calendar_url}?google=invalid_state"
+
+    calendar_url = f"{frontend_base.rstrip('/')}/{account_type}/calendar"
+    if error:
+        return f"{calendar_url}?google=denied"
+    if not code:
+        return f"{calendar_url}?google=error"
+    if not is_google_configured():
+        return f"{calendar_url}?google=unconfigured"
 
     async with httpx.AsyncClient(timeout=20.0) as client:
         token_resp = await client.post(
@@ -160,7 +162,7 @@ async def handle_google_callback(code: str | None, state: str | None, error: str
         )
         if token_resp.status_code != 200:
             logger.warning("Google OAuth token exchange failed: %s", token_resp.text)
-            return f"{frontend_base}/calendar?google=token_error"
+            return f"{calendar_url}?google=token_error"
 
         token_data = token_resp.json()
         access_token = token_data.get("access_token")
@@ -201,7 +203,7 @@ async def handle_google_callback(code: str | None, state: str | None, error: str
         },
     )
     await db.commit()
-    return f"{frontend_base}/calendar?google=connected"
+    return f"{calendar_url}?google=connected"
 
 
 async def get_calendar_status(account_type: str, account_id: str, db: AsyncSession) -> dict:

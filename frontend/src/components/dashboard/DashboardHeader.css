@@ -6,7 +6,7 @@
   align-items: center;
   gap: 0.75rem;
   block-size: var(--dashboard-header-height);
-  padding-inline: clamp(1rem, 3vw, 1.75rem);
+  padding-inline: var(--page-padding);
   border-block-end: 1px solid var(--color-border);
   background: var(--color-header-background);
   color: var(--color-text-primary);
@@ -14,7 +14,11 @@
 
 .dashboard-header h1 {
   margin: 0;
-  font-size: 1.375rem;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.25rem;
   line-height: 1.25;
 }
 
@@ -27,7 +31,7 @@
   block-size: 2.75rem;
   padding: 0;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-button);
   background: transparent;
   color: var(--color-header-icon);
   cursor: pointer;
@@ -35,13 +39,14 @@
 
 .dashboard-header__toggle:hover,
 .dashboard-header__bell:hover {
-  background: var(--color-button-primary-hover);
-  color: var(--color-button-text);
+  background: var(--color-highlight);
+  color: var(--color-brand-dark);
 }
 
 .dashboard-header__toggle:focus-visible,
 .dashboard-header__bell:focus-visible,
-.dashboard-header__notification:focus-visible,
+.dashboard-header__notification-main:focus-visible,
+.dashboard-header__notification-dismiss:focus-visible,
 .dashboard-header__view-all:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -67,8 +72,8 @@
   padding-inline: 0.2rem;
   border: 2px solid var(--color-header-background);
   border-radius: 999px;
-  background: #c64f3d;
-  color: #fff;
+  background: var(--color-notification-indicator);
+  color: var(--color-text-inverse);
   font-size: 0.65rem;
   font-weight: 700;
   line-height: 1;
@@ -80,12 +85,14 @@
   right: 0;
   z-index: 20;
   width: min(22rem, calc(100vw - 2rem));
-  overflow: hidden;
+  max-block-size: calc(100dvh - var(--dashboard-header-height) - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--color-border);
   border-radius: 0.75rem;
-  background: var(--color-surface, #fff);
+  background: var(--color-surface);
   color: var(--color-text-primary);
-  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 14%);
+  box-shadow: 0 0.5rem 1.5rem var(--color-shadow-popover);
 }
 
 .dashboard-header__dropdown-heading {
@@ -115,7 +122,7 @@
 }
 
 .dashboard-header__notification-list {
-  max-block-size: 22rem;
+  max-block-size: min(22rem, 50dvh);
   overflow-y: auto;
 }
 
@@ -123,7 +130,9 @@
   display: flex;
   width: 100%;
   gap: 0.75rem;
-  padding: 0.9rem 1rem;
+  position: relative;
+  align-items: center;
+  padding: 0.9rem 2.75rem 0.9rem 1rem;
   border: 0;
   border-block-end: 1px solid var(--color-border);
   background: transparent;
@@ -133,11 +142,11 @@
 }
 
 .dashboard-header__notification:hover {
-  background: var(--color-background, #f8f6f4);
+  background: var(--color-background);
 }
 
 .dashboard-header__notification.is-unread {
-  background: var(--color-background, #f8f6f4);
+  background: var(--color-highlight);
 }
 
 .dashboard-header__notification-dot {
@@ -150,7 +159,7 @@
 }
 
 .dashboard-header__notification.is-unread .dashboard-header__notification-dot {
-  background: #c64f3d;
+  background: var(--color-notification-indicator);
 }
 
 .dashboard-header__notification-content {
@@ -161,6 +170,7 @@
 
 .dashboard-header__notification-content strong {
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 
 .dashboard-header__notification-content span {
@@ -186,20 +196,17 @@
 }
 
 .dashboard-header__view-all:hover {
-  background: var(--color-background, #f8f6f4);
+  background: var(--color-background);
 }
 
 @media (max-width: 480px) {
+  .dashboard-header {
+    gap: 0.375rem;
+  }
+
   .dashboard-header h1 {
     font-size: 1.1rem;
   }
-}
-
-.dashboard-header__notification {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding-right: 2.5rem;
 }
 
 .dashboard-header__notification-main {
@@ -231,6 +238,6 @@
 }
 
 .dashboard-header__notification-dismiss:hover {
-  background: #f3e4e0;
-  color: #b33d2d;
+  background: var(--color-dismiss-hover-background);
+  color: var(--color-dismiss-hover-text);
 }

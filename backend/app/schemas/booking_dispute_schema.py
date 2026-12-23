@@ -2,12 +2,21 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator, Field, model_validator
 
 
-DisputeStatus = Literal["pending", "under_review", "resolved", "rejected"]
-DisputeResolution = Literal["resume_completion", "rework_required", "refund_referral", "dismissed"]
+DisputeStatus = Literal["awaiting_provider_response", "refund_pending", "pending", "under_review", "resolved", "rejected"]
+Settlement = Literal["no_refund", "partial_refund", "full_refund"]
+DisputeResolution = Literal[Settlement, "resume_completion", "rework_required", "refund_referral", "dismissed"]
 DisputeText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]+$")]
+
+
+class ComplaintDraft(BaseModel):
+    intent_id: UUID
+    status: str
+    description: str
+    expires_at: datetime
+    attachment_path_present: bool
 
 
 class SubmitBookingDispute(BaseModel):
@@ -19,8 +28,15 @@ class SubmitBookingDispute(BaseModel):
 class ResolveBookingDispute(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    resolution: DisputeResolution
+    resolution: Settlement
     resolution_note: DisputeText
+    amount_poisha: int | None = Field(default=None, strict=True, gt=0, le=2**63-1)
+
+    @model_validator(mode="after")
+    def check_amount(self):
+        if (self.resolution == "partial_refund") != (self.amount_poisha is not None):
+            raise ValueError("Specify an amount only for partial refunds.")
+        return self
 
     @field_validator("resolution_note")
     @classmethod
@@ -49,6 +65,13 @@ class BookingDispute(BaseModel):
     description: str
     status: DisputeStatus
     attachments: list[DisputeAttachment]
+    response_deadline: datetime | None = None
+    provider_responded_at: datetime | None = None
+    provider_response: str | None = None
+    provider_attachments: list[DisputeAttachment] | None = None
+    decided_at: datetime | None = None
+    refund_status: str | None = None
+    refund_amount_poisha: int | None = None
     review_started_at: datetime | None
     resolution: DisputeResolution | None
     resolution_note: str | None
@@ -81,10 +104,16 @@ class AdminBookingDispute(BookingDispute):
     customer_id: UUID
     provider_id: UUID
     reviewed_by_admin_id: UUID | None
+    decided_by_admin_id: UUID | None = None
+    total_amount_poisha: int | None = None
+    partial_limit_poisha: int | None = None
+    refund_request_id: UUID | None = None
     history: list[AdminDisputeHistoryEvent]
 
 
 class AdminDisputeCounts(BaseModel):
+    awaiting_provider_response: int = 0
+    refund_pending: int = 0
     total: int
     pending: int
     under_review: int

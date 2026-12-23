@@ -1,10 +1,10 @@
 
 .my-services {
   width: 100%;
-  max-width: 1400px;
+  max-width: var(--page-width);
   margin: 0 auto;
-  padding: 32px;
-  box-sizing: border-box;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
 }
 
 .my-services__heading {
@@ -26,7 +26,7 @@
 .my-services__heading h1 {
   margin: 0 0 8px;
   color: var(--color-text-primary);
-  font-size: 30px;
+  font-size: var(--page-title-size);
 }
 
 .my-services__heading p:last-child {
@@ -39,7 +39,7 @@
   align-items: center;
   justify-content: center;
   padding: 12px 20px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--color-button-primary);
   color: var(--color-button-text);
   text-decoration: none;
@@ -59,104 +59,10 @@
   font-size: 14px;
 }
 
-.my-services__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 24px;
-}
-
-.my-services__card {
-  overflow: hidden;
-  border: 1px solid var(--color-border-provider);
-  border-radius: 12px;
-  background: var(--color-surface);
-  box-shadow: 0 3px 12px var(--color-shadow-brand-card);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.my-services__card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 20px var(--color-shadow-brand-hover);
-}
-
-.my-services__image,
-.my-services__placeholder {
-  display: block;
-  width: 100%;
-  height: 190px;
-  object-fit: cover;
-}
-
-.my-services__placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--color-surface-service-placeholder);
-  color: var(--color-text-accent);
-  font-size: 14px;
-}
-
-.my-services__content {
-  padding: 20px;
-}
-
-.my-services__category {
-  display: inline-block;
-  margin-bottom: 10px;
-  color: var(--color-text-accent);
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.my-services__content h2 {
-  margin: 0 0 10px;
-  color: var(--color-text-primary);
-  font-size: 19px;
-}
-
-.my-services__description {
-  min-height: 42px;
-  margin: 0 0 16px;
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.my-services__price {
-  display: block;
-  margin-bottom: 12px;
-  color: var(--color-text-primary);
-  font-size: 20px;
-}
-
-.my-services__portfolio-count {
-  margin: 0 0 16px;
-  color: var(--color-text-portfolio-count);
-  font-size: 12px;
-}
-
-.my-services__view-link,
-.my-services__edit-link {
-  display: block;
-  width: fit-content;
-  margin-top: 10px;
-  color: var(--color-link-accent);
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.my-services__view-link:hover,
-.my-services__edit-link:hover {
-  color: var(--color-link-accent-hover);
-  text-decoration: underline;
-}
 .my-services__empty {
   padding: 60px 24px;
   border: 1px dashed var(--color-border-service-empty);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--color-surface-upload);
   text-align: center;
 }
@@ -175,7 +81,7 @@
 .my-services__empty a {
   display: inline-block;
   padding: 11px 18px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--color-button-primary);
   color: var(--color-button-text);
   text-decoration: none;
@@ -184,58 +90,19 @@
 
 .my-services__error {
   padding: 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   background: var(--color-error-service-list-background);
   color: var(--color-error-service-list);
 }
 
 @media (max-width: 650px) {
-  .my-services {
-    padding: 22px 16px;
-  }
-
   .my-services__heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .my-services__heading h1 {
-    font-size: 25px;
   }
 
   .my-services__create-button {
     width: 100%;
     box-sizing: border-box;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .my-services__card,
-  .my-services__create-button {
-    transition: none;
-  }
-}
-
-.my-services__delete-button {
-  display: inline-block;
-  margin-top: 10px;
-  padding: 10px 16px;
-  border: 1px solid #dc2626;
-  border-radius: 8px;
-  background: #fff;
-  color: #dc2626;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-
-.my-services__delete-button:hover:not(:disabled) {
-  background: #dc2626;
-  color: #fff;
-}
-
-.my-services__delete-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }

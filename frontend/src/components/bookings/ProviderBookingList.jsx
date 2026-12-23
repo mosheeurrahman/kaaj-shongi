@@ -1,8 +1,6 @@
 import { Fragment } from "react";
-import { Link } from "react-router-dom";
-import { bookingStatusLabel, formatBookingAmount } from "../../utils/bookingFormatting.js";
-import BookingSlotDisplay from "./BookingSlotDisplay.jsx";
-import BookingStatus from "./BookingStatus.jsx";
+import BookingListCard from "./BookingListCard.jsx";
+import { bookingStatusLabel } from "../../utils/bookingFormatting.js";
 import ProviderBookingActions from "./ProviderBookingActions.jsx";
 
 function BookingPagination({ page, pages, onPageChange }) {
@@ -44,33 +42,21 @@ export default function ProviderBookingList({ data, status, search, onPageChange
   return (
     <>
       {bookings.length === 0 ? (
-        <p>{status === "all" ? "No bookings have been assigned to you yet." : `No bookings match the ${bookingStatusLabel(status)} filter.`}</p>
+        <p className="booking-list-empty">{status === "all" ? "No bookings have been assigned to you yet." : `No bookings match the ${bookingStatusLabel(status)} filter.`}</p>
       ) : (
         <ul className="booking-management__list">
           {bookings.map((booking) => (
-            <li key={booking.booking_id} className="booking-management__list-item">
-              <Link className="booking-management__row" to={{ pathname: booking.booking_id, search }}>
-                <div>
-                  <h3>{booking.customer_name || "Customer"}</h3>
-                  <p>{booking.service_count} {booking.service_count === 1 ? "service" : "services"}</p>
-                </div>
-                <div>
-                  <BookingSlotDisplay date={booking.appointment_date} slots={booking.slot_numbers} />
-                  <p>{booking.service_address}</p>
-                </div>
-                <div className="booking-management__row-end">
-                  <BookingStatus status={booking.status} />
-                  <strong>{formatBookingAmount(booking.final_total)}</strong>
-                  <span className="booking-management__details-link">View Details</span>
-                </div>
-              </Link>
-              <ProviderBookingActions
-                bookingId={booking.booking_id}
-                status={booking.status}
-                returnFocusRef={returnFocusRef}
-                onResult={onBookingResult}
-                onAccessDenied={onAccessDenied}
-              />
+            <li key={booking.booking_id}>
+              <BookingListCard booking={booking} contactLabel="Customer" contactName={booking.customer_name || "Customer"}
+                to={{ pathname: booking.booking_id, search }}>
+                <ProviderBookingActions booking={booking}
+                  bookingId={booking.booking_id}
+                  status={booking.status}
+                  returnFocusRef={returnFocusRef}
+                  onResult={onBookingResult}
+                  onAccessDenied={onAccessDenied}
+                />
+              </BookingListCard>
             </li>
           ))}
         </ul>

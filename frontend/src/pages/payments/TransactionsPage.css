@@ -1,7 +1,7 @@
 .transactions-page {
-  max-inline-size: 66rem;
+  max-inline-size: var(--page-width);
   margin-inline: auto;
-  padding: clamp(1rem, 4vw, 2rem);
+  padding: var(--page-padding);
   color: var(--color-text-primary);
 }
 
@@ -11,6 +11,10 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.75rem;
+}
+
+.transactions-page__row-heading {
+  flex-wrap: wrap;
 }
 
 .transactions-page__heading {
@@ -35,6 +39,7 @@
   padding: clamp(1rem, 3vw, 1.5rem);
   border: 1px solid var(--color-border-booking);
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   background: var(--color-surface);
 }
 

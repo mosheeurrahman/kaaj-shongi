@@ -7,11 +7,14 @@
   display: flex;
   align-items: center;
   gap: 0.55rem;
+  max-inline-size: 100%;
+  flex-wrap: wrap;
   font-size: 0.9rem;
   font-weight: 600;
 }
 
 .admin-disputes__filter select {
+  max-inline-size: 100%;
   min-block-size: 2.65rem;
   padding: 0.25rem 0.6rem;
   border: 1px solid var(--color-border-booking-control);
@@ -23,6 +26,7 @@
 
 .admin-disputes__table-wrap {
   overflow: auto;
+  min-inline-size: 0;
 }
 
 .admin-disputes__table {
@@ -40,7 +44,7 @@
 }
 
 .admin-disputes__table th {
-  background: var(--color-surface-booking-note);
+  background: var(--color-surface-muted);
   font-weight: 600;
 }
 

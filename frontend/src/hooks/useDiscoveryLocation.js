@@ -1,169 +1,58 @@
-import { useEffect, useRef, useState } from "react";
-import { putJson } from "../services/api.js";
-import { useAuth } from "./useAuth.js";
+import { createContext, useContext, useEffect, useState } from "react";
+import { getDiscoveryLocation } from "../services/marketplaceService.js";
+import { hasCoordinates, hasLocation } from "../utils/location.js";
 
-function storageKey(customerId) {
-  return `kaajshongi:discovery-location:${customerId}`;
-}
-
-function filterPreferenceKey(customerId) {
-  return `kaajshongi:discovery-filter-enabled:${customerId}`;
-}
-
-function readFilterPreference(customerId) {
-  try {
-    return sessionStorage.getItem(filterPreferenceKey(customerId)) !== "false";
-  } catch {
-    return true;
-  }
-}
-
-function storeFilterPreference(customerId, enabled) {
-  try {
-    sessionStorage.setItem(filterPreferenceKey(customerId), String(enabled));
-  } catch {
-    // The preference still applies for this visit.
-  }
-}
-
-function hasCoordinates(location) {
-  const { latitude, longitude } = location ?? {};
-  return Number.isFinite(latitude) && Math.abs(latitude) <= 90
-    && Number.isFinite(longitude) && Math.abs(longitude) <= 180;
-}
-
-function readSavedLocation(customerId) {
-  if (!customerId) return null;
-
-  try {
-    const location = JSON.parse(sessionStorage.getItem(storageKey(customerId)));
-    if (hasCoordinates(location) && typeof location.address === "string" && location.address.trim()) {
-      return { ...location, source: "address" };
-    }
-  } catch {
-    // Discovery can proceed when session storage is unavailable.
-  }
-
-  return null;
-}
-
-function createState(customerId) {
-  const location = readSavedLocation(customerId);
-  const enabled = Boolean(location) && readFilterPreference(customerId);
-  return { scope: { customerId }, location, enabled, status: "idle", error: "" };
-}
-
-function getDeviceLocation() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Device location is unavailable. Enter an address to find nearby providers."));
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      ({ coords: { latitude, longitude } }) => {
-        resolve({ latitude, longitude, address: null, source: "device" });
-      },
-      ({ code }) => {
-        const message = code === 1 ? "Location permission was denied."
-          : code === 3 ? "Getting your location took too long."
-          : "Your device could not determine its location.";
-        reject(new Error(`${message} Try again or enter an address.`));
-      },
-      { timeout: 12000 },
-    );
-  });
-}
+export const DiscoveryLocationContext = createContext(null);
+export const RADIUS_OPTIONS_KM = [2, 5, 10, 25, 50, 100];
 
 export function useDiscoveryLocation() {
-  const { status: authStatus, account } = useAuth();
-  const customerId = authStatus === "authenticated" && account?.role === "customer" ? account.id : null;
-  const [state, setState] = useState(() => createState(customerId));
-  const pending = useRef(null);
+  return useContext(DiscoveryLocationContext);
+}
 
-  let current = state;
-  if (state.scope.customerId !== customerId) {
-    current = createState(customerId);
-    setState(current);
+function readSelection(key) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    return hasLocation(saved) ? saved : null;
+  } catch {
+    return null;
   }
-  const { scope, location, enabled, status, error } = current;
+}
 
-  useEffect(() => () => {
-    if (pending.current?.scope === scope) {
-      pending.current.controller.abort();
-      pending.current = null;
-    }
-  }, [scope]);
+export function useDiscoveryState(customerId, active, revision) {
+  const key = `kaajshongi:discovery-pin:${customerId}`;
+  const [temporary, setTemporary] = useState(() => readSelection(key));
+  const [profile, setProfile] = useState(null);
+  const [radiusKm, setRadiusKm] = useState(() => RADIUS_OPTIONS_KM.includes(temporary?.radiusKm) ? temporary.radiusKm : 10);
+  const loaded = profile?.revision === revision;
 
-  function update(fields) {
-    setState((previous) => previous.scope === scope ? { ...previous, ...fields } : previous);
-  }
-
-  async function selectLocation(nextStatus, load) {
-    if (!customerId || pending.current) return;
-
+  useEffect(() => {
+    if (!active || loaded || temporary) return;
     const controller = new AbortController();
-    pending.current = { scope, controller };
-    update({ status: nextStatus, error: "" });
-
-    try {
-      const selected = await load(controller.signal);
-      if (controller.signal.aborted) return;
-      if (!hasCoordinates(selected)) throw new Error("No valid coordinates were returned. Try again or enter another address.");
-
-      if (selected.source === "address") {
-        try {
-          sessionStorage.setItem(storageKey(customerId), JSON.stringify(selected));
-        } catch {
-          // The selected address is still available for this visit.
-        }
-      }
-
-      storeFilterPreference(customerId, true);
-      update({ location: selected, enabled: true, status: "success" });
-    } catch (failure) {
-      if (!controller.signal.aborted) {
-        update({ status: "error", error: failure.message || "Could not set your location. Please try again." });
-      }
-    } finally {
-      if (pending.current?.controller === controller) pending.current = null;
-    }
-  }
-
-  function saveAddress(value) {
-    if (!customerId || pending.current) return;
-
-    const address = typeof value === "string" ? value.trim() : "";
-    if (address.length < 3 || address.length > 500) {
-      update({ status: "error", error: "Enter an address between 3 and 500 characters." });
-      return;
-    }
-
-    return selectLocation("saving", async (signal) => {
-      const saved = await putJson("/api/location/me", { address }, { authenticated: true, signal });
-      if (typeof saved?.address !== "string" || !saved.address.trim()) {
-        throw new Error("The server did not return a saved address. Please try again.");
-      }
-
-      return { address: saved.address, latitude: saved.latitude, longitude: saved.longitude, source: "address" };
+    getDiscoveryLocation(controller.signal).then((saved) => {
+      if (!controller.signal.aborted) setProfile({ revision, location: hasCoordinates(saved) ? saved : null });
+    }).catch(() => {
+      if (!controller.signal.aborted) setProfile({ revision, error: "Could not load your saved location." });
     });
-  }
+    return () => controller.abort();
+  }, [active, loaded, temporary, revision]);
 
-  function setLocationFilterEnabled(nextEnabled) {
-    if (!customerId || !location || pending.current) return;
-
-    const filterEnabled = Boolean(nextEnabled);
-    storeFilterPreference(customerId, filterEnabled);
-    update({ enabled: filterEnabled });
-  }
+  useEffect(() => {
+    try {
+      if (temporary) sessionStorage.setItem(key, JSON.stringify({ ...temporary, radiusKm }));
+      else sessionStorage.removeItem(key);
+    } catch {
+      // Keep the selection in memory if tab storage is unavailable.
+    }
+  }, [key, temporary, radiusKm]);
 
   return {
-    location,
-    isLocationFilterEnabled: enabled,
-    status,
-    error,
-    useCurrentLocation: () => selectLocation("locating", getDeviceLocation),
-    saveAddress,
-    setLocationFilterEnabled,
+    origin: temporary ?? (loaded ? profile.location : null),
+    restoring: !temporary && !loaded,
+    error: !temporary && loaded ? profile.error : "",
+    isTemporary: Boolean(temporary),
+    selectLocation: setTemporary,
+    updateSavedLocation: (location) => setProfile({ revision, location }),
+    radiusKm,
+    setRadiusKm,
   };
 }

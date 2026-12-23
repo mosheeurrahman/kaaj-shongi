@@ -1,62 +1,139 @@
-.admin-login__image {
-  background-position: center;
+.admin-login {
+  min-height: 100dvh;
+  background: var(--color-surface);
+}
+
+.admin-login__brand {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: 2rem;
+  background: var(--color-brand-dark);
+  color: var(--color-text-inverse);
+  text-align: center;
 }
 
 .admin-login__logo {
-  display: block;
-  inline-size: 8.25rem;
-  block-size: 5.75rem;
-  object-fit: contain;
-  margin: 0 0 1.6rem;
+  width: clamp(10rem, 16vw, 14rem);
+  filter: brightness(0) invert(1);
 }
 
-.admin-login h1 {
-  margin: 0 0 1.75rem;
-  color: var(--color-text-primary);
-  font-size: clamp(1.85rem, 3.7vw, 2.35rem);
-  line-height: 1.15;
+.admin-login svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.admin-login__shield {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: var(--color-highlight);
+}
+
+.admin-login__shield::before,
+.admin-login__shield::after {
+  content: "";
+  width: 4rem;
+  height: 1px;
+  background: var(--color-secondary);
+}
+
+.admin-login :is(h1, h2) {
+  margin: 0;
+  font-size: var(--page-title-size);
+  letter-spacing: -.025em;
+}
+
+.admin-login .login-form-container {
+  max-width: 25rem;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.admin-login h2 + p {
+  margin: .375rem 0 2rem;
+  color: var(--color-text-secondary);
+  font-size: .9375rem;
+}
+
+.admin-login .login-form-container input {
+  width: 100%;
+  padding: .75rem .875rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-input-background);
+  color: var(--color-input-text);
+}
+
+.admin-login input:focus {
+  border-color: var(--color-focus);
 }
 
 .admin-login__password {
   position: relative;
-  margin-block-end: 1.4rem;
+  margin-bottom: 1.5rem;
 }
 
-.admin-login__password input {
-  inline-size: 100%;
-  padding: 14px 4.4rem 14px 14px;
-  border: 1px solid var(--color-control-border);
-  border-radius: 7px;
-  background: var(--color-input-background);
-  color: var(--color-input-text);
-  font: inherit;
-  font-size: 15px;
+.admin-login .admin-login__password input {
+  padding-right: 3rem;
 }
 
 .admin-login__password button {
   position: absolute;
-  inset-block: 0.2rem;
-  inset-inline-end: 0.3rem;
-  padding-inline: 0.65rem;
+  inset: .25rem .25rem .25rem auto;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-button);
+  color: var(--color-text-secondary);
   background: transparent;
-  color: var(--color-text-primary);
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
 }
 
 .admin-login__password button:hover {
-  background: var(--color-surface-secondary);
+  background: var(--color-surface-muted);
+  color: var(--color-text-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-login__brand > *,
+  .admin-login .login-form-container {
+    animation: admin-login-enter 400ms ease-out;
+  }
+}
+
+@keyframes admin-login-enter {
+  from {
+    opacity: 0;
+    transform: translateY(.5rem);
+  }
 }
 
 @media (max-width: 768px) {
-  .admin-login__image {
-    min-height: clamp(9rem, 27vh, 13rem);
+  .admin-login {
+    grid-template-rows: auto 1fr;
+  }
+
+  .admin-login__brand {
+    gap: .625rem;
+    padding: 1.5rem 1rem;
+  }
+
+  .admin-login__logo {
+    width: 6rem;
+  }
+
+  .admin-login__shield svg {
+    width: 1.5rem;
+    height: 1.5rem;
   }
 
   .admin-login .login-form-section {
-    padding-block: 1.5rem 2.5rem;
+    padding: 2rem 1.25rem;
   }
 }

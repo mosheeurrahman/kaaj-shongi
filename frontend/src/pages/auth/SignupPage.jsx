@@ -1,16 +1,19 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
-import "./AuthPages.css";
+import LocationField from "../../components/discovery/LocationField.jsx";
+import { hasLocation } from "../../utils/location.js";
+import AuthLayout from "./AuthLayout.jsx";
 
 export default function SignupPage() {
   const { signup } = useAuth();
   const [userType, setUserType] = useState("customer");
   const [error, setError] = useState("");
+  const [location, setLocation] = useState(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSignup(e) {
     e.preventDefault();
+    if (loading) return;
 
     setError("");
 
@@ -24,12 +27,17 @@ export default function SignupPage() {
       return;
     }
 
+    if (!hasLocation(location)) {
+      setError("Select and confirm your location before creating an account.");
+      return;
+    }
+
     const data = {
       name: formData.get("name"),
       email: formData.get("email"),
       password: password,
       phone_no: formData.get("phone_no") || null,
-      address: formData.get("address") || null,
+      ...location,
     };
 
     if (userType === "provider") {
@@ -48,140 +56,44 @@ export default function SignupPage() {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-image signup-image">
-        <div className="login-image-text">
-          <h1>
-            Skilled people.
-            <br />
-            Stronger homes.
-          </h1>
-
-          <p>
-            Join KaajShongi and
-            <br />
-            get the right help, or offer
-            <br />
-            your services.
-            <br />
-            <span className="image-underline"></span>
-          </p>
+    <AuthLayout signup role={userType} pending={loading} onRoleChange={(role) => {
+      if (role !== userType) { setUserType(role); setLocation(null); setError(""); }
+    }}>
+      <form onSubmit={handleSignup}>
+        <label htmlFor="name">Full name
+          <input id="name" name="name" type="text" autoComplete="name" placeholder="Enter your full name" maxLength={100} required />
+        </label>
+        <label htmlFor="signup-email">Email address
+          <input id="signup-email" name="email" type="email" autoComplete="email" placeholder="Enter your email" required />
+        </label>
+        <div className="member-auth__pair">
+          <label htmlFor="signup-password">Password
+            <input id="signup-password" name="password" type="password" autoComplete="new-password"
+              placeholder="Create a password" minLength={8} maxLength={128} required />
+          </label>
+          <label htmlFor="confirm-password">Confirm password
+            <input id="confirm-password" name="confirm-password" type="password" autoComplete="new-password"
+              placeholder="Confirm password" minLength={8} maxLength={128} required />
+          </label>
         </div>
-      </section>
-
-      <section className="login-form-section">
-        <div className="login-form-container">
-          <p className="top-signup">
-            Already have an account? <Link to="/login">Sign In</Link>
-          </p>
-
-          <h2>Create Account</h2>
-
-          <p className="login-subtitle">
-            Join KaajShongi today
-          </p>
-
-          <div className="user-type-toggle">
-            <button
-              type="button"
-              className={userType === "customer" ? "active" : ""}
-              onClick={() => setUserType("customer")}
-            >
-              Customer
-            </button>
-
-            <button
-              type="button"
-              className={userType === "provider" ? "active" : ""}
-              onClick={() => setUserType("provider")}
-            >
-              Provider
-            </button>
-          </div>
-
-          <form onSubmit={handleSignup}>
-            <label htmlFor="name">Full Name</label>
-            <input
-              id="name"
-              name="name"
-              type="text"
-              placeholder="Enter your full name"
-              maxLength={100}
-              required
-            />
-
-            <label htmlFor="signup-email">Email Address</label>
-            <input
-              id="signup-email"
-              name="email"
-              type="email"
-              placeholder="Enter your email"
-              required
-            />
-
-            <label htmlFor="signup-password">Password</label>
-            <input
-              id="signup-password"
-              name="password"
-              type="password"
-              placeholder="Create a password"
-              minLength={8}
-              maxLength={128}
-              required
-            />
-
-            <label htmlFor="confirm-password">Confirm Password</label>
-            <input
-              id="confirm-password"
-              name="confirm-password"
-              type="password"
-              placeholder="Confirm your password"
-              minLength={8}
-              maxLength={128}
-              required
-            />
-
-            <label htmlFor="phone">Phone Number (Optional)</label>
-            <input
-              id="phone"
-              name="phone_no"
-              type="tel"
-              placeholder="Enter your phone number"
-              maxLength={25}
-            />
-
-            <label htmlFor="address">Address (Optional)</label>
-            <input
-              id="address"
-              name="address"
-              type="text"
-              placeholder="Enter your address"
-            />
-
-            {userType === "provider" && (
-              <>
-                <label htmlFor="bio">About You (Optional)</label>
-                <textarea
-                  id="bio"
-                  name="bio"
-                  placeholder="Tell us about your services and experience"
-                  rows={3}
-                />
-              </>
-            )}
-
-            {error && <p className="form-error">{error}</p>}
-
-            <button type="submit" disabled={loading}>
-              {loading ? "Creating Account..." : "Create Account →"}
-            </button>
-          </form>
-
-          <p className="signup-link">
-            Already have an account? <Link to="/login">Sign In</Link>
-          </p>
+        <div className="member-auth__pair">
+          <label htmlFor="phone">Phone number (optional)
+            <input id="phone" name="phone_no" type="tel" autoComplete="tel" placeholder="Phone number" maxLength={25} />
+          </label>
+          <LocationField value={location} disabled={loading} business={userType === "provider"}
+            onChange={(point) => { setLocation(point); setError(""); }} />
         </div>
-      </section>
-    </main>
+        <div className="member-auth__bio" inert={userType !== "provider"}>
+          <label htmlFor="bio">About you (optional)
+            <textarea id="bio" name="bio" rows={2} disabled={userType !== "provider"}
+              placeholder="Tell us about your services and experience" />
+          </label>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" disabled={loading}>
+          {loading ? "Creating account…" : "Create account"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

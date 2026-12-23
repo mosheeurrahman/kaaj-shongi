@@ -1,287 +1,152 @@
-/* Feature 1.4: Service Search & Discovery — Member 4 (Fuad) */
-
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { getJson } from "../../services/api.js";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import DiscoveryLocationControls from "../../components/discovery/DiscoveryLocationControls.jsx";
+import MarketplaceCards from "../../components/discovery/MarketplaceCards.jsx";
+import { useAuth } from "../../hooks/useAuth.js";
+import { useDiscoveryLocation } from "../../hooks/useDiscoveryLocation.js";
+import { filterNames, useMarketplaceCategories, useMarketplacePage } from "../../hooks/useMarketplacePage.js";
+import { assistantPath } from "../../routes/assistantPath.js";
 import "./CustomerHomePage.css";
 
-const PAGE_SIZE = 5;
-
-function formatPrice(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? `৳${num.toFixed(0)}` : "N/A";
+export default function CustomerHomePage() {
+  const [params] = useSearchParams();
+  // Older bookmarks opened marketplace results directly on Home.
+  if ([...filterNames, "by", "sort", "page", "view"].some((key) => params.has(key))) {
+    return <Navigate replace to={{ pathname: "/customer/search", search: params.toString() }} />;
+  }
+  return <DiscoveryHome />;
 }
 
-export default function CustomerHomePage() {
-  const navigate = useNavigate();
+function CategoryGrid({ categories, searchPath }) {
+  const grid = useRef(null);
+  const [limit, setLimit] = useState(4);
+  const [expanded, setExpanded] = useState(false);
 
-  const [keyword, setKeyword] = useState("");
-  const [categories, setCategories] = useState([]);
-  const [categoryPage, setCategoryPage] = useState(0);
-  const [categoryStatus, setCategoryStatus] = useState("loading");
-
-  const [services, setServices] = useState([]);
-  const [servicePage, setServicePage] = useState(0);
-  const [serviceHasNext, setServiceHasNext] = useState(false);
-  const [serviceStatus, setServiceStatus] = useState("loading");
-
-  const [providers, setProviders] = useState([]);
-  const [providerPage, setProviderPage] = useState(0);
-  const [providerHasNext, setProviderHasNext] = useState(false);
-  const [providerStatus, setProviderStatus] = useState("loading");
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadCategories() {
-      setCategoryStatus("loading");
-      try {
-        const data = await getJson("/api/marketplace/categories", { signal: controller.signal });
-        setCategories(Array.isArray(data?.categories) ? data.categories : []);
-        setCategoryStatus("loaded");
-      } catch (err) {
-        if (err.name !== "AbortError") setCategoryStatus("error");
-      }
+  useLayoutEffect(() => {
+    const list = grid.current;
+    function measure() {
+      const columns = getComputedStyle(list).gridTemplateColumns.split(" ").length;
+      setLimit(columns * 2);
     }
-
-    loadCategories();
-    return () => controller.abort();
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE + 1),
-      offset: String(servicePage * PAGE_SIZE),
+  function toggle(event) {
+    const button = event.currentTarget;
+    const keyboard = event.detail === 0;
+    setExpanded(!expanded);
+    requestAnimationFrame(() => {
+      if (expanded) button.scrollIntoView({ block: "nearest" });
+      else if (keyboard) grid.current?.children[limit]?.querySelector("a")?.focus();
     });
-
-    async function loadServices() {
-      setServiceStatus("loading");
-      try {
-        const data = await getJson(`/api/marketplace/services/search?${params}`, {
-          signal: controller.signal,
-        });
-        const list = Array.isArray(data?.services) ? data.services : [];
-        setServices(list.slice(0, PAGE_SIZE));
-        setServiceHasNext(list.length > PAGE_SIZE);
-        setServiceStatus("loaded");
-      } catch (err) {
-        if (err.name !== "AbortError") setServiceStatus("error");
-      }
-    }
-
-    loadServices();
-    return () => controller.abort();
-  }, [servicePage]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const params = new URLSearchParams({
-      limit: String(PAGE_SIZE + 1),
-      offset: String(providerPage * PAGE_SIZE),
-    });
-
-    async function loadProviders() {
-      setProviderStatus("loading");
-      try {
-        const data = await getJson(`/api/marketplace/providers?${params}`, {
-          signal: controller.signal,
-        });
-        const list = Array.isArray(data?.providers) ? data.providers : [];
-        setProviders(list.slice(0, PAGE_SIZE));
-        setProviderHasNext(list.length > PAGE_SIZE);
-        setProviderStatus("loaded");
-      } catch (err) {
-        if (err.name !== "AbortError") setProviderStatus("error");
-      }
-    }
-
-    loadProviders();
-    return () => controller.abort();
-  }, [providerPage]);
-
-  function handleQuickSearch(e) {
-    e.preventDefault();
-    const trimmed = keyword.trim();
-    navigate(trimmed ? `/search?keyword=${encodeURIComponent(trimmed)}` : "/search");
   }
 
-  const categoryOffset = categoryPage * PAGE_SIZE;
-  const visibleCategories = categories.slice(categoryOffset, categoryOffset + PAGE_SIZE);
-  const categoryHasNext = categories.length > categoryOffset + PAGE_SIZE;
+  const visible = expanded ? categories : categories.slice(0, limit);
+  return (
+    <>
+      <ul className="chp-categories" id="home-categories" ref={grid}>
+        {visible.map((category, index) => (
+          <li key={category.id} className={index >= limit ? "chp-extra" : undefined}>
+            <Link to={searchPath({ category_id: category.id })} title={category.description || category.name}>
+              <strong>{category.name}</strong>
+              <span>{category.service_count} {category.service_count === 1 ? "service" : "services"}
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                  <path d="M2 8h12m-5-5 5 5-5 5" />
+                </svg>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {categories.length > limit && (
+        <button type="button" className="chp-toggle" aria-expanded={expanded} aria-controls="home-categories" onClick={toggle}>
+          {expanded ? "Show Less" : "View All Categories"}
+        </button>
+      )}
+    </>
+  );
+}
+
+function DiscoveryHome() {
+  const { account } = useAuth();
+  const navigate = useNavigate();
+  const { origin, restoring, radiusKm, setRadiusKm } = useDiscoveryLocation();
+  const { categories, error } = useMarketplaceCategories();
+  const preview = { origin, radiusKm, preview: true };
+  const providers = useMarketplacePage(origin ? "providers" : null, 5, preview);
+  const services = useMarketplacePage(origin ? "services" : null, 4, preview);
+
+  function searchPath(criteria = {}) {
+    const params = new URLSearchParams(criteria);
+    if (origin) params.set("radius_km", radiusKm);
+    return { pathname: "/customer/search", search: params.toString() };
+  }
+
+  function quickSearch(event) {
+    event.preventDefault();
+    const keyword = new FormData(event.currentTarget).get("keyword").trim();
+    if (!origin) return;
+    navigate(searchPath(keyword ? { keyword } : {}));
+  }
 
   return (
-    <div className="customer-home-page">
-      <section className="chp-hero" aria-labelledby="chp-hero-title">
-        <div className="chp-hero__content">
-          <h1 id="chp-hero-title">Find the right help.</h1>
-          <p className="chp-hero__subtitle">
-            Browse local service categories, compare providers, and book trusted professionals.
-          </p>
-          <search>
-            <form className="chp-hero__search" onSubmit={handleQuickSearch}>
-              <label htmlFor="home-quick-search" className="chp-sr-only">
-                Search services or providers
-              </label>
-              <input
-                id="home-quick-search"
-                type="search"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Search AC repair, plumbing, electrician..."
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-              <button type="submit" className="chp-btn chp-btn--primary">
-                Search marketplace
-              </button>
-            </form>
-          </search>
+    <div className="msp-page chp-home">
+      <header className="chp-welcome">
+        <h1>Welcome{account.name ? `, ${account.name}` : ""}</h1>
+        <p>Find local help, compare providers and book services together.</p>
+        <form role="search" className="chp-search" onSubmit={quickSearch}>
+          <input type="search" aria-label="Find a service" name="keyword" placeholder="What service do you need?" />
+          <button disabled={!origin} className="msp-btn msp-btn--primary">Search</button>
+        </form>
+        <DiscoveryLocationControls radiusKm={radiusKm} onRadiusChange={setRadiusKm} />
+      </header>
+
+      <section>
+        <div className="chp-heading">
+          <h2>Service categories</h2>
+          <Link to={searchPath()}>View All Services</Link>
         </div>
+        {error ? <p role="alert">Categories unavailable. You can still search for a service.</p>
+          : !categories ? <p role="status">Loading categories…</p>
+          : <CategoryGrid categories={categories} searchPath={searchPath} />}
       </section>
 
-      <section className="chp-section" aria-labelledby="chp-categories-title">
-        <div className="chp-section__head">
-          <h2 id="chp-categories-title">Service categories</h2>
-          <div className="chp-pager">
-            <button
-              type="button"
-              className="chp-btn chp-btn--outline"
-              disabled={categoryPage === 0 || categoryStatus !== "loaded"}
-              onClick={() => setCategoryPage((p) => p - 1)}
-            >
-              Previous
-            </button>
-            <span>Page {categoryPage + 1}</span>
-            <button
-              type="button"
-              className="chp-btn chp-btn--outline"
-              disabled={!categoryHasNext || categoryStatus !== "loaded"}
-              onClick={() => setCategoryPage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
+      <section className="chp-assistant">
+        <div>
+          <h2>Not sure what to book?</h2>
+          <p>Describe the problem and the AI assistant can suggest services.</p>
         </div>
-
-        {categoryStatus === "loading" && <p className="chp-status" role="status">Loading categories...</p>}
-        {categoryStatus === "error" && <p className="chp-error" role="alert">Could not load categories.</p>}
-        {categoryStatus === "loaded" && (
-          <ul className="chp-grid">
-            {visibleCategories.map((cat) => (
-              <li key={cat.id}>
-                <Link
-                  to={`/search?category_id=${encodeURIComponent(cat.id)}`}
-                  className="chp-card chp-card--link"
-                >
-                  <strong className="chp-card__title">{cat.name}</strong>
-                  <span className="chp-card__desc">
-                    {cat.description || "Browse available services"}
-                  </span>
-                  <span className="chp-badge">{cat.service_count} services</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Link to={assistantPath} className="msp-btn msp-btn--primary">Ask the AI assistant</Link>
       </section>
 
-      <section className="chp-section" aria-labelledby="chp-services-title">
-        <div className="chp-section__head">
-          <h2 id="chp-services-title">Browse services</h2>
-          <div className="chp-pager">
-            <button
-              type="button"
-              className="chp-btn chp-btn--outline"
-              disabled={servicePage === 0 || serviceStatus !== "loaded"}
-              onClick={() => setServicePage((p) => p - 1)}
-            >
-              Previous
-            </button>
-            <span>Page {servicePage + 1}</span>
-            <button
-              type="button"
-              className="chp-btn chp-btn--outline"
-              disabled={!serviceHasNext || serviceStatus !== "loaded"}
-              onClick={() => setServicePage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
+      <section>
+        <div className="chp-heading">
+          <h2>Top five providers near you</h2>
+          <Link to={searchPath({ by: "providers" })}>View All Providers</Link>
         </div>
-
-        {serviceStatus === "loading" && <p className="chp-status" role="status">Loading services...</p>}
-        {serviceStatus === "error" && <p className="chp-error" role="alert">Could not load services.</p>}
-        {serviceStatus === "loaded" && (
-          <ul className="chp-grid">
-            {services.map((svc) => (
-              <li key={svc.service_id}>
-                <div className="chp-card">
-                  <Link to={`/services/${encodeURIComponent(svc.service_id)}`} className="chp-card__main">
-                    <span className="chp-badge">{svc.category_name}</span>
-                    <strong className="chp-card__title">{svc.service_name}</strong>
-                    <span className="chp-card__price">{formatPrice(svc.price)}</span>
-                  </Link>
-                  <div className="chp-card__footer">
-                    <Link
-                      to={`/providers/${encodeURIComponent(svc.provider_id)}`}
-                      className="chp-provider-link"
-                    >
-                      {svc.provider_name}
-                    </Link>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        {!origin && !restoring ? <p>Choose a location to see nearby providers.</p>
+          : <MarketplaceCards kind="providers" result={providers} empty={`No providers within ${radiusKm} km.`} />}
       </section>
 
-      <section className="chp-section" aria-labelledby="chp-providers-title">
-        <div className="chp-section__head">
-          <h2 id="chp-providers-title">Browse providers</h2>
-          <div className="chp-pager">
-            <button
-              type="button"
-              className="chp-btn chp-btn--outline"
-              disabled={providerPage === 0 || providerStatus !== "loaded"}
-              onClick={() => setProviderPage((p) => p - 1)}
-            >
-              Previous
-            </button>
-            <span>Page {providerPage + 1}</span>
-            <button
-              type="button"
-              className="chp-btn chp-btn--outline"
-              disabled={!providerHasNext || providerStatus !== "loaded"}
-              onClick={() => setProviderPage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
+      <section>
+        <div className="chp-heading">
+          <h2>Explore services</h2>
+          <Link to={searchPath()}>View All Services</Link>
         </div>
+        {origin ? <MarketplaceCards kind="services" result={services}
+          empty={`No services within ${radiusKm} km. Try a wider radius.`} /> : <p>Select a location to see services.</p>}
+      </section>
 
-        {providerStatus === "loading" && <p className="chp-status" role="status">Loading providers...</p>}
-        {providerStatus === "error" && <p className="chp-error" role="alert">Could not load providers.</p>}
-        {providerStatus === "loaded" && (
-          <ul className="chp-grid">
-            {providers.map((prov) => (
-              <li key={prov.id}>
-                <Link
-                  to={`/providers/${encodeURIComponent(prov.id)}`}
-                  className="chp-card chp-card--link"
-                >
-                  <strong className="chp-card__title">{prov.name}</strong>
-                  <span className="chp-card__desc">{prov.address || "Dhaka, Bangladesh"}</span>
-                  <span className="chp-badge">
-                    {prov.service_count} {prov.service_count === 1 ? "service" : "services"}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="chp-guide">
+        <h2>How booking works</h2>
+        <ol>
+          <li>Choose one or more services from a provider.</li>
+          <li>Pick a time, describe the job and review the price before confirming.</li>
+          <li>Check the work before sharing your completion OTP. Pay through KaajShongi.</li>
+        </ol>
       </section>
     </div>
   );

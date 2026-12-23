@@ -45,7 +45,7 @@ export default function BookingImagePicker({
   return (
     <fieldset className="booking-image-picker" disabled={disabled}>
       <label htmlFor={inputId}>{label}</label>
-      <input id={inputId} type="file" accept={imageTypes.join(",")} multiple onChange={select}
+      <input id={inputId} type="file" accept={imageTypes.join(",")} multiple={limit > 1} onChange={select}
         aria-describedby={`${inputId}-help`} />
       <p id={`${inputId}-help`} className="booking-image-picker__help">
         {limit === 1 ? "One image can be added. " : `Select up to ${limit} images. `}JPEG, PNG or WebP, up to 5 MiB each.

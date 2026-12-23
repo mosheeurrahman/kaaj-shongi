@@ -1,9 +1,11 @@
 .admin-page {
   display: grid;
   gap: 1.5rem;
-  max-inline-size: 76rem;
+  max-inline-size: var(--page-width);
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
   margin-inline: auto;
-  padding: clamp(1rem, 3.5vw, 2.5rem);
+  padding: var(--page-padding);
 }
 
 .admin-page__heading {
@@ -14,18 +16,19 @@
   gap: 0.75rem;
 }
 
-.admin-page__heading h2 {
+.admin-page__heading :is(h1, h2) {
   margin: 0;
-  font-size: clamp(1.55rem, 2.6vw, 2.15rem);
+  font-size: var(--page-title-size);
   line-height: 1.2;
 }
 
 .admin-panel {
   min-inline-size: 0;
   padding: clamp(1rem, 2.8vw, 1.5rem);
-  border: 1px solid var(--color-border-booking);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .admin-panel h3 {
@@ -90,14 +93,14 @@
 .admin-summary__card {
   min-inline-size: 0;
   padding: 0.9rem 1rem;
-  border: 1px solid var(--color-border-booking);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-button);
-  background: var(--color-surface-booking-note);
+  background: var(--color-surface);
 }
 
 .admin-summary__card[data-stat="total"] {
-  border-color: var(--color-secondary);
-  background: var(--color-surface-secondary);
+  border-color: var(--color-primary);
+  background: var(--color-highlight);
 }
 
 .admin-summary__card dt {

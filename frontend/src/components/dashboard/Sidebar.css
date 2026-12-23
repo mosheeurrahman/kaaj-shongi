@@ -9,7 +9,7 @@
   padding: 16px;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
   overscroll-behavior: contain;
   transition: padding 180ms ease;
   background: var(--color-sidebar-background);
@@ -24,32 +24,35 @@
   display: block;
   flex: none;
   align-self: center;
-  width: min(120px, 100%);
-  height: 90px;
-  box-sizing: border-box;
+  width: min(8.75rem, 100%);
+  height: clamp(4.25rem, 12dvh, 6.5rem);
   object-fit: contain;
-  padding: 8px;
-  background-color: var(--color-surface);
-  border-radius: 9px;
-  margin: 0 0 20px;
+  filter: brightness(0) invert(1);
+  margin-bottom: 0.75rem;
 }
+
 /* Sidebar navigation */
 
 .dashboard-sidebar__nav {
   display: flex;
-  flex: none;
+  flex: 1;
+  min-height: 3.75rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 0;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
 }
 
 .dashboard-sidebar__nav-link {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 0.75rem;
+  flex: none;
+  min-height: 2.75rem;
+  padding: 0.625rem 0.8rem;
   text-align: start;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   color: var(--color-sidebar-text);
   text-decoration: none;
   font-size: 14px;
@@ -61,7 +64,7 @@
   background: var(--color-sidebar-link-hover);
 }
 
-.dashboard-sidebar__nav-link.is-active {
+.dashboard-sidebar__nav-link.active {
   background: var(--color-sidebar-selected);
   color: var(--color-sidebar-text);
 }
@@ -73,8 +76,8 @@
   flex: none;
   flex-direction: column;
   gap: 12px;
-  margin-top: auto;
-  padding: 12px 8px 4px;
+  padding: 0.875rem 0 0;
+  border-top: 1px solid var(--color-sidebar-link-hover);
 }
 
 .dashboard-sidebar__error {
@@ -90,14 +93,14 @@
   align-items: center;
   justify-content: center;
   align-self: center;
-  gap: 6px;
-  width: min(120px, 100%);
-  min-height: 36px;
+  gap: 0.625rem;
+  width: 100%;
+  min-height: 2.75rem;
   padding: 6px 4px;
   white-space: nowrap;
   border: none;
-  border-radius: 7px;
-  background: var(--color-button-secondary);
+  border-radius: var(--radius-button);
+  background: var(--color-sidebar-link-hover);
   color: var(--color-button-text);
   font-size: 14px;
   font-weight: 600;
@@ -105,12 +108,13 @@
   transition: background 0.2s ease;
 }
 
+.dashboard-sidebar__nav-link svg,
 .dashboard-sidebar__logout svg {
   flex: none;
 }
 
 .dashboard-sidebar__logout:enabled:hover {
-  background: var(--color-button-secondary-hover);
+  background: var(--color-primary);
 }
 
 .dashboard-sidebar__logout:disabled {
@@ -136,11 +140,11 @@
     width: min(var(--dashboard-sidebar-width), 85vw);
     transform: translateX(-100%);
     transition: transform 180ms ease;
-    box-shadow: 4px 0 16px var(--color-shadow-drawer);
   }
 
   .dashboard-layout[data-sidebar-open="true"] .dashboard-sidebar {
     transform: translateX(0);
+    box-shadow: 4px 0 16px var(--color-shadow-drawer);
   }
 }
 
@@ -153,31 +157,30 @@
 }
 
 
-/* Provider profile link */
+/* Profile */
 
 .dashboard-sidebar__profile {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 0.75rem;
   width: 100%;
   box-sizing: border-box;
-  padding: 12px;
-  border-radius: 9px;
+  padding: 0.5rem;
+  border-radius: var(--radius-button);
   color: var(--color-sidebar-text);
   text-decoration: none;
   transition: background 0.2s ease;
 }
 
-.dashboard-sidebar__profile:hover,
+a.dashboard-sidebar__profile:hover,
 .dashboard-sidebar__profile.active {
   background: var(--color-sidebar-profile-hover);
 }
 
 .dashboard-sidebar__profile-image,
 .dashboard-sidebar__profile-placeholder {
-  width: 42px;
-  height: 42px;
+  width: 2.75rem;
+  height: 2.75rem;
   flex-shrink: 0;
   border-radius: 50%;
   object-fit: cover;
@@ -187,16 +190,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-secondary);
-  color: var(--color-sidebar-text);
+  background: var(--color-highlight);
+  color: var(--color-brand-dark);
   font-size: 15px;
   font-weight: 700;
 }
 
 .dashboard-sidebar__profile-name {
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
-  text-align: center;
+  text-align: start;
   color: var(--color-sidebar-text);
   font-size: 14px;
   font-weight: 600;

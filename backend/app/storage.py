@@ -1,7 +1,11 @@
+from io import BytesIO
+
 import httpx
 from fastapi import HTTPException, UploadFile
+from PIL import Image
 from supabase import acreate_client, AsyncClientOptions
 
+from app.core.image_uploads import image_format
 from app.storage_config import storage_settings
 
 
@@ -29,20 +33,32 @@ async def validate_problem_images(files: list[UploadFile]) -> list[tuple[bytes, 
         content = await file.read(PROBLEM_IMAGE_MAX_BYTES + 1)
         if not content or len(content) > PROBLEM_IMAGE_MAX_BYTES:
             raise HTTPException(400, "Each image must be under 5 MB")
-        if content.startswith(b"\xff\xd8\xff"):
-            content_type, extension = "image/jpeg", "jpg"
-        elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-            content_type, extension = "image/png", "png"
-        elif content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-            content_type, extension = "image/webp", "webp"
-        else:
+        detected = image_format(content)
+        if not detected:
             raise HTTPException(400, "Only valid JPEG, PNG and WebP images are allowed")
+        content_type, extension = detected
         if file.content_type != content_type:
             raise HTTPException(400, "Image content does not match its file type")
         validated.append((content, content_type, extension))
     return validated
 
 
+def validate_still_image(content, mime):
+    # File signatures alone do not establish that the entire image decodes.
+    try:
+        with Image.open(BytesIO(content), formats=["PNG", "JPEG", "WEBP"]) as image:
+            if (image.width * image.height > 25_000_000 or image.get_format_mimetype() != mime
+                    or getattr(image, "is_animated", False)):
+                raise ValueError
+            image.verify()
+        with Image.open(BytesIO(content)) as image:
+            image.load()
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(400, "Use a valid, still JPEG, PNG or WebP image up to 25 megapixels.") from None
+
+
 async def sign_problem_image(bucket, path: str) -> str:
+    if path.startswith("provider-responses/"):
+        raise HTTPException(403, "Confidential response evidence cannot be shared by link.")
     signed = await bucket.create_signed_url(path, 3600)
     return signed["signedURL"]

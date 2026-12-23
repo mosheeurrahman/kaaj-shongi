@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getProviderAvailability } from "../services/schedulingService.js";
 import { bookingDateRange, isCalendarDate, normalizeSlots } from "../utils/bookingSchedule.js";
 import { useBookingRequest } from "./useBookingRequest.js";
@@ -11,7 +11,12 @@ export function useProviderAvailability({ providerId, initialDate, initialSlots,
   const validDate = isCalendarDate(date) && date >= first && date <= last;
   const load = useCallback((signal) => getProviderAvailability({ providerId, date, excludeBookingId }, signal),
     [providerId, date, excludeBookingId]);
-  const request = useBookingRequest(providerId && validDate ? load : null);
+  const request = useBookingRequest(providerId && validDate ? load : null, { refreshIntervalMs: 30000 });
+  const retry = request.retry;
+  useEffect(() => {
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [retry]);
   const selectable = request.data?.is_date_available && !request.data.is_holiday
     ? request.data.slots.filter((slot) => slot.is_available && slot.status === "free").map((slot) => slot.slot_number)
     : [];

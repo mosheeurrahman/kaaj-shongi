@@ -8,7 +8,7 @@ const pdfLabels = {
 const emailLabels = {
   queued: "Email queued",
   sending: "Sending email",
-  accepted: "Email accepted by Gmail",
+  accepted: "Email accepted by Brevo",
   failed: "Email failed",
   uncertain: "Email status uncertain",
 };

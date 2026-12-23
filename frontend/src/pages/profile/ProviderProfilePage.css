@@ -1,10 +1,10 @@
 .provider-profile {
   width: 100%;
-  max-width: 1100px;
+  max-width: var(--page-width);
   margin: 0 auto;
-  padding: 32px;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
   color: var(--color-text-provider);
-  box-sizing: border-box;
 }
 
 .provider-profile__heading {
@@ -20,7 +20,7 @@
 }
 
 .provider-profile__heading h1 {
-  font-size: 30px;
+  font-size: var(--page-title-size);
   margin: 0 0 8px;
   color: var(--color-text-primary);
 }
@@ -34,9 +34,9 @@
 .provider-profile__card {
   background: var(--color-surface);
   border: 1px solid var(--color-border-provider);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   padding: 30px;
-  box-shadow: 0 4px 16px var(--color-shadow-brand-soft);
+  box-shadow: var(--shadow-card);
 }
 
 .provider-profile__identity {
@@ -139,7 +139,7 @@
 .provider-profile__save-button,
 .provider-profile__cancel-button {
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 11px 22px;
   font-size: 14px;
   font-weight: 600;
@@ -148,12 +148,12 @@
 }
 
 .provider-profile__save-button {
-  background: var(--color-text-primary);
-  color: #fff;
+  background: var(--color-button-primary);
+  color: var(--color-button-text);
 }
 
 .provider-profile__save-button:hover {
-  opacity: 0.9;
+  background: var(--color-button-primary-hover);
 }
 
 .provider-profile__cancel-button {
@@ -201,7 +201,7 @@
   width: 100%;
   box-sizing: border-box;
   border: 1px solid var(--color-border-provider);
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   padding: 12px 14px;
   background: var(--color-surface);
   color: var(--color-text-profile-value);
@@ -232,7 +232,7 @@
 .provider-profile__success {
   margin-top: 20px;
   padding: 14px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-button);
   font-size: 14px;
 }
 
@@ -243,14 +243,15 @@
 }
 
 .provider-profile__success {
-  background: #edf7ee;
-  border: 1px solid #b8dfbd;
-  color: #276738;
+  background: var(--color-success-background);
+  border: 1px solid var(--color-success-border);
+  color: var(--color-success-text);
 }
 
 @media (max-width: 650px) {
-  .provider-profile {
-    padding: 20px 15px;
+  .provider-profile__identity {
+    flex-direction: column;
+    text-align: center;
   }
 
   .provider-profile__card {
@@ -266,10 +267,6 @@
   .provider-profile__field--full,
   .provider-profile__input-group--full {
     grid-column: auto;
-  }
-
-  .provider-profile__heading h1 {
-    font-size: 25px;
   }
 
   .provider-profile__actions {

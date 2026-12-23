@@ -1,5 +1,3 @@
-# Feature 4.4: Rating and Review System — Member 4 (Fuad)
-
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID

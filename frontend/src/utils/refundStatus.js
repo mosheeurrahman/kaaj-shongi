@@ -10,7 +10,3 @@ export const refundStatusLabels = {
 export function refundStatusLabel(status) {
   return refundStatusLabels[status] ?? "Unknown status";
 }
-
-export function isActiveRefundStatus(status) {
-  return status === "pending" || status === "approved" || status === "processing";
-}

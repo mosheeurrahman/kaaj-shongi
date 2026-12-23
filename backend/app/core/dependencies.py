@@ -1,8 +1,10 @@
+import asyncio
+import json
 from datetime import datetime, timezone
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +14,45 @@ from app.core.security import ADMIN_ROLES, MEMBER_ROLES, SESSION_OWNER_COLUMNS, 
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+AUTH_TIMEOUT_SECONDS = 5
+MAX_AUTH_MESSAGE_LENGTH = 4096
+
+
+async def receive_access_token(websocket: WebSocket) -> str:
+    message = await asyncio.wait_for(websocket.receive(), timeout=AUTH_TIMEOUT_SECONDS)
+    if message["type"] == "websocket.disconnect":
+        raise WebSocketDisconnect()
+    raw = message.get("text")
+    if raw is None or len(raw) > MAX_AUTH_MESSAGE_LENGTH:
+        raise ValueError("Invalid authentication message.")
+    payload = json.loads(raw)
+    if not isinstance(payload, dict) or payload.get("type") != "authenticate":
+        raise ValueError("Invalid authentication message.")
+    token = payload.get("access_token")
+    if not isinstance(token, str) or not token:
+        raise ValueError("Invalid access token.")
+    return token
+
+
+async def auth_deadline():
+    # Bound the whole operation, including pool checkout, pre-ping and lock waits.
+    deadline = asyncio.timeout(20)
+    try:
+        async with deadline:
+            yield
+    except TimeoutError as exc:
+        if not deadline.expired():
+            raise
+        raise HTTPException(503, "Authentication timed out. Please try again later.",
+                            headers={"Retry-After": "10"}) from exc
+
+
+async def wake_queue_after_success(request: Request):
+    # Wait until the handler has committed. PostgreSQL remains the durable queue.
+    yield
+    wake = getattr(request.app.state, "queue_wake", None)
+    if wake is not None:
+        wake.set()
 
 
 async def get_current_user(
