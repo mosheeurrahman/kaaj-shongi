@@ -70,3 +70,11 @@ button, input, textarea, select {
 :where(dialog)::backdrop {
   background: var(--color-backdrop);
 }
+
+.catalog-page {
+  width: 100%;
+  max-width: var(--page-width);
+  margin: 0 auto;
+  padding: var(--page-padding);
+  overflow-wrap: anywhere;
+}

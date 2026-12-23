@@ -9,6 +9,13 @@ from app.schemas.payment_schema import CheckoutSummary
 from app.services.booking_pricing_service import pricing
 
 
+STRIPE_RETRY_WINDOW = timedelta(hours=23, minutes=59)
+# Use the payment snapshot, including its original commission rate, for both review and execution.
+# The payment table must be aliased as p in both queries.
+PARTIAL_REFUND_LIMIT_SQL = """(
+    p.service_subtotal_poisha - round(p.service_subtotal_poisha::numeric * p.commission_bps / 10000)::bigint
+)"""
+
 CHECKOUT_WAITING_CONFIRMATION = "checkout_awaiting_confirmation"
 CHECKOUT_REVIEW_MESSAGE = "This checkout needs review before another payment can be started."
 
@@ -143,11 +150,11 @@ def build_checkout_summary(booking, *, dispute=False) -> CheckoutSummary:
     )
 
 
-def checkout_retry_window_closed(created_at: datetime | None) -> bool:
+def stripe_retry_window_closed(created_at: datetime | None) -> bool:
     if created_at is None:
         return True
     # Stripe may discard a create request's idempotency key after 24 hours.
-    return datetime.now(timezone.utc) - created_at >= timedelta(hours=23, minutes=59)
+    return datetime.now(timezone.utc) - created_at >= STRIPE_RETRY_WINDOW
 
 
 def checkout_blocked_reason(booking, total_poisha: int, *, dispute=False) -> str | None:
@@ -162,7 +169,7 @@ def checkout_blocked_reason(booking, total_poisha: int, *, dispute=False) -> str
             return "Checkout finished. Stripe payment confirmation is pending."
         if booking.get("checkout_cancel_requested_at") is not None:
             return "This Checkout Session is being cancelled."
-        if not booking.get("checkout_session_id") and checkout_retry_window_closed(
+        if not booking.get("checkout_session_id") and stripe_retry_window_closed(
             booking.get("checkout_attempt_created_at")
         ):
             return CHECKOUT_REVIEW_MESSAGE

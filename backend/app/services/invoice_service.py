@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 async def create_paid_booking_invoice(
     db: AsyncSession, payment_id: UUID, checkout_transaction_id: UUID, stripe_event_id: str,
 ) -> UUID | None:
-    # The payment handler holds the booking lock and has saved the Stripe receipt in this transaction.
+    """Snapshot the verified payment and outcome under the caller’s booking lock."""
     # Older accounts may have blank names. Use a label so they can still receive an invoice.
     result = await db.execute(text("""
         SELECT bookings.booking_id, payments.id AS payment_id,

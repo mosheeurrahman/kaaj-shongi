@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.security import (
     ACCOUNT_TABLES,
+    MEMBER_ROLES,
     SESSION_OWNER_COLUMNS,
     AuthRole,
     create_access_token,
@@ -67,92 +68,39 @@ async def register_account(
     longitude: float,
     bio: str | None = None,
 ):
+    """Insert a member and their first session in one transaction."""
+    if role not in MEMBER_ROLES:
+        raise HTTPException(403, "Only customers and providers can register.")
     table = ACCOUNT_TABLES[role]
-
     try:
-        # Check whether this email already exists for this account type.
+        # Avoid expensive password hashing for known duplicates. The unique constraint
+        # still resolves simultaneous registrations that pass this first check.
         result = await db.execute(
-            text(f"""
-                SELECT id
-                FROM {table}
-                WHERE LOWER(email) = LOWER(:email)
-            """),
+            text(f"SELECT id FROM {table} WHERE LOWER(email) = LOWER(:email)"),
             {"email": email},
         )
-
         if result.scalar_one_or_none() is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="An account with this email already exists.",
-            )
+            raise HTTPException(409, "An account with this email already exists.")
 
-        # Hash the password before storing it.
-        password_hash = await run_password_task(hash_password, password)
+        values = {
+            "name": name,
+            "email": email,
+            "password_hash": await run_password_task(hash_password, password),
+            "phone_no": phone_no,
+            "latitude": latitude,
+            "longitude": longitude,
+            "address": address,
+        }
+        if role == "provider":
+            values["bio"] = bio
 
-        # Insert the account.
-        if role == "customer":
-            account_result = await db.execute(
-                text("""
-                    INSERT INTO customers (
-                        name,
-                        email,
-                        password_hash,
-                        phone_no,
-                        latitude, longitude, address
-                    )
-                    VALUES (
-                        :name,
-                        :email,
-                        :password_hash,
-                        :phone_no,
-                        :latitude, :longitude, :address
-                    )
-                    RETURNING id
-                """),
-                {
-                    "name": name,
-                    "email": email,
-                    "password_hash": password_hash,
-                    "phone_no": phone_no,
-                    "address": address,
-                    "latitude": latitude,
-                    "longitude": longitude,
-                },
-            )
-
-        else:
-            account_result = await db.execute(
-                text("""
-                    INSERT INTO providers (
-                        name,
-                        email,
-                        password_hash,
-                        phone_no,
-                        latitude, longitude, address,
-                        bio
-                    )
-                    VALUES (
-                        :name,
-                        :email,
-                        :password_hash,
-                        :phone_no,
-                        :latitude, :longitude, :address,
-                        :bio
-                    )
-                    RETURNING id
-                """),
-                {
-                    "name": name,
-                    "email": email,
-                    "password_hash": password_hash,
-                    "phone_no": phone_no,
-                    "address": address,
-                    "latitude": latitude,
-                    "longitude": longitude,
-                    "bio": bio,
-                },
-            )
-
+        # Identifiers come only from the role allowlist and the fixed keys above.
+        columns = ", ".join(values)
+        placeholders = ", ".join(f":{column}" for column in values)
+        account_result = await db.execute(
+            text(f"INSERT INTO {table} ({columns}) VALUES ({placeholders}) RETURNING id"),
+            values,
+        )
         return await create_session(db, account_result.scalar_one(), role)
 
     except HTTPException:
@@ -182,6 +130,7 @@ async def login(db: AsyncSession, role: AuthRole, email: str, password: str) -> 
 async def refresh_session(
     db: AsyncSession, refresh_token: str, *, roles: tuple[AuthRole, ...],
 ) -> dict[str, str]:
+    """Lock the session before rotating its token so only one concurrent refresh succeeds."""
     scope = _session_scope(roles)
     try:
         result = await db.execute(

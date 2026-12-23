@@ -1,4 +1,5 @@
 import "./ProviderServiceForm.css";
+import ProviderServiceFields from "./ProviderServiceFields.jsx";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { MAX_IMAGES, useServiceForm, validateService } from "../../hooks/useServiceForm.js";
@@ -27,16 +28,17 @@ export default function ProviderEditServicePage() {
       return;
     }
 
-    let isCurrent = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadData() {
       try {
         const [service, categoryData] = await Promise.all([
-          getProviderService(serviceId),
-          getMarketplaceCategories(),
+          getProviderService(serviceId, signal),
+          getMarketplaceCategories(signal),
         ]);
 
-        if (!isCurrent) return;
+        if (signal.aborted) return;
 
         if (!service.active) {
           throw new Error("Reactivate this service before editing it.");
@@ -58,11 +60,11 @@ export default function ProviderEditServicePage() {
         setCategories(categoryData);
         setExistingImages(service.portfolio || []);
       } catch (err) {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setError(err.message || "Unable to load service.");
         }
       } finally {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setIsLoading(false);
         }
       }
@@ -71,7 +73,7 @@ export default function ProviderEditServicePage() {
     loadData();
 
     return () => {
-      isCurrent = false;
+      controller.abort();
     };
   }, [account?.id, account?.role, serviceId, setFormData]);
 
@@ -173,71 +175,8 @@ export default function ProviderEditServicePage() {
       {message && <p role="status">{message}</p>}
 
       <form onSubmit={handleSubmit}>
-        <label htmlFor="category_id">Service Category</label>
-        <select
-          id="category_id"
-          name="category_id"
-          value={formData.category_id}
-          onChange={handleChange}
-          required
-        >
-          <option value="">Select a category</option>
-
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-
-        <label htmlFor="service_name">Service Name</label>
-        <input
-          id="service_name"
-          name="service_name"
-          type="text"
-          value={formData.service_name}
-          onChange={handleChange}
-          maxLength={150}
-          required
-        />
-
-        <label htmlFor="description">Description</label>
-        <textarea
-          id="description"
-          name="description"
-          value={formData.description}
-          onChange={handleChange}
-          rows={4}
-        />
-
-        <label htmlFor="price">Service Price (৳)</label>
-        <input
-          id="price"
-          name="price"
-          type="number"
-          value={formData.price}
-          onChange={handleChange}
-          min="0"
-          step="0.01"
-          required
-        />
-
-        <label htmlFor="included_details">What's Included?</label>
-        <textarea
-          id="included_details"
-          name="included_details"
-          value={formData.included_details}
-          onChange={handleChange}
-          rows={3}
-        />
-
-        <label htmlFor="excluded_details">What's Not Included?</label>
-        <textarea
-          id="excluded_details"
-          name="excluded_details"
-          value={formData.excluded_details}
-          onChange={handleChange}
-          rows={3}
+        <ProviderServiceFields
+          categories={categories} formData={formData} handleChange={handleChange}
         />
 
         <section className="portfolio-upload">

@@ -32,7 +32,8 @@ export default function ServiceDetailsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let isCurrent = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadService(refreshing = false) {
       if (!refreshing) {
@@ -44,12 +45,12 @@ export default function ServiceDetailsPage() {
 
       try {
         if (refreshing && !isProviderView) {
-          const latest = await getServiceDetails(serviceId);
-          if (isCurrent) setService(latest);
+          const latest = await getServiceDetails(serviceId, signal);
+          if (!signal.aborted) setService(latest);
         } else if (isProviderView) {
-          const serviceData = await getProviderService(serviceId);
+          const serviceData = await getProviderService(serviceId, signal);
 
-          if (isCurrent) {
+          if (!signal.aborted) {
             setService(serviceData);
             setPortfolio(
               Array.isArray(serviceData.portfolio)
@@ -59,21 +60,21 @@ export default function ServiceDetailsPage() {
           }
         } else {
           const [serviceData, portfolioData] = await Promise.all([
-            getServiceDetails(serviceId),
-            getServicePortfolio(serviceId),
+            getServiceDetails(serviceId, signal),
+            getServicePortfolio(serviceId, signal),
           ]);
 
-          if (isCurrent) {
+          if (!signal.aborted) {
             setService(serviceData);
             setPortfolio(Array.isArray(portfolioData) ? portfolioData : []);
           }
         }
       } catch (err) {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setError(err.message || "Unable to load service details.");
         }
       } finally {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setIsLoading(false);
         }
       }
@@ -82,13 +83,13 @@ export default function ServiceDetailsPage() {
     const stop = refreshMarketplace(loadService);
     return () => {
       stop();
-      isCurrent = false;
+      controller.abort();
     };
   }, [serviceId, isProviderView]);
 
   if (isLoading) {
     return (
-      <main className="service-details-page">
+      <main className="catalog-page service-details-page">
         <p role="status">Loading service details...</p>
       </main>
     );
@@ -96,7 +97,7 @@ export default function ServiceDetailsPage() {
 
   if (error) {
     return (
-      <main className="service-details-page">
+      <main className="catalog-page service-details-page">
         <p className="service-details-error" role="alert">{error}</p>
         <Link to={landingPath} replace={fromSearch} className="service-details-back">
           {backLabel}
@@ -108,7 +109,7 @@ export default function ServiceDetailsPage() {
   if (!service) return null;
 
   return (
-    <main className="service-details-page">
+    <main className="catalog-page service-details-page">
       <Link to={landingPath} replace={fromSearch} className="service-details-back">
         ← {backLabel}
       </Link>

@@ -15,7 +15,7 @@ def _clean_text(raw: str, label: str) -> str:
 
 
 async def _fetch_provider_metrics_map(db: AsyncSession, provider_ids: list[UUID]) -> dict[str, dict]:
-    unique_ids = [str(pid) for pid in dict.fromkeys(provider_ids)]
+    unique_ids = list(dict.fromkeys(provider_ids))
     if not unique_ids:
         return {}
     rows = (
@@ -26,7 +26,7 @@ async def _fetch_provider_metrics_map(db: AsyncSession, provider_ids: list[UUID]
                     COALESCE(ROUND(AVG(rating)::numeric, 2), 0) AS average_rating,
                     COUNT(*) AS total_reviews
                 FROM reviews
-                WHERE provider_id::text = ANY(:provider_ids)
+                WHERE provider_id = ANY(CAST(:provider_ids AS uuid[]))
                 GROUP BY provider_id
             """),
             {"provider_ids": unique_ids},
@@ -154,6 +154,39 @@ async def _require_review_owner(
     return dict(row)
 
 
+async def _pending_review_bookings(db: AsyncSession, user_id: UUID) -> list[dict]:
+    """List completed customer bookings that have no review yet."""
+    pending_rows = (
+        await db.execute(
+            text("""
+                SELECT
+                    b.booking_id,
+                    b.provider_id,
+                    p.name AS provider_name,
+                    b.appointment_date,
+                    b.slot_numbers,
+                    COALESCE(
+                        ARRAY_AGG(s.service_name ORDER BY s.service_name)
+                        FILTER (WHERE s.service_name IS NOT NULL),
+                        ARRAY[]::VARCHAR[]
+                    ) AS service_names
+                FROM bookings b
+                JOIN providers p ON p.id = b.provider_id
+                LEFT JOIN booking_items bi ON bi.booking_id = b.booking_id
+                LEFT JOIN services s ON s.service_id = bi.service_id
+                LEFT JOIN reviews r ON r.booking_id = b.booking_id
+                WHERE b.customer_id = :user_id
+                  AND b.status = 'completed'
+                  AND r.review_id IS NULL
+                GROUP BY b.booking_id, b.provider_id, p.name, b.appointment_date, b.slot_numbers
+                ORDER BY b.appointment_date DESC, b.created_at DESC
+            """),
+            {"user_id": str(user_id)},
+        )
+    ).mappings().all()
+    return [dict(row) for row in pending_rows]
+
+
 async def get_review_dashboard(current_user: dict, db: AsyncSession) -> dict:
     """Return role-appropriate review summary, pending completed bookings, and reviews list."""
     role = current_user["role"]
@@ -162,35 +195,7 @@ async def get_review_dashboard(current_user: dict, db: AsyncSession) -> dict:
         raise HTTPException(status_code=403, detail="Only customers and providers can access reviews.")
 
     if role == "customer":
-        pending_rows = (
-            await db.execute(
-                text("""
-                    SELECT
-                        b.booking_id,
-                        b.provider_id,
-                        p.name AS provider_name,
-                        b.appointment_date,
-                        b.slot_numbers,
-                        COALESCE(
-                            ARRAY_AGG(s.service_name ORDER BY s.service_name)
-                            FILTER (WHERE s.service_name IS NOT NULL),
-                            ARRAY[]::VARCHAR[]
-                        ) AS service_names
-                    FROM bookings b
-                    JOIN providers p ON p.id = b.provider_id
-                    LEFT JOIN booking_items bi ON bi.booking_id = b.booking_id
-                    LEFT JOIN services s ON s.service_id = bi.service_id
-                    LEFT JOIN reviews r ON r.booking_id = b.booking_id
-                    WHERE b.customer_id = :user_id
-                      AND b.status = 'completed'
-                      AND r.review_id IS NULL
-                    GROUP BY b.booking_id, b.provider_id, p.name, b.appointment_date, b.slot_numbers
-                    ORDER BY b.appointment_date DESC, b.created_at DESC
-                """),
-                {"user_id": str(user_id)},
-            )
-        ).mappings().all()
-
+        pending_bookings = await _pending_review_bookings(db, user_id)
         review_rows = await _fetch_review_rows(
             db, where_clause="r.customer_id = :user_id", params={"user_id": str(user_id)}
         )
@@ -205,7 +210,7 @@ async def get_review_dashboard(current_user: dict, db: AsyncSession) -> dict:
         return {
             "role": "customer",
             "summary": {"average_rating": avg_given, "total_reviews": total_given},
-            "pending_bookings": [dict(p) for p in pending_rows],
+            "pending_bookings": pending_bookings,
             "reviews": formatted_reviews,
         }
 

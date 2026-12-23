@@ -1,8 +1,8 @@
 """Use the same migrated disposable database as settlement tests, rolling back ranking fixtures."""
 import os
 import unittest
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
-from unittest.mock import AsyncMock, Mock
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -11,25 +11,63 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.controllers.search_controller import get_provider_profile
 from app.schemas.search_schema import ProviderListResponse, ServiceSearchResponse, ProviderProfileResponse
+from app.schemas.service_schema import ServiceCreate, ServiceUpdate
 from app.services import assistant_recommendation_service as assistant, marketplace_service as marketplace
+from app.services import auth_service, service_catalog
 
 
 URL = os.getenv("SETTLEMENT_TEST_DATABASE_URL")
 
 
 class MarketplaceTests(unittest.IsolatedAsyncioTestCase):
-    async def test_nearest_requires_coordinates(self):
-        with self.assertRaises(HTTPException):
-            await marketplace.search(None, providers=True, sort="nearest")
-
-    @unittest.skipUnless(URL, "requires isolated PostgreSQL")
-    async def test_rank_before_pagination_and_respect_radius_and_explicit_sort(self):
+    def isolated_engine(self):
         url = make_url(URL)
         self.assertEqual(url.database, "kaaj_test")
         self.assertFalse(url.host)
         self.assertTrue(url.query["host"].startswith("/tmp/"))
         engine = create_async_engine(url, hide_parameters=True)
         self.addAsyncCleanup(engine.dispose)
+        return engine
+
+    @unittest.skipUnless(URL, "requires isolated PostgreSQL")
+    async def test_provider_registration_and_scoped_catalog_edits(self):
+        engine = self.isolated_engine()
+        async with engine.connect() as connection, connection.begin():
+            # Service commits release savepoints. Roll back the outer fixture transaction at the end.
+            async with AsyncSession(bind=connection, join_transaction_mode="create_savepoint") as db:
+                email = uuid4().hex + "@example.org"
+                with patch.object(auth_service, "run_password_task", return_value="fixture"):
+                    await auth_service.register_account(db, "provider", "Owner", email, uuid4().hex,
+                                                        None, "Dhaka", 23.81, 90.41, "Plumbing")
+                row = (await db.execute(text("SELECT id, bio FROM providers WHERE email=:email"),
+                                        {"email": email})).one()
+                self.assertEqual(row.bio, "Plumbing")
+                owner = dict(role="provider", user_id=row.id)
+                category = await db.scalar(text("INSERT INTO categories(name) VALUES (:name) RETURNING id"),
+                                           {"name": uuid4().hex})
+                data = ServiceCreate(category_id=category, service_name="Pipe repair", price="123.45")
+                service = await service_catalog.create_service(data, owner, db)
+                sid = service["service_id"]
+                change = ServiceUpdate(description="Repair leaks")
+                with self.assertRaises(HTTPException) as denied:
+                    await service_catalog.update_service(sid, change, dict(role="provider", user_id=uuid4()), db)
+                self.assertEqual(denied.exception.status_code, 404)
+                updated = await service_catalog.update_service(sid, change, owner, db)
+                self.assertEqual(updated["price"], data.price)
+                self.assertEqual(updated["description"], change.description)
+                await service_catalog.delete_service(sid, owner, db)
+                with self.assertRaises(HTTPException) as missing:
+                    await service_catalog.require_owned_service(db, sid, row.id, active_only=True)
+                self.assertEqual(missing.exception.status_code, 404)
+            await connection.rollback()
+
+    async def test_nearest_requires_coordinates(self):
+        with self.assertRaises(HTTPException):
+            await marketplace.search(None, providers=True, sort="nearest")
+
+    @unittest.skipUnless(URL, "requires isolated PostgreSQL")
+    async def test_rank_before_pagination_and_respect_radius_and_explicit_sort(self):
+        engine = self.isolated_engine()
 
         async with AsyncSession(engine) as db:
             category = await db.scalar(text("INSERT INTO categories(name) VALUES (:name) RETURNING id"),

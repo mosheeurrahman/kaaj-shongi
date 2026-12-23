@@ -1,5 +1,6 @@
 import { discardSession, currentSession } from "./sessionStore.js";
 
+const AUTH_TIMEOUT_MS = 25_000;
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
 export function apiWebSocketUrl(path) {
@@ -8,6 +9,18 @@ export function apiWebSocketUrl(path) {
   return url.href;
 }
 
+function responseError(response, detail) {
+  let message = "Something went wrong. Please try again.";
+  if (typeof detail === "string") message = detail;
+  else if (Array.isArray(detail)) message = detail.map((error) => error?.msg || "Invalid input").join(", ");
+  else if (typeof detail?.message === "string") message = detail.message;
+
+  return Object.assign(new Error(message), {
+    status: response.status, detail, retryAfter: response.headers.get("Retry-After"),
+  });
+}
+
+// Bind member requests to the initiating session, even if another tab signs in during fetch.
 async function request(path, {
   method = "GET",
   body,
@@ -39,7 +52,7 @@ async function request(path, {
   }
 
   const isAuth = path.startsWith("/api/auth/") || path.startsWith("/api/admin/auth/");
-  const deadline = isAuth ? AbortSignal.timeout(25_000) : null;
+  const deadline = isAuth ? AbortSignal.timeout(AUTH_TIMEOUT_MS) : null;
   let response;
   let data;
   try {
@@ -66,18 +79,7 @@ async function request(path, {
   }
   if (session && response.status === 401) await discardSession(session.accessToken);
 
-  if (!response.ok) {
-    const detail = data?.detail;
-    const errorMessage = typeof detail === "string" ? detail
-      : Array.isArray(detail) ? detail.map((error) => error?.msg || "Invalid input").join(", ")
-      : typeof detail?.message === "string" ? detail.message
-      : "Something went wrong. Please try again.";
-
-    throw Object.assign(new Error(errorMessage), {
-      status: response.status, detail, retryAfter: response.headers.get("Retry-After"),
-    });
-  }
-
+  if (!response.ok) throw responseError(response, data?.detail);
   return data;
 }
 
@@ -99,7 +101,6 @@ export function patchJson(path, body, options = {}) {
 
 export function putJson(path, body, options = {}) {
   return request(path, { ...options, method: "PUT", body });
-
 }
 
 export function deleteJson(path, options = {}) {

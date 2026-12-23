@@ -12,6 +12,7 @@ from app.services.portfolio_service import get_public_image_url, load_service_po
 
 # Haversine distance in km. Filter on full precision before displaying rounded distances.
 DISTANCE_JOIN = """
+    CROSS JOIN (SELECT CAST(:latitude AS float8) AS latitude, CAST(:longitude AS float8) AS longitude) origin
     CROSS JOIN LATERAL (
         SELECT CASE WHEN p.latitude IS NOT NULL AND p.longitude IS NOT NULL THEN
             12742 * asin(sqrt(least(1.0,
@@ -33,6 +34,7 @@ async def search(
     latitude: float | None = None, longitude: float | None = None, radius_km: float = 10,
     sort: MarketplaceSort = "recommended", limit: int = 50, offset: int = 0,
 ):
+    """Rank matches before pagination and resolve only the returned providers’ photos."""
     if min_price is not None and max_price is not None and min_price > max_price:
         raise HTTPException(400, "min_price cannot be greater than max_price.")
     if (latitude is None) != (longitude is None) or (sort == "nearest" and latitude is None):
@@ -66,10 +68,7 @@ async def search(
 
     distance_join = "CROSS JOIN (SELECT NULL::double precision AS distance_km) d"
     if latitude is not None:
-        distance_join = """
-            CROSS JOIN (SELECT CAST(:latitude AS float8) AS latitude,
-                               CAST(:longitude AS float8) AS longitude) origin
-        """ + DISTANCE_JOIN
+        distance_join = DISTANCE_JOIN
         filters.append("d.distance_km <= :radius_km")
         params.update(latitude=latitude, longitude=longitude, radius_km=radius_km)
 
@@ -139,19 +138,7 @@ async def get_categories(db: AsyncSession):
         """)
     )
 
-    rows = result.mappings().all()
-
-    categories = [
-        {
-            "id": row["id"],
-            "name": row["name"],
-            "description": row["description"],
-            "active": row["active"],
-            "service_count": int(row["service_count"]),
-        }
-        for row in rows
-    ]
-
+    categories = [dict(row) for row in result.mappings()]
     return {"count": len(categories), "categories": categories}
 
 
@@ -224,32 +211,12 @@ async def get_provider_profile(
     )
 
     services = [
-        {
-            "service_id": row["service_id"],
-            "service_name": row["service_name"],
-            "description": row["description"],
-            "price": float(row["price"]),
-            "included_details": row["included_details"],
-            "excluded_details": row["excluded_details"],
-            "category_id": row["category_id"],
-            "category_name": row["category_name"],
-            "portfolio": portfolio_by_service.get(
-                row["service_id"], []
-            ),
-        }
+        {**row, "price": float(row["price"]), "portfolio": portfolio_by_service.get(row["service_id"], [])}
         for row in service_rows
     ]
 
     return {
-        "id": provider["id"],
-        "name": provider["name"],
-        "email": provider["email"],
-        "phone_no": provider["phone_no"],
-        "address": provider["address"],
+        **provider,
         "profile_pic_path": profile_picture_url,
-        "bio": provider["bio"],
-        "created_at": provider["created_at"],
-        "is_verified": provider["is_verified"],
-        "average_rating": provider["average_rating"],
         "services": services,
     }

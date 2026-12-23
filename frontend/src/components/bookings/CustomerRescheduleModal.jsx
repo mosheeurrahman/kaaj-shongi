@@ -57,7 +57,7 @@ export default function CustomerRescheduleModal({ details, triggerRef, onClose, 
         onAccessDenied(requestError);
         return;
       }
-      if (requestError.status === 409) {
+      if (requestError.status === 409 || requestError.status === 422) {
         availability.refresh(Array.isArray(requestError.detail?.unavailable_slots) ? requestError.detail.unavailable_slots : []);
       }
       setError(requestError.message || "Unable to reschedule this booking.");

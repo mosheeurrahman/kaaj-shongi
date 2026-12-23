@@ -12,7 +12,6 @@ RECOMMENDATION_LIMIT = 3
 PROVIDER_JOIN = """
     JOIN providers p ON p.id = services.provider_id
     JOIN provider_verification_metrics m ON m.provider_id = p.id
-    CROSS JOIN (SELECT CAST(:latitude AS float8) AS latitude, CAST(:longitude AS float8) AS longitude) origin
 """ + DISTANCE_JOIN
 COVERAGE = "d.distance_km <= :radius_km"
 COMMON_WORDS = [
