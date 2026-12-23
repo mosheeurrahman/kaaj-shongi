@@ -9,7 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from sqlalchemy import text
 
 from app.core.booking_schedule import appointment_start_sql
-from app.core.security import create_booking_quote_token, decode_booking_quote_token
+from app.core.security import create_booking_quote_token, decode_signed_claims
 from app.schemas.booking_request_schema import BookingAccount
 from app.services.booking_pricing_service import booked_prices, money, pricing
 from app.services.booking_request_service import record_status
@@ -64,6 +64,12 @@ async def create_booking_quote(request, db, user):
 
     slot_count = len(request.slot_numbers) if request.slot_numbers else 1
     provider_id = providers.pop()
+    if request.appointment_date is not None:
+        if not request.slot_numbers:
+            raise HTTPException(422, "Select appointment slots for the requested date.")
+        _, local_now = await clock(db)
+        validate_schedule(request.appointment_date, request.slot_numbers, local_now)
+        await require_free_slots(db, provider_id, request.appointment_date, request.slot_numbers)
     items = []
     for service in services:
         price = money(service["price"])
@@ -89,7 +95,7 @@ async def create_booking_quote(request, db, user):
 
 def verify_quote(token, user, ids, slot_count):
     try:
-        quote = decode_booking_quote_token(token)
+        quote = decode_signed_claims(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(409, "Quotation expired. Please request a new quote.")
     except jwt.InvalidTokenError:
@@ -342,12 +348,40 @@ async def update_descriptions(db, booking_id, descriptions):
         """), {"id": booking_id, "service": service_id, "description": description})
 
 
+async def _save_reschedule(db, booking, account, day, slots, instant):
+    """Write schedule history and any return to pending under the caller's booking lock."""
+    booking_id = booking["booking_id"]
+    # A move with the same number of slots preserves the original tax and fee.
+    tax = booking["tax_amount"]
+    if len(slots) != booking["slot_count"]:
+        base_price = await db.scalar(text("""
+            SELECT COALESCE(sum(agreed_price), 0) FROM booking_items WHERE booking_id = :id
+        """), {"id": booking_id})
+        tax = pricing(base_price, len(slots), platform_fee=booking["platform_fee"])["tax_amount"]
+    history = {
+        "previous_appointment_date": booking["appointment_date"], "previous_slot_numbers": booking["slot_numbers"],
+        "new_appointment_date": day, "new_slot_numbers": slots, "changed_by": account.account_type,
+        "changed_at": instant,
+    }
+    await db.execute(text("""
+        UPDATE bookings SET appointment_date = :day, slot_numbers = CAST(:slots AS smallint[]),
+             tax_amount = :tax, status = 'pending',
+             schedule_history = schedule_history || CAST(:history AS jsonb)
+        WHERE booking_id = :id
+    """), {"id": booking_id, "day": day, "slots": slots, "tax": tax,
+           "history": json.dumps(jsonable_encoder([history]))})
+    if booking["status"] == "accepted":
+        await record_status(db, booking_id, "pending", account.account_type,
+                            reason="Booking rescheduled for provider approval.", changed_at=instant,
+                            previous_status=booking["status"], actor_id=account.account_id)
+
+
 async def update_booking(booking_id, request, db, user):
     require_customer(user, "edit bookings")
     address, descriptions = editing_fields(request)
-    schedules = request.appointment_date is not None or request.slot_numbers is not None
+    has_schedule_input = request.appointment_date is not None or request.slot_numbers is not None
     ordinary_edit = address is not None or bool(descriptions)
-    if not schedules and not ordinary_edit:
+    if not has_schedule_input and not ordinary_edit:
         raise HTTPException(400, "No changes provided")
 
     account = BookingAccount(account_type="customer", account_id=user["user_id"])
@@ -357,7 +391,7 @@ async def update_booking(booking_id, request, db, user):
         day = request.appointment_date or booking["appointment_date"]
         slots = request.slot_numbers or sorted(booking["slot_numbers"])
         changed = day != booking["appointment_date"] or slots != sorted(booking["slot_numbers"])
-        if schedules:
+        if has_schedule_input:
             require_reschedulable(booking, instant)
         if ordinary_edit and booking["status"] != "pending":
             raise HTTPException(400, "Only pending bookings can be edited")
@@ -369,27 +403,7 @@ async def update_booking(booking_id, request, db, user):
             await db.execute(text("UPDATE bookings SET service_address = :address WHERE booking_id = :id"),
                              {"id": booking_id, "address": address})
         if changed:
-            base_price = await db.scalar(text("""
-                SELECT COALESCE(sum(agreed_price), 0) FROM booking_items WHERE booking_id = :id
-            """), {"id": booking_id})
-            amounts = pricing(base_price, len(slots), platform_fee=booking["platform_fee"],
-                              tax_amount=booking["tax_amount"] if len(slots) == booking["slot_count"] else None)
-            history = {
-                "previous_appointment_date": booking["appointment_date"], "previous_slot_numbers": booking["slot_numbers"],
-                "new_appointment_date": day, "new_slot_numbers": slots, "changed_by": account.account_type,
-                "changed_at": instant,
-            }
-            await db.execute(text("""
-                UPDATE bookings SET appointment_date = :day, slot_numbers = CAST(:slots AS smallint[]),
-                     tax_amount = :tax, status = 'pending',
-                     schedule_history = schedule_history || CAST(:history AS jsonb)
-                WHERE booking_id = :id
-            """), {"id": booking_id, "day": day, "slots": slots, "tax": amounts["tax_amount"],
-                   "history": json.dumps(jsonable_encoder([history]))})
-            if booking["status"] == "accepted":
-                await record_status(db, booking_id, "pending", account.account_type,
-                                    reason="Booking rescheduled for provider approval.", changed_at=instant,
-                                    previous_status=booking["status"], actor_id=account.account_id)
+            await _save_reschedule(db, booking, account, day, slots, instant)
         result = await db.execute(text(f"""
             SELECT b.booking_id, {appointment_start_sql("b")} AS appointment_at, b.appointment_date,
                    b.slot_numbers, cardinality(b.slot_numbers) AS slot_count, b.service_address, b.status,

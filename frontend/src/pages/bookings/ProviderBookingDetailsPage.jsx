@@ -15,7 +15,7 @@ import StatementForm from "../../components/bookings/StatementForm.jsx";
 import BookingDisputes from "../../components/bookings/BookingDisputes.jsx";
 import ProviderProgressActions from "../../components/bookings/ProviderProgressActions.jsx";
 import ServiceAttachmentCarousel from "../../components/bookings/ServiceAttachmentCarousel.jsx";
-import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { useBookingFocusRefresh, useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useBookingProgress } from "../../hooks/useBookingProgress.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths } from "../../routes/bookingPaths.js";
@@ -129,15 +129,7 @@ function ProviderBookingDetails({ bookingId }) {
 
   const refreshCompletion = completion.retry;
   const refreshDisputes = disputes.retry;
-  useEffect(() => {
-    if (!canReadBooking || accessError) return;
-    function refreshOnFocus() {
-      if (awaitingOtp) refreshCompletion();
-      refreshDisputes();
-    }
-    window.addEventListener("focus", refreshOnFocus);
-    return () => window.removeEventListener("focus", refreshOnFocus);
-  }, [canReadBooking, accessError, awaitingOtp, refreshCompletion, refreshDisputes]);
+  useBookingFocusRefresh(canReadBooking && !accessError, awaitingOtp, refreshCompletion, refreshDisputes);
 
   if (!recordedError && accessError) denyAccess(accessError);
 

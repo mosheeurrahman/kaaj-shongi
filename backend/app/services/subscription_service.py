@@ -10,11 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.services import email_service, stripe_checkout_service as stripe
-from app.services.payment_service import checkout_retry_window_closed
+from app.services.payment_service import stripe_retry_window_closed
 from app.services.scheduling_service import lock_provider
 
 
 logger = logging.getLogger(__name__)
+SUBSCRIPTION_TERM = timedelta(days=30)
 
 
 async def _load(db, provider_id, subscription_id):
@@ -44,7 +45,7 @@ async def _record(db, row, status, *, session=None, event_id=None, error=None, p
         raise HTTPException(409, "Checkout session does not match the subscription.")
     if intent and row["stripe_payment_intent_id"] not in (None, intent):
         raise HTTPException(409, "Payment reference does not match the subscription.")
-    until = start + timedelta(days=30) if start else None
+    until = start + SUBSCRIPTION_TERM if start else None
     await db.execute(text("""
         UPDATE provider_subscriptions SET status=:status, last_error=:error,
           stripe_checkout_session_id=COALESCE(:session,stripe_checkout_session_id),
@@ -93,7 +94,8 @@ async def start_checkout(db: AsyncSession, provider_id: UUID):
     status, url = await _sync(db, row)
     if status != "pending" or not url:
         raise HTTPException(409, "Checkout is no longer open. Refresh subscription status.")
-    if urlparse(url).scheme != "https" or urlparse(url).netloc != "checkout.stripe.com":
+    checkout = urlparse(url)
+    if checkout.scheme != "https" or checkout.netloc != "checkout.stripe.com":
         raise HTTPException(502, "Stripe returned an unexpected checkout URL.")
     return {"id": row["id"], "checkout_url": url}
 
@@ -102,7 +104,7 @@ async def _sync(db, row, *, cancel=False):
     # Persist the reservation before contacting Stripe. Unknown outcomes reuse its idempotency key.
     key = stripe.sandbox_key()
     summary = _summary(row)
-    if not row["stripe_checkout_session_id"] and checkout_retry_window_closed(row["created_at"]):
+    if not row["stripe_checkout_session_id"] and stripe_retry_window_closed(row["created_at"]):
         async with db.begin():
             current = await _load(db, row["provider_id"], row["id"])
             if current["status"] == "pending" and not current["stripe_checkout_session_id"]:

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { deactivateService, getProviderDashboard, reactivateService } from "../../services/providerService.js";
+import { getProviderDashboard } from "../../services/providerService.js";
+import { useServiceStatus } from "../../hooks/useServiceStatus.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import ProviderActiveBookings from "../../components/bookings/ProviderActiveBookings.jsx";
 import ProviderServiceCard from "../services/ProviderServiceCard.jsx";
@@ -13,7 +14,8 @@ export default function ProviderDashboardPage() {
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [processingServiceId, setProcessingServiceId] = useState(null);
+  const { processingServiceId, handleDeactivateService, handleReactivateService } =
+    useServiceStatus(loadProviderProfile, setError);
 
   const activeServices = (profile?.services || []).filter(
     (service) => service.active
@@ -33,66 +35,31 @@ export default function ProviderDashboardPage() {
     }
   }
 
-  async function handleDeactivateService(serviceId, serviceName) {
-    const confirmed = window.confirm(
-      `Are you sure you want to deactivate "${serviceName}"?`
-    );
-
-    if (!confirmed) return;
-
-    setProcessingServiceId(serviceId);
-    setError("");
-
-    try {
-      await deactivateService(serviceId);
-
-      await loadProviderProfile();
-    } catch (err) {
-      setError(err.message || "Unable to deactivate this service.");
-    } finally {
-      setProcessingServiceId(null);
-    }
-  }
-
-  async function handleReactivateService(serviceId) {
-    setProcessingServiceId(serviceId);
-    setError("");
-
-    try {
-      await reactivateService(serviceId);
-
-      await loadProviderProfile();
-    } catch (err) {
-      setError(err.message || "Unable to reactivate this service.");
-    } finally {
-      setProcessingServiceId(null);
-    }
-  }
-
   useEffect(() => {
     if (!account?.id || account.role !== "provider") {
       return;
     }
 
-    let isCurrent = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadDashboard() {
       setIsLoading(true);
       setError("");
 
       try {
-        const data = await getProviderDashboard();
+        const data = await getProviderDashboard(signal);
 
-        if (isCurrent) {
+        if (!signal.aborted) {
           setProfile(data);
           updateIdentity(data);
         }
       } catch (err) {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setError(err.message || "Unable to load your dashboard.");
         }
       } finally {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setIsLoading(false);
         }
       }
@@ -101,7 +68,7 @@ export default function ProviderDashboardPage() {
     loadDashboard();
 
     return () => {
-      isCurrent = false;
+      controller.abort();
     };
   }, [account?.id, account?.role, updateIdentity]);
 
@@ -112,7 +79,7 @@ export default function ProviderDashboardPage() {
   // Bookings can load alongside the profile. Keep the list mounted when it arrives.
   if (!profile) {
     return (
-      <main className="provider-dashboard">
+      <main className="catalog-page provider-dashboard">
         {isLoading ? (
           <p role="status">Loading your dashboard...</p>
         ) : (
@@ -136,7 +103,7 @@ export default function ProviderDashboardPage() {
   }
 
   return (
-    <main className="provider-dashboard">
+    <main className="catalog-page provider-dashboard">
       <section className="provider-dashboard__welcome">
         <div>
           <p className="provider-dashboard__eyebrow">

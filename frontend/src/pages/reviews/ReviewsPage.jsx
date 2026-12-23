@@ -62,12 +62,131 @@ function StarRatingInput({ value, onChange, labelPrefix }) {
   );
 }
 
+const emptyDraft = { rating: 5, comment: "" };
+
+function ReviewSummary({ summary, isProvider, pendingCount }) {
+  return (
+    <section className="rev-summary-grid" aria-label="Review summary metrics">
+      <div className="rev-stat-card">
+        <span className="rev-stat-label">
+          {isProvider ? "Average Provider Rating" : "Average Rating Given"}
+        </span>
+        <div className="rev-stat-value-row">
+          <strong className="rev-stat-value">
+            {summary.total_reviews > 0 ? summary.average_rating.toFixed(2) : "—"}
+          </strong>
+          <StarRatingDisplay value={summary.average_rating} />
+        </div>
+      </div>
+
+      <div className="rev-stat-card">
+        <span className="rev-stat-label">
+          {isProvider ? "Total Reviews Received" : "Total Reviews Submitted"}
+        </span>
+        <strong className="rev-stat-value">{summary.total_reviews}</strong>
+      </div>
+
+      {!isProvider && (
+        <div className="rev-stat-card">
+          <span className="rev-stat-label">Completed Services to Review</span>
+          <strong className="rev-stat-value">{pendingCount}</strong>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PendingReviews({ bookings, busyKey, drafts, updateDraft, onSubmit }) {
+  return (
+    <section className="rev-section" aria-label="Completed bookings ready for review">
+      <div className="rev-section__head">
+        <h2>Completed Bookings Awaiting Your Review</h2>
+        <span className="rev-count-pill">{bookings.length}</span>
+      </div>
+
+      {bookings.length === 0 ? (
+        <div className="rev-empty-card">
+          <p className="rev-muted">
+            You have reviewed all your completed services. Once a new service is completed,
+            you can rate and review it here.
+          </p>
+        </div>
+      ) : (
+        <div className="rev-list">
+          {bookings.map((booking) => {
+            const draft = drafts[booking.booking_id] || emptyDraft;
+            const isSaving = busyKey === `create-${booking.booking_id}`;
+            return (
+              <form
+                key={booking.booking_id}
+                className="rev-card rev-form-card"
+                onSubmit={(e) => onSubmit(e, booking.booking_id)}
+              >
+                <div className="rev-card__top">
+                  <div>
+                    <h3>{booking.provider_name}</h3>
+                    <p className="rev-meta">
+                      {booking.service_names?.length
+                        ? booking.service_names.join(", ")
+                        : "Completed Service"}{" "}
+                      · {formatDateLabel(booking.appointment_date)}
+                    </p>
+                  </div>
+                  <span className="rev-status-badge">Completed</span>
+                </div>
+
+                <div className="rev-field">
+                  <span className="rev-field__label">Your Rating</span>
+                  <StarRatingInput
+                    value={draft.rating}
+                    onChange={(stars) => updateDraft(booking.booking_id, { rating: stars })}
+                    labelPrefix={`Rating for ${booking.provider_name}`}
+                  />
+                </div>
+
+                <div className="rev-field">
+                  <label
+                    htmlFor={`review-comment-${booking.booking_id}`}
+                    className="rev-field__label"
+                  >
+                    Written Review
+                  </label>
+                  <textarea
+                    id={`review-comment-${booking.booking_id}`}
+                    rows={3}
+                    maxLength={2000}
+                    value={draft.comment}
+                    onChange={(e) =>
+                      updateDraft(booking.booking_id, { comment: e.target.value })
+                    }
+                    placeholder="Share how the service went..."
+                    disabled={isSaving}
+                  />
+                </div>
+
+                <div className="rev-actions">
+                  <button
+                    type="submit"
+                    className="rev-btn rev-btn--primary"
+                    disabled={busyKey !== "" || !draft.comment.trim()}
+                  >
+                    {isSaving ? "Submitting..." : "Submit Review"}
+                  </button>
+                </div>
+              </form>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ReviewsPage() {
   const { account } = useAuth();
   const isProvider = account?.role === "provider";
 
   const [dashboard, setDashboard] = useState({
-    role: account?.role || "customer",
     summary: { average_rating: 0, total_reviews: 0 },
     pending_bookings: [],
     reviews: [],
@@ -91,7 +210,6 @@ export default function ReviewsPage() {
     return fetchReviewsDashboard(signal).then((data) => {
       if (signal?.aborted) return;
       setDashboard({
-        role: data?.role || "customer",
         summary: data?.summary || { average_rating: 0, total_reviews: 0 },
         pending_bookings: Array.isArray(data?.pending_bookings) ? data.pending_bookings : [],
         reviews: Array.isArray(data?.reviews) ? data.reviews : [],
@@ -112,30 +230,38 @@ export default function ReviewsPage() {
     return () => controller.abort();
   }, [refreshDashboard]);
 
-  function getDraft(bookingId) {
-    return drafts[bookingId] || { rating: 5, comment: "" };
-  }
-
   function updateDraft(bookingId, patch) {
     setDrafts((prev) => ({
       ...prev,
-      [bookingId]: { ...(prev[bookingId] || { rating: 5, comment: "" }), ...patch },
+      [bookingId]: { ...(prev[bookingId] || emptyDraft), ...patch },
     }));
   }
 
-  async function handleSubmitReview(e, bookingId) {
+  // Keep all actions disabled until the updated ratings and pending list arrive together.
+  async function saveAndRefresh(key, fallback, save) {
+    setBusyKey(key);
+    setError("");
+    setNotice("");
+    try {
+      await save();
+      await refreshDashboard();
+    } catch (err) {
+      setError(err.message || fallback);
+    } finally {
+      setBusyKey("");
+    }
+  }
+
+  function handleSubmitReview(e, bookingId) {
     e.preventDefault();
-    const { rating, comment } = getDraft(bookingId);
+    const { rating, comment } = drafts[bookingId] || emptyDraft;
     const trimmed = comment.trim();
     if (!trimmed) {
       setError("Please write a review comment before submitting.");
       return;
     }
 
-    setBusyKey(`create-${bookingId}`);
-    setError("");
-    setNotice("");
-    try {
+    return saveAndRefresh(`create-${bookingId}`, "Could not submit review.", async () => {
       await submitBookingReview(bookingId, rating, trimmed);
       setDrafts((prev) => {
         const next = { ...prev };
@@ -143,12 +269,7 @@ export default function ReviewsPage() {
         return next;
       });
       setNotice("Your review has been submitted.");
-      await refreshDashboard();
-    } catch (err) {
-      setError(err.message || "Could not submit review.");
-    } finally {
-      setBusyKey("");
-    }
+    });
   }
 
   function startEditReview(review) {
@@ -159,7 +280,7 @@ export default function ReviewsPage() {
     setNotice("");
   }
 
-  async function handleSaveReviewEdit(e, reviewId) {
+  function handleSaveReviewEdit(e, reviewId) {
     e.preventDefault();
     const trimmed = editComment.trim();
     if (!trimmed) {
@@ -167,35 +288,19 @@ export default function ReviewsPage() {
       return;
     }
 
-    setBusyKey(`edit-${reviewId}`);
-    setError("");
-    setNotice("");
-    try {
+    return saveAndRefresh(`edit-${reviewId}`, "Could not update review.", async () => {
       await updateCustomerReview(reviewId, editRating, trimmed);
       setEditingReviewId("");
       setNotice("Review updated.");
-      await refreshDashboard();
-    } catch (err) {
-      setError(err.message || "Could not update review.");
-    } finally {
-      setBusyKey("");
-    }
+    });
   }
 
-  async function handleDeleteReview(reviewId) {
-    setBusyKey(`del-${reviewId}`);
-    setError("");
-    setNotice("");
-    try {
+  function handleDeleteReview(reviewId) {
+    return saveAndRefresh(`del-${reviewId}`, "Could not delete review.", async () => {
       await deleteCustomerReview(reviewId);
       if (editingReviewId === reviewId) setEditingReviewId("");
       setNotice("Review deleted.");
-      await refreshDashboard();
-    } catch (err) {
-      setError(err.message || "Could not delete review.");
-    } finally {
-      setBusyKey("");
-    }
+    });
   }
 
   function openReplyForm(review, mode) {
@@ -206,7 +311,7 @@ export default function ReviewsPage() {
     setNotice("");
   }
 
-  async function handleSaveReply(e, reviewId) {
+  function handleSaveReply(e, reviewId) {
     e.preventDefault();
     const trimmed = replyText.trim();
     if (!trimmed) {
@@ -214,10 +319,7 @@ export default function ReviewsPage() {
       return;
     }
 
-    setBusyKey(`reply-${reviewId}`);
-    setError("");
-    setNotice("");
-    try {
+    return saveAndRefresh(`reply-${reviewId}`, "Could not save response.", async () => {
       if (replyMode === "edit") {
         await updateReviewReply(reviewId, trimmed);
         setNotice("Response updated.");
@@ -227,31 +329,17 @@ export default function ReviewsPage() {
       }
       setActiveReplyReviewId("");
       setReplyText("");
-      await refreshDashboard();
-    } catch (err) {
-      setError(err.message || "Could not save response.");
-    } finally {
-      setBusyKey("");
-    }
+    });
   }
 
-  async function handleDeleteReply(reviewId) {
-    setBusyKey(`del-reply-${reviewId}`);
-    setError("");
-    setNotice("");
-    try {
+  function handleDeleteReply(reviewId) {
+    return saveAndRefresh(`del-reply-${reviewId}`, "Could not delete response.", async () => {
       await deleteReviewReply(reviewId);
       if (activeReplyReviewId === reviewId) setActiveReplyReviewId("");
       setNotice("Response deleted.");
-      await refreshDashboard();
-    } catch (err) {
-      setError(err.message || "Could not delete response.");
-    } finally {
-      setBusyKey("");
-    }
+    });
   }
 
-  const { summary } = dashboard;
 
   return (
     <div className="rev-page">
@@ -264,33 +352,7 @@ export default function ReviewsPage() {
         </p>
       </header>
 
-      <section className="rev-summary-grid" aria-label="Review summary metrics">
-        <div className="rev-stat-card">
-          <span className="rev-stat-label">
-            {isProvider ? "Average Provider Rating" : "Average Rating Given"}
-          </span>
-          <div className="rev-stat-value-row">
-            <strong className="rev-stat-value">
-              {summary.total_reviews > 0 ? summary.average_rating.toFixed(2) : "—"}
-            </strong>
-            <StarRatingDisplay value={summary.average_rating} />
-          </div>
-        </div>
-
-        <div className="rev-stat-card">
-          <span className="rev-stat-label">
-            {isProvider ? "Total Reviews Received" : "Total Reviews Submitted"}
-          </span>
-          <strong className="rev-stat-value">{summary.total_reviews}</strong>
-        </div>
-
-        {!isProvider && (
-          <div className="rev-stat-card">
-            <span className="rev-stat-label">Completed Services to Review</span>
-            <strong className="rev-stat-value">{dashboard.pending_bookings.length}</strong>
-          </div>
-        )}
-      </section>
+      <ReviewSummary summary={dashboard.summary} isProvider={isProvider} pendingCount={dashboard.pending_bookings.length} />
 
       {notice && (
         <div className="rev-alert rev-alert--success" role="status" aria-live="polite">
@@ -308,87 +370,8 @@ export default function ReviewsPage() {
       ) : (
         <>
           {!isProvider && (
-            <section className="rev-section" aria-label="Completed bookings ready for review">
-              <div className="rev-section__head">
-                <h2>Completed Bookings Awaiting Your Review</h2>
-                <span className="rev-count-pill">{dashboard.pending_bookings.length}</span>
-              </div>
-
-              {dashboard.pending_bookings.length === 0 ? (
-                <div className="rev-empty-card">
-                  <p className="rev-muted">
-                    You have reviewed all your completed services. Once a new service is completed,
-                    you can rate and review it here.
-                  </p>
-                </div>
-              ) : (
-                <div className="rev-list">
-                  {dashboard.pending_bookings.map((booking) => {
-                    const draft = getDraft(booking.booking_id);
-                    const isSaving = busyKey === `create-${booking.booking_id}`;
-                    return (
-                      <form
-                        key={booking.booking_id}
-                        className="rev-card rev-form-card"
-                        onSubmit={(e) => handleSubmitReview(e, booking.booking_id)}
-                      >
-                        <div className="rev-card__top">
-                          <div>
-                            <h3>{booking.provider_name}</h3>
-                            <p className="rev-meta">
-                              {booking.service_names?.length
-                                ? booking.service_names.join(", ")
-                                : "Completed Service"}{" "}
-                              · {formatDateLabel(booking.appointment_date)}
-                            </p>
-                          </div>
-                          <span className="rev-status-badge">Completed</span>
-                        </div>
-
-                        <div className="rev-field">
-                          <span className="rev-field__label">Your Rating</span>
-                          <StarRatingInput
-                            value={draft.rating}
-                            onChange={(stars) => updateDraft(booking.booking_id, { rating: stars })}
-                            labelPrefix={`Rating for ${booking.provider_name}`}
-                          />
-                        </div>
-
-                        <div className="rev-field">
-                          <label
-                            htmlFor={`review-comment-${booking.booking_id}`}
-                            className="rev-field__label"
-                          >
-                            Written Review
-                          </label>
-                          <textarea
-                            id={`review-comment-${booking.booking_id}`}
-                            rows={3}
-                            maxLength={2000}
-                            value={draft.comment}
-                            onChange={(e) =>
-                              updateDraft(booking.booking_id, { comment: e.target.value })
-                            }
-                            placeholder="Share how the service went..."
-                            disabled={isSaving}
-                          />
-                        </div>
-
-                        <div className="rev-actions">
-                          <button
-                            type="submit"
-                            className="rev-btn rev-btn--primary"
-                            disabled={busyKey !== "" || !draft.comment.trim()}
-                          >
-                            {isSaving ? "Submitting..." : "Submit Review"}
-                          </button>
-                        </div>
-                      </form>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+            <PendingReviews bookings={dashboard.pending_bookings} busyKey={busyKey} drafts={drafts}
+              updateDraft={updateDraft} onSubmit={handleSubmitReview} />
           )}
 
           <section className="rev-section" aria-label="Submitted reviews">

@@ -174,7 +174,7 @@ async def reserve_checkout(db: AsyncSession, summary: CheckoutSummary, payment_i
         attempt = result.mappings().one_or_none()
         if attempt is None:
             raise HTTPException(409, "This payment is awaiting verification.")
-        if attempt["stripe_checkout_session_id"] is None and payment_service.checkout_retry_window_closed(attempt["created_at"]):
+        if attempt["stripe_checkout_session_id"] is None and payment_service.stripe_retry_window_closed(attempt["created_at"]):
             raise HTTPException(409, payment_service.CHECKOUT_REVIEW_MESSAGE)
         return attempt
 

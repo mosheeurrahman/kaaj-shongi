@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { getProviderProfile } from "../../services/marketplaceService.js";
-import { deactivateService } from "../../services/providerService.js";
+import { useServiceStatus } from "../../hooks/useServiceStatus.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import ProviderServiceCard from "./ProviderServiceCard.jsx";
 import "./ProviderServicesPage.css";
@@ -14,57 +14,35 @@ export default function ProviderServicesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [deletingServiceId, setDeletingServiceId] = useState(null);
-
-  async function handleDeactivateService(serviceId, serviceName) {
-    const confirmed = window.confirm(
-      `Are you sure you want to deactivate "${serviceName}"?`
-    );
-
-    if (!confirmed) return;
-
-    setDeletingServiceId(serviceId);
-    setError("");
-
-    try {
-      await deactivateService(serviceId);
-
-      setServices((currentServices) =>
-        currentServices.filter(
-          (service) => service.service_id !== serviceId
-        )
-      );
-    } catch (err) {
-      setError(err.message || "Unable to deactivate this service.");
-    } finally {
-      setDeletingServiceId(null);
-    }
-  }
+  const { processingServiceId, handleDeactivateService } = useServiceStatus((serviceId) => {
+    setServices((current) => current.filter((service) => service.service_id !== serviceId));
+  }, setError);
 
   useEffect(() => {
     if (!account?.id || account.role !== "provider") {
       return;
     }
 
-    let isCurrent = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadServices() {
       setIsLoading(true);
       setError("");
 
       try {
-        const profile = await getProviderProfile(account.id);
+        const profile = await getProviderProfile(account.id, signal);
 
-        if (isCurrent) {
+        if (!signal.aborted) {
           updateIdentity(profile);
           setServices(profile.services || []);
         }
       } catch (err) {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setError(err.message || "Unable to load your services.");
         }
       } finally {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setIsLoading(false);
         }
       }
@@ -73,7 +51,7 @@ export default function ProviderServicesPage() {
     loadServices();
 
     return () => {
-      isCurrent = false;
+      controller.abort();
     };
   }, [account?.id, account?.role, updateIdentity]);
 
@@ -81,14 +59,14 @@ export default function ProviderServicesPage() {
 
   if (isLoading) {
     return (
-      <main className="my-services">
+      <main className="catalog-page my-services">
         <p role="status">Loading your services...</p>
       </main>
     );
   }
 
   return (
-    <main className="my-services">
+    <main className="catalog-page my-services">
       <section className="my-services__heading">
         <div>
           <p className="my-services__eyebrow">PROVIDER WORKSPACE</p>
@@ -135,7 +113,7 @@ export default function ProviderServicesPage() {
                 key={service.service_id}
                 service={service}
                 heading="h2"
-                busy={deletingServiceId === service.service_id}
+                busy={processingServiceId === service.service_id}
                 onDeactivate={handleDeactivateService}
               />
             ))}

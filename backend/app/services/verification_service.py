@@ -11,27 +11,56 @@ from app.services.scheduling_service import lock_provider
 
 
 logger = logging.getLogger(__name__)
+MIN_COMPLETED_JOBS = 5
+MIN_AVERAGE_RATING = 4
 PROFILE_FIELDS = ("name", "email", "phone_no", "address", "bio", "profile_pic_path")
 DECISIONS = {"approve": "approved", "reject": "rejected", "revoke": "revoked"}
 
 
 async def _profile(db, provider_id):
-    row = (await db.execute(text("""
-        SELECT p.id,p.name,p.email,p.phone_no,p.address,p.bio,p.profile_pic_path,p.latitude,p.longitude,
-               m.completed_jobs,m.average_rating,m.review_count,m.is_verified,m.valid_until
-        FROM providers p JOIN provider_verification_metrics m ON m.provider_id=p.id WHERE p.id=:provider
-    """), {"provider": provider_id})).mappings().first()
+    result = await db.execute(text("""
+        SELECT p.id, p.name, p.email, p.phone_no, p.address, p.bio, p.profile_pic_path,
+               p.latitude, p.longitude, m.completed_jobs, m.average_rating, m.review_count,
+               m.is_verified, m.valid_until
+        FROM providers p
+        JOIN provider_verification_metrics m ON m.provider_id = p.id
+        WHERE p.id = :provider
+    """), {"provider": provider_id})
+    row = result.mappings().first()
     if not row:
         raise HTTPException(404, "Provider not found.")
+
     missing = [field for field in PROFILE_FIELDS if not (row[field] or "").strip()]
-    eligible = row["completed_jobs"] >= 5 and row["average_rating"] >= 4 and not missing
+    eligible = (
+        not missing
+        and row["completed_jobs"] >= MIN_COMPLETED_JOBS
+        and row["average_rating"] >= MIN_AVERAGE_RATING
+    )
+    fields = ("id", "name", "email", "phone_no", "address", "bio", "latitude", "longitude")
     return {
-        "profile": {key: row[key] for key in ("id", "name", "email", "phone_no", "address", "bio", "latitude", "longitude")},
-        "eligibility": {"eligible": eligible, "completed_jobs": row["completed_jobs"],
-                        "average_rating": float(row["average_rating"]), "review_count": row["review_count"],
-                        "missing_fields": missing},
-        "is_verified": row["is_verified"], "valid_until": row["valid_until"],
+        "profile": {key: row[key] for key in fields},
+        "eligibility": {
+            "eligible": eligible,
+            "completed_jobs": row["completed_jobs"],
+            "average_rating": float(row["average_rating"]),
+            "review_count": row["review_count"],
+            "missing_fields": missing,
+        },
+        "is_verified": row["is_verified"],
+        "valid_until": row["valid_until"],
     }
+
+
+def _application_summary(row, *, include_admin: bool):
+    """Expose document kinds without storage paths. Only the admin view includes reviewer IDs."""
+    item = dict(row)
+    item["documents"] = documents.DOCUMENTS if item.pop("has_license") else documents.DOCUMENTS[:2]
+    if not include_admin:
+        item["history"] = [
+            {key: value for key, value in entry.items() if key != "admin_id"}
+            for entry in item["history"]
+        ]
+    return item
 
 
 async def status(db, provider_id=None, *, application_id=None):
@@ -45,10 +74,7 @@ async def status(db, provider_id=None, *, application_id=None):
     """), {"provider": provider_id})).mappings()
     applications = []
     for row in rows:
-        item = dict(row)
-        item["documents"] = documents.DOCUMENTS if item.pop("has_license") else documents.DOCUMENTS[:2]
-        if not application_id:
-            item["history"] = [{k: v for k, v in entry.items() if k != "admin_id"} for entry in item["history"]]
+        item = _application_summary(row, include_admin=bool(application_id))
         if item["id"] == application_id:
             data["application"] = item
         applications.append(item)
@@ -149,6 +175,7 @@ async def list_applications(db, status, page, limit):
 
 
 async def decide(db, application_id, admin_id, body):
+    """Serialize decisions with subscriptions and notify only after a successful commit."""
     outcome = DECISIONS[body.decision]
     revoke = outcome == "revoked"
     async with db.begin():
@@ -156,18 +183,20 @@ async def decide(db, application_id, admin_id, body):
         await lock_provider(db, provider_id)
         now = await db.scalar(text("SELECT clock_timestamp()"))
         history = [{"status": outcome, "at": now.isoformat(), "admin_id": str(admin_id), "reason": body.reason}]
-        updated = await db.scalar(text("""
+        email = await db.scalar(text("""
             UPDATE provider_verifications SET status=:outcome,reason=:reason,
                 reviewed_at=COALESCE(reviewed_at,:now), reviewed_by=COALESCE(reviewed_by,:admin),
                 revoked_at=CASE WHEN :revoke THEN :now ELSE NULL END,
                 revoked_by=CASE WHEN :revoke THEN :admin ELSE NULL END,
                 history=history || CAST(:history AS jsonb)
-            WHERE id=:id AND status=:expected RETURNING id
-        """), {"outcome": outcome, "reason": body.reason or None, "admin": admin_id, "id": application_id,
-               "now": now, "revoke": revoke, "expected": "approved" if revoke else "pending",
-               "history": json.dumps(history)})
-        if not updated:
+            WHERE id = :id AND status = :expected
+            RETURNING (SELECT email FROM providers WHERE id = :provider)
+        """), {
+            "provider": provider_id, "outcome": outcome, "reason": body.reason or None,
+            "admin": admin_id, "id": application_id, "now": now, "revoke": revoke,
+            "expected": "approved" if revoke else "pending", "history": json.dumps(history),
+        })
+        if email is None:
             raise HTTPException(409, "This application cannot receive that decision in its current state.")
-        email = await db.scalar(text("SELECT email FROM providers WHERE id=:provider"), {"provider": provider_id})
     await _notify(email, outcome, body.reason)
     return {"id": application_id, "status": outcome}

@@ -2,6 +2,10 @@ import { useId } from "react";
 import SlotStatusLegend from "./SlotStatusLegend.jsx";
 import { formatAppointmentDate, formatSlotTime } from "../../utils/bookingSchedule.js";
 
+const slotLabels = {
+  free: "Available", pending: "Pending", occupied: "Occupied", blocked: "Unavailable", elapsed: "Elapsed",
+};
+
 export default function CustomerSlotPicker({ availability, disabled = false }) {
   const id = useId();
   const { date, first, last, validDate, changeDate, selectedSlots, toggleSlot, data, isLoading, error, refresh } = availability;
@@ -25,16 +29,13 @@ export default function CustomerSlotPicker({ availability, disabled = false }) {
       )}
       {data && (
         <>
-          {data.is_holiday && <p role="status">Friday is a holiday. Appointments are unavailable.</p>}
-          {!data.is_holiday && !data.is_date_available && <p role="status">No selectable slots remain on this date.</p>}
+          {!data.is_date_available && <p role="status">No slots are available on this date. Choose another date.</p>}
           <div className="customer-slot-picker__slots" role="group" aria-label="Appointment slots">
             {data.slots.map((slot) => {
-              const available = !data.is_holiday && data.is_date_available && slot.is_available && slot.status === "free";
+              const available = data.is_date_available && slot.is_available && slot.status === "free";
               const selected = selectedSlots.includes(slot.slot_number);
-              const status = data.is_holiday ? "occupied" : slot.status;
-              const label = data.is_holiday ? "Holiday"
-                : status === "free" && !available ? "Unavailable"
-                : status.charAt(0).toUpperCase() + status.slice(1);
+              const status = slot.is_elapsed ? "elapsed" : slot.status;
+              const label = slotLabels[status];
               return (
                 <button
                   type="button" className={`schedule-slot schedule-slot--${status}`} key={slot.slot_number}

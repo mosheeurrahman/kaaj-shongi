@@ -29,8 +29,8 @@ export function getServiceDetails(serviceId, signal) {
   return getJson(`/api/services/${serviceId}`, { signal });
 }
 
-export function getServicePortfolio(serviceId) {
-  return getJson(`/api/services/${serviceId}/portfolio`);
+export function getServicePortfolio(serviceId, signal) {
+  return getJson(`/api/services/${serviceId}/portfolio`, { signal });
 }
 
 export async function loadBookingSelection(serviceId, providerId, extraIds, signal) {

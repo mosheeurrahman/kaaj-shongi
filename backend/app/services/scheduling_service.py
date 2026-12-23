@@ -14,7 +14,6 @@ from app.core.booking_schedule import (
     MAX_ADVANCE_DAYS,
     MINIMUM_NOTICE_MINUTES,
     SLOTS,
-    WEEKLY_HOLIDAY,
     appointment_start_sql,
 )
 
@@ -52,8 +51,6 @@ def validate_date_window(day: date, local_now: datetime) -> None:
 
 def validate_schedule(day: date, slots: list[int], local_now: datetime) -> None:
     validate_date_window(day, local_now)
-    if day.weekday() == WEEKLY_HOLIDAY:
-        raise HTTPException(422, "Friday is a holiday.")
     validate_slot_numbers(slots)
     if datetime.combine(day, SLOTS[min(slots)][0]) <= local_now:
         raise HTTPException(422, "One or more selected slots have already started.")
@@ -128,7 +125,7 @@ def cancellation_restriction(status: str, remaining: timedelta) -> str | None:
 
 async def require_free_slots(db, provider_id, day, slots, *, exclude_booking_id=None) -> None:
     result = await db.execute(text(f"""
-        SELECT DISTINCT selected.slot
+        SELECT selected.slot
         FROM bookings AS b
         CROSS JOIN LATERAL unnest(b.slot_numbers) AS selected(slot)
         WHERE b.provider_id = :provider_id AND b.appointment_date = :day
@@ -136,7 +133,11 @@ async def require_free_slots(db, provider_id, day, slots, *, exclude_booking_id=
           AND b.slot_numbers && CAST(:slots AS smallint[])
           AND selected.slot = ANY(CAST(:slots AS smallint[]))
           AND b.booking_id IS DISTINCT FROM CAST(:exclude AS uuid)
-        ORDER BY selected.slot
+        UNION
+        SELECT slot_number FROM provider_slot_blocks
+        WHERE provider_id = :provider_id AND appointment_date = :day
+          AND slot_number = ANY(CAST(:slots AS smallint[]))
+        ORDER BY 1
     """), {"provider_id": provider_id, "day": day, "slots": slots, "exclude": exclude_booking_id})
     unavailable = list(result.scalars())
     if unavailable:
@@ -148,37 +149,68 @@ async def require_free_slots(db, provider_id, day, slots, *, exclude_booking_id=
 
 async def occupied_slots(db, provider_id, day, *, exclude_booking_id=None, include_customer=False):
     fields = ", b.booking_id, c.name AS customer_name" if include_customer else ""
+    empty_fields = ", NULL::uuid, NULL::text" if include_customer else ""
     customer_join = "JOIN customers c ON c.id = b.customer_id" if include_customer else ""
     result = await db.execute(text(f"""
-        SELECT b.status, b.slot_numbers {fields}
+        SELECT b.status::text AS status, b.slot_numbers {fields}
         FROM bookings AS b {customer_join}
         WHERE b.provider_id = :provider_id AND b.appointment_date = :day
           AND b.status IN {SLOT_RESERVING_STATUS_SQL}
           AND b.booking_id IS DISTINCT FROM CAST(:exclude AS uuid)
+        UNION ALL
+        SELECT 'blocked', ARRAY[slot_number] {empty_fields}
+        FROM provider_slot_blocks
+        WHERE provider_id = :provider_id AND appointment_date = :day
     """), {"provider_id": provider_id, "day": day, "exclude": exclude_booking_id})
     occupied = {}
     for booking in result.mappings():
         for slot in booking["slot_numbers"]:
             if slot in occupied:
-                raise HTTPException(409, "The provider schedule contains overlapping active bookings.")
+                raise HTTPException(409, "The provider schedule contains overlapping reservations.")
             occupied[slot] = booking
     return occupied
 
 
-def daily_slots(day, occupied):
+async def update_schedule_slot(db, provider_id, change):
+    """Serialize manual blocks with booking writes and read Dhaka time after the lock wait."""
+    day, number = change.appointment_date, change.slot_number
+    params = {"provider_id": provider_id, "day": day, "slot": number}
+    async with write_transaction(db):
+        await lock_provider(db, provider_id)
+        occupied = await occupied_slots(db, provider_id, day)
+        _, local_now = await clock(db)
+        if datetime.combine(day, SLOTS[number][0]) <= local_now:
+            raise HTTPException(409, "This slot has already started.")
+        if number in occupied and occupied[number]["status"] != "blocked":
+            raise HTTPException(409, "This slot is reserved by a booking.")
+        if change.is_available:
+            await db.execute(text("""
+                DELETE FROM provider_slot_blocks
+                WHERE provider_id = :provider_id AND appointment_date = :day AND slot_number = :slot
+            """), params)
+        else:
+            await db.execute(text("""
+                INSERT INTO provider_slot_blocks (provider_id, appointment_date, slot_number)
+                VALUES (:provider_id, :day, :slot)
+                ON CONFLICT (provider_id, appointment_date, slot_number) DO NOTHING
+            """), params)
+
+
+def daily_slots(day, occupied, local_now):
+    """Keep reservation state visible even when the slot has already started."""
     for number, (start, end) in SLOTS.items():
-        booking = occupied.get(number)
+        reservation = occupied.get(number)
         status = "free"
-        if day.weekday() == WEEKLY_HOLIDAY:
-            status = "occupied"
-        elif booking:
-            status = "pending" if booking["status"] == "pending" else "occupied"
+        if reservation:
+            state = reservation["status"]
+            status = state if state in ("pending", "blocked") else "occupied"
         yield {
             "slot_number": number,
             "start_time": start.strftime("%H:%M"),
             "end_time": end.strftime("%H:%M"),
             "status": status,
-        }, booking
+            "is_elapsed": datetime.combine(day, start) <= local_now,
+        }, reservation
 
 
 async def provider_availability(db, provider_id, day, account, exclude_booking_id):
@@ -197,42 +229,39 @@ async def provider_availability(db, provider_id, day, account, exclude_booking_i
             raise HTTPException(403, "The selected booking belongs to a different provider.")
         require_reschedulable(booking, instant)
 
-    holiday = day.weekday() == WEEKLY_HOLIDAY
-    occupied = {} if holiday else await occupied_slots(db, provider_id, day, exclude_booking_id=exclude_booking_id)
+    occupied = await occupied_slots(db, provider_id, day, exclude_booking_id=exclude_booking_id)
+    reasons = {
+        "pending": "This slot has a pending booking.",
+        "occupied": "This slot is already booked.",
+        "blocked": "The provider marked this slot unavailable.",
+    }
     slots = []
-    for slot, _ in daily_slots(day, occupied):
-        start = SLOTS[slot["slot_number"]][0]
-        reason = None
-        if holiday:
-            reason = "Friday is a holiday."
-        elif datetime.combine(day, start) <= local_now:
-            reason = "This slot has already started."
-        elif slot["status"] == "pending":
-            reason = "This slot has a pending booking."
-        elif slot["status"] == "occupied":
-            reason = "This slot is already booked."
+    for slot, _ in daily_slots(day, occupied, local_now):
+        reason = "This slot has already started." if slot["is_elapsed"] else reasons.get(slot["status"])
         slots.append({**slot, "is_available": reason is None, "reason": reason})
     return {
         "provider_id": provider_id,
         "appointment_date": day,
-        "is_holiday": holiday,
+        "is_holiday": False,
         "is_date_available": any(slot["is_available"] for slot in slots),
         "slots": slots,
     }
 
 
 async def provider_schedule(db, provider_id, day):
-    if day is None:
-        _, local_now = await clock(db)
-        day = local_now.date()
-    holiday = day.weekday() == WEEKLY_HOLIDAY
-    occupied = {} if holiday else await occupied_slots(db, provider_id, day, include_customer=True)
+    _, local_now = await clock(db)
+    day = day or local_now.date()
+    occupied = await occupied_slots(db, provider_id, day, include_customer=True)
     return {
         "appointment_date": day,
-        "is_holiday": holiday,
+        "is_holiday": False,
         "slots": [
-            {**slot, "customer_name": booking["customer_name"] if booking else None,
-             "booking_id": booking["booking_id"] if booking else None}
-            for slot, booking in daily_slots(day, occupied)
+            {
+                **slot,
+                "can_change": not slot["is_elapsed"] and slot["status"] in ("free", "blocked"),
+                "customer_name": entry["customer_name"] if entry else None,
+                "booking_id": entry["booking_id"] if entry else None,
+            }
+            for slot, entry in daily_slots(day, occupied, local_now)
         ],
     }

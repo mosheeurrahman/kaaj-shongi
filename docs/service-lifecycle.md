@@ -25,6 +25,10 @@ stateDiagram-v2
     Completed --> [*]
 ```
 
+Customers can book any day from today through 30 days ahead in Asia/Dhaka. The four slots run from 09:00–11:00, 12:00–14:00, 15:00–17:00 and 18:00–20:00. Each future slot starts available unless a booking reserves it or the provider blocks it.
+
+Providers use `PUT /api/booking-requests/schedule/slots` with `appointment_date`, `slot_number` and `is_available`. The server derives the provider from the session. False adds a row to `provider_slot_blocks` and true removes it. Providers can manage dates beyond the customer window. Started and reserved slots reject changes. Blocks create no booking events. Availability and daily schedule responses expose `blocked` and `is_elapsed`. The provider schedule includes `can_change`. Date-aware quotes check availability, and creation, rescheduling and acceptance recheck under the same provider lock as availability changes.
+
 The existing reschedule flow can return an accepted booking to pending for provider approval. Cancellation and rescheduling retain their existing timing and ownership checks. `on_the_way`, `in_progress`, `awaiting_otp`, and `completed` continue to reserve the original appointment slots. Google Calendar event times come from those slots. Actual service timestamps are recorded separately.
 
 ## API

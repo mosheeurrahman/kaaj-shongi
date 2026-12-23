@@ -4,7 +4,7 @@ import { watchBookingProgress } from "../src/services/bookingProgressConnection.
 import { isBookingAccessError, isScheduleBehind, matchingBookingProgress } from "../src/utils/bookingAccess.js";
 import { getCheckoutReturnLocation, getSubscriptionReturnLocation } from "../src/routes/bookingPaths.js";
 import { canSubmitBookingDispute } from "../src/utils/customerBookingDisputes.js";
-import { disputeResolutionLabel, settlementOptions } from "../src/utils/adminDisputes.js";
+import { disputeResolutionLabel, partialRefundPoisha, settlementOptions } from "../src/utils/adminDisputes.js";
 import { formatPaymentAmount } from "../src/utils/bookingFormatting.js";
 
 test("sign-in only restores a recognized checkout return on a customer booking", () => {
@@ -165,4 +165,14 @@ test("complaints require an unrestricted booking awaiting verification", () => {
 test("historical decisions remain readable and excluded from settlement options", () => {
   assert.equal(disputeResolutionLabel("rework_required"), "Require Additional Work");
   assert.deepEqual(Object.keys(settlementOptions), ["no_refund", "partial_refund", "full_refund"]);
+});
+
+test("partial refunds respect the provider net and stay below the full payment", () => {
+  const dispute = { partial_limit_poisha: 1005, total_amount_poisha: 1200 };
+  assert.equal(partialRefundPoisha("10.05", dispute), 1005);
+  assert.equal(partialRefundPoisha("0.1", dispute), 10);
+  for (const amount of ["", "0", "-1", "0.001", "1e1", "10.06", "12"]) {
+    assert.equal(partialRefundPoisha(amount, dispute), null);
+  }
+  assert.equal(partialRefundPoisha("12", { ...dispute, partial_limit_poisha: 1200 }), null);
 });

@@ -1,21 +1,13 @@
 import { useId } from "react";
-import { disputeResolutionLabel, disputeStatusLabel } from "../../utils/adminDisputes.js";
+import {
+  disputeActorLabels, disputeEventLabels, disputeResolutionLabel, disputeStatusLabel,
+} from "../../utils/adminDisputes.js";
 import { formatBookingTime, formatPaymentAmount } from "../../utils/bookingFormatting.js";
 import BookingRequestError from "./BookingRequestError.jsx";
 import { DisputeStatus } from "./BookingStatus.jsx";
 import ServiceAttachmentCarousel from "./ServiceAttachmentCarousel.jsx";
 import "./BookingHistoryTimeline.css";
 import "./BookingDisputes.css";
-
-const eventLabels = {
-  responded: "Provider responded",
-  submitted: "Dispute submitted",
-  images_added: "Supporting images added",
-  review_started: "Review started",
-  review_decided: "Decision recorded",
-  rework_started: "Additional work started",
-};
-const actorLabels = { admin: "Administrator", customer: "Customer", provider: "Provider" };
 
 function DisputeTime({ label, value }) {
   if (!value) return null;
@@ -51,11 +43,11 @@ function Dispute({ dispute, onRetry, actions }) {
             {dispute.history.map((entry, index) => (
               <li key={`${entry.at}:${entry.event}:${index}`}>
                 <div className="booking-management__section-heading">
-                  <strong>{eventLabels[entry.event] ?? "Dispute updated"}</strong>
+                  <strong>{disputeEventLabels[entry.event] ?? "Dispute updated"}</strong>
                   <time dateTime={entry.at}>{formatBookingTime(entry.at)}</time>
                 </div>
                 <p>{[
-                  actorLabels[entry.actor_role],
+                  disputeActorLabels[entry.actor_role],
                   entry.resolution ? disputeResolutionLabel(entry.resolution) : entry.status && disputeStatusLabel(entry.status),
                   entry.attachment_count > 0 && `${entry.attachment_count} ${entry.attachment_count === 1 ? "image" : "images"}`,
                 ].filter(Boolean).join(" · ")}</p>

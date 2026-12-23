@@ -40,6 +40,7 @@
 
   /* Surfaces */
   --color-surface-muted: var(--color-background);
+  --color-slot-blocked: #E5E7E9;
   --color-surface-secondary: var(--color-highlight);
   --color-surface-booking-note: var(--color-info-background);
   --color-surface-service-detail: var(--color-background);

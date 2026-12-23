@@ -7,6 +7,9 @@ from fastapi import HTTPException
 from app.config import settings
 from app.schemas.location_schema import Coordinates, LocationUpdateRequest
 
+DAILY_LIMIT = 3000
+REQUESTS_PER_SECOND = 5
+CLIENT_REQUESTS_PER_MINUTE = 30
 _calls = deque()
 
 
@@ -15,16 +18,16 @@ def limit_lookups(client: str):
     now = monotonic()
     while _calls and _calls[0][0] <= now - 86400:
         _calls.popleft()
-    if len(_calls) >= 3000:
+    if len(_calls) >= DAILY_LIMIT:
         raise HTTPException(429, "Daily address lookup limit reached. Please try later.")
-    if len(_calls) >= 5 and _calls[-5][0] > now - 1:
+    if len(_calls) >= REQUESTS_PER_SECOND and _calls[-REQUESTS_PER_SECOND][0] > now - 1:
         raise HTTPException(429, "Address lookup is busy. Please retry in a moment.")
     recent = 0
     for timestamp, host in reversed(_calls):
         if timestamp <= now - 60:
             break
         recent += host == client
-    if recent >= 30:
+    if recent >= CLIENT_REQUESTS_PER_MINUTE:
         raise HTTPException(429, "Too many address lookups. Please wait a minute.")
     _calls.append((now, client))
 

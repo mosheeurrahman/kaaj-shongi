@@ -9,14 +9,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.dependencies import receive_access_token, verify_access_session
+from app.core.dependencies import receive_socket_credentials, verify_access_session
+from app.core.image_uploads import image_format
 from app.database import AsyncSessionLocal
+from app.storage import MAX_PROBLEM_IMAGES, PROBLEM_IMAGE_BUCKET, PROBLEM_IMAGE_MAX_BYTES
 
 logger = logging.getLogger(__name__)
 
 READ_ONLY_STATUSES = ("completed", "cancelled", "declined")
 ALLOWED_CHAT_STATUSES = ("accepted", "on_the_way", "in_progress", "awaiting_otp", "completed", "cancelled")
-MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
 
 
 class ChatConnectionManager:
@@ -127,6 +128,49 @@ async def ensure_conversation_for_booking(booking_id: UUID) -> None:
         logger.exception("Failed to ensure conversation for booking %s", booking_id)
 
 
+def _conversation_query(condition: str) -> str:
+    """Share the preview and service list. Conditions are fixed SQL fragments with bound IDs."""
+    return f"""
+        SELECT
+            conv.conversation_id,
+            conv.booking_id,
+            conv.customer_id,
+            conv.provider_id,
+            conv.created_at,
+            conv.last_message_at,
+            b.status AS booking_status,
+            b.appointment_date,
+            b.slot_numbers,
+            c.name AS customer_name,
+            p.name AS provider_name,
+            COALESCE(
+                ARRAY_AGG(s.service_name ORDER BY s.service_name) FILTER (WHERE s.service_name IS NOT NULL),
+                ARRAY[]::VARCHAR[]
+            ) AS service_names,
+            (
+                SELECT CASE
+                    WHEN LENGTH(TRIM(m.body)) > 0 THEN m.body
+                    ELSE '[Photo attachment]'
+                END
+                FROM messages m
+                WHERE m.conversation_id = conv.conversation_id
+                ORDER BY m.created_at DESC
+                LIMIT 1
+            ) AS last_message_preview
+        FROM conversations conv
+        JOIN bookings b ON b.booking_id = conv.booking_id
+        JOIN customers c ON c.id = conv.customer_id
+        JOIN providers p ON p.id = conv.provider_id
+        LEFT JOIN booking_items bi ON bi.booking_id = b.booking_id
+        LEFT JOIN services s ON s.service_id = bi.service_id
+        WHERE {condition}
+        GROUP BY
+            conv.conversation_id, conv.booking_id, conv.customer_id, conv.provider_id,
+            conv.created_at, conv.last_message_at, b.status, b.appointment_date,
+            b.slot_numbers, c.name, p.name
+    """
+
+
 async def _fetch_conversation_row(
     db: AsyncSession,
     *,
@@ -147,48 +191,7 @@ async def _fetch_conversation_row(
     else:
         raise HTTPException(status_code=400, detail="Conversation or booking identifier required.")
 
-    result = await db.execute(
-        text(f"""
-            SELECT
-                conv.conversation_id,
-                conv.booking_id,
-                conv.customer_id,
-                conv.provider_id,
-                conv.created_at,
-                conv.last_message_at,
-                b.status AS booking_status,
-                b.appointment_date,
-                b.slot_numbers,
-                c.name AS customer_name,
-                p.name AS provider_name,
-                COALESCE(
-                    ARRAY_AGG(s.service_name ORDER BY s.service_name) FILTER (WHERE s.service_name IS NOT NULL),
-                    ARRAY[]::VARCHAR[]
-                ) AS service_names,
-                (
-                    SELECT CASE
-                        WHEN LENGTH(TRIM(m.body)) > 0 THEN m.body
-                        ELSE '[Photo attachment]'
-                    END
-                    FROM messages m
-                    WHERE m.conversation_id = conv.conversation_id
-                    ORDER BY m.created_at DESC
-                    LIMIT 1
-                ) AS last_message_preview
-            FROM conversations conv
-            JOIN bookings b ON b.booking_id = conv.booking_id
-            JOIN customers c ON c.id = conv.customer_id
-            JOIN providers p ON p.id = conv.provider_id
-            LEFT JOIN booking_items bi ON bi.booking_id = b.booking_id
-            LEFT JOIN services s ON s.service_id = bi.service_id
-            WHERE {where_target}
-            GROUP BY
-                conv.conversation_id, conv.booking_id, conv.customer_id, conv.provider_id,
-                conv.created_at, conv.last_message_at, b.status, b.appointment_date,
-                b.slot_numbers, c.name, p.name
-        """),
-        {"target_id": target_val},
-    )
+    result = await db.execute(text(_conversation_query(where_target)), {"target_id": target_val})
     row = result.mappings().first()
     if row is None:
         raise HTTPException(status_code=404, detail="Conversation not found.")
@@ -299,52 +302,9 @@ async def list_user_conversations(current_user: dict, db: AsyncSession) -> dict:
     conv_owner_filter = (
         "conv.customer_id = :viewer_id" if viewer_role == "customer" else "conv.provider_id = :viewer_id"
     )
-    rows = (
-        await db.execute(
-            text(f"""
-                SELECT
-                    conv.conversation_id,
-                    conv.booking_id,
-                    conv.customer_id,
-                    conv.provider_id,
-                    conv.created_at,
-                    conv.last_message_at,
-                    b.status AS booking_status,
-                    b.appointment_date,
-                    b.slot_numbers,
-                    c.name AS customer_name,
-                    p.name AS provider_name,
-                    COALESCE(
-                        ARRAY_AGG(s.service_name ORDER BY s.service_name) FILTER (WHERE s.service_name IS NOT NULL),
-                        ARRAY[]::VARCHAR[]
-                    ) AS service_names,
-                    (
-                        SELECT CASE
-                            WHEN LENGTH(TRIM(m.body)) > 0 THEN m.body
-                            ELSE '[Photo attachment]'
-                        END
-                        FROM messages m
-                        WHERE m.conversation_id = conv.conversation_id
-                        ORDER BY m.created_at DESC
-                        LIMIT 1
-                    ) AS last_message_preview
-                FROM conversations conv
-                JOIN bookings b ON b.booking_id = conv.booking_id
-                JOIN customers c ON c.id = conv.customer_id
-                JOIN providers p ON p.id = conv.provider_id
-                LEFT JOIN booking_items bi ON bi.booking_id = b.booking_id
-                LEFT JOIN services s ON s.service_id = bi.service_id
-                WHERE {conv_owner_filter}
-                GROUP BY
-                    conv.conversation_id, conv.booking_id, conv.customer_id, conv.provider_id,
-                    conv.created_at, conv.last_message_at, b.status, b.appointment_date,
-                    b.slot_numbers, c.name, p.name
-                ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC
-            """),
-            {"viewer_id": viewer_id},
-        )
-    ).mappings().all()
-
+    query = _conversation_query(conv_owner_filter) + " ORDER BY COALESCE(conv.last_message_at, conv.created_at) DESC"
+    result = await db.execute(text(query), {"viewer_id": viewer_id})
+    rows = result.mappings()
     conversations = [_format_conversation(dict(r), viewer_role) for r in rows]
     return {"count": len(conversations), "conversations": conversations}
 
@@ -353,7 +313,7 @@ async def _sign_attachment_url(supabase, file_path: str) -> str | None:
     if supabase is None:
         return None
     try:
-        bucket = supabase.storage.from_("problem_image")
+        bucket = supabase.storage.from_(PROBLEM_IMAGE_BUCKET)
         signed = await bucket.create_signed_url(file_path, 3600)
         return signed.get("signedURL") or signed.get("signedUrl")
     except Exception:
@@ -430,6 +390,79 @@ async def get_conversation_messages(
     return {"conversation": conv_dto, "messages": messages}
 
 
+async def _require_writable_conversation(db, conversation_id, current_user):
+    viewer_role = current_user["role"]
+    viewer_id = current_user["user_id"]
+
+    conv_row = await _fetch_conversation_row(
+        db, conversation_id=conversation_id, viewer_role=viewer_role, viewer_id=viewer_id
+    )
+    if _is_read_only(conv_row["booking_status"]):
+        raise HTTPException(
+            status_code=409,
+            detail="This conversation is read-only because the booking is completed or cancelled.",
+        )
+
+
+async def _validate_chat_images(files):
+    validated_files = []
+    for file in files:
+        content = await file.read(PROBLEM_IMAGE_MAX_BYTES + 1)
+        if not content or len(content) > PROBLEM_IMAGE_MAX_BYTES:
+            raise HTTPException(status_code=400, detail="Each image must be under 5 MB.")
+
+        detected = image_format(content)
+        if not detected:
+            raise HTTPException(400, "Only valid JPEG, PNG, and WebP images are allowed.")
+        content_type, extension = detected
+        # Older chat clients may omit the MIME type. Reject a conflicting declaration.
+        if file.content_type and file.content_type != content_type:
+            raise HTTPException(status_code=400, detail="Image content does not match its file type.")
+
+        validated_files.append((content, content_type, extension))
+
+    return validated_files
+
+
+async def _save_message(db, conversation_id, sender, body, *, uploaded_paths=(), supabase=None):
+    """Commit the message, attachments and conversation timestamp before notifying participants."""
+    now = datetime.now(timezone.utc)
+    result = await db.execute(text("""
+        INSERT INTO messages (conversation_id, sender_role, sender_id, body, created_at)
+        VALUES (:conversation_id, :sender_role, :sender_id, :body, :created_at)
+        RETURNING message_id, conversation_id, sender_role, sender_id, body, created_at
+    """), {
+        "conversation_id": str(conversation_id), "sender_role": sender["role"],
+        "sender_id": str(sender["user_id"]), "body": body, "created_at": now,
+    })
+    message = dict(result.mappings().one())
+    attachments = []
+    for path, content_type in uploaded_paths:
+        result = await db.execute(text("""
+            INSERT INTO message_attachments (message_id, file_path, content_type, created_at)
+            VALUES (:message_id, :file_path, :content_type, :created_at)
+            RETURNING attachment_id, file_path, content_type
+        """), {
+            "message_id": str(message["message_id"]), "file_path": path,
+            "content_type": content_type, "created_at": now,
+        })
+        attachment = dict(result.mappings().one())
+        attachment["url"] = await _sign_attachment_url(supabase, path)
+        attachments.append(attachment)
+
+    await db.execute(
+        text("UPDATE conversations SET last_message_at = :now WHERE conversation_id = :conversation_id"),
+        {"now": now, "conversation_id": str(conversation_id)},
+    )
+    await db.commit()
+    return {**message, "attachments": attachments}
+
+
+async def _broadcast_message(message):
+    await chat_manager.broadcast_to_room(str(message["conversation_id"]), {"type": "message", "data": message})
+    return message
+
+
 async def send_text_message(
     conversation_id: UUID,
     current_user: dict,
@@ -441,57 +474,10 @@ async def send_text_message(
     if not cleaned:
         raise HTTPException(status_code=400, detail="Message body cannot be empty.")
 
-    viewer_role = current_user["role"]
-    viewer_id = current_user["user_id"]
+    await _require_writable_conversation(db, conversation_id, current_user)
 
-    conv_row = await _fetch_conversation_row(
-        db, conversation_id=conversation_id, viewer_role=viewer_role, viewer_id=viewer_id
-    )
-    if _is_read_only(conv_row["booking_status"]):
-        raise HTTPException(
-            status_code=409,
-            detail="This conversation is read-only because the booking is completed or cancelled.",
-        )
-
-    now = datetime.now(timezone.utc)
-    inserted = (
-        await db.execute(
-            text("""
-                INSERT INTO messages (conversation_id, sender_role, sender_id, body, created_at)
-                VALUES (:conversation_id, :sender_role, :sender_id, :body, :created_at)
-                RETURNING message_id, conversation_id, sender_role, sender_id, body, created_at
-            """),
-            {
-                "conversation_id": str(conversation_id),
-                "sender_role": viewer_role,
-                "sender_id": str(viewer_id),
-                "body": cleaned,
-                "created_at": now,
-            },
-        )
-    ).mappings().one()
-
-    await db.execute(
-        text("UPDATE conversations SET last_message_at = :now WHERE conversation_id = :conversation_id"),
-        {"now": now, "conversation_id": str(conversation_id)},
-    )
-    await db.commit()
-
-    message_dto = {
-        "message_id": inserted["message_id"],
-        "conversation_id": inserted["conversation_id"],
-        "sender_role": inserted["sender_role"],
-        "sender_id": inserted["sender_id"],
-        "body": inserted["body"],
-        "attachments": [],
-        "created_at": inserted["created_at"],
-    }
-
-    await chat_manager.broadcast_to_room(
-        str(conversation_id),
-        {"type": "message", "data": message_dto},
-    )
-    return message_dto
+    message = await _save_message(db, conversation_id, current_user, cleaned)
+    return await _broadcast_message(message)
 
 
 async def send_attachment_message(
@@ -503,42 +489,13 @@ async def send_attachment_message(
     supabase,
 ) -> dict:
     """Upload 1-5 problem-related images to Supabase Storage and broadcast the message."""
-    if not 1 <= len(files) <= 5:
+    if not 1 <= len(files) <= MAX_PROBLEM_IMAGES:
         raise HTTPException(status_code=400, detail="Upload minimum 1 and maximum 5 images.")
 
-    viewer_role = current_user["role"]
-    viewer_id = current_user["user_id"]
+    await _require_writable_conversation(db, conversation_id, current_user)
 
-    conv_row = await _fetch_conversation_row(
-        db, conversation_id=conversation_id, viewer_role=viewer_role, viewer_id=viewer_id
-    )
-    if _is_read_only(conv_row["booking_status"]):
-        raise HTTPException(
-            status_code=409,
-            detail="This conversation is read-only because the booking is completed or cancelled.",
-        )
-
-    validated_files = []
-    for file in files:
-        content = await file.read(MAX_IMAGE_SIZE_BYTES + 1)
-        if not content or len(content) > MAX_IMAGE_SIZE_BYTES:
-            raise HTTPException(status_code=400, detail="Each image must be under 5 MB.")
-
-        if content.startswith(b"\xff\xd8\xff"):
-            content_type, extension = "image/jpeg", "jpg"
-        elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-            content_type, extension = "image/png", "png"
-        elif content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-            content_type, extension = "image/webp", "webp"
-        else:
-            raise HTTPException(status_code=400, detail="Only valid JPEG, PNG, and WebP images are allowed.")
-
-        if file.content_type and file.content_type != content_type:
-            raise HTTPException(status_code=400, detail="Image content does not match its file type.")
-
-        validated_files.append((content, content_type, extension))
-
-    bucket = supabase.storage.from_("problem_image")
+    validated_files = await _validate_chat_images(files)
+    bucket = supabase.storage.from_(PROBLEM_IMAGE_BUCKET)
     uploaded_paths: list[tuple[str, str]] = []
 
     try:
@@ -547,56 +504,10 @@ async def send_attachment_message(
             await bucket.upload(path, content, {"content-type": content_type, "upsert": "false"})
             uploaded_paths.append((path, content_type))
 
-        now = datetime.now(timezone.utc)
-        inserted_msg = (
-            await db.execute(
-                text("""
-                    INSERT INTO messages (conversation_id, sender_role, sender_id, body, created_at)
-                    VALUES (:conversation_id, :sender_role, :sender_id, :body, :created_at)
-                    RETURNING message_id, conversation_id, sender_role, sender_id, body, created_at
-                """),
-                {
-                    "conversation_id": str(conversation_id),
-                    "sender_role": viewer_role,
-                    "sender_id": str(viewer_id),
-                    "body": (body_text or "").strip(),
-                    "created_at": now,
-                },
-            )
-        ).mappings().one()
-
-        attachments = []
-        for path, content_type in uploaded_paths:
-            att_row = (
-                await db.execute(
-                    text("""
-                        INSERT INTO message_attachments (message_id, file_path, content_type, created_at)
-                        VALUES (:message_id, :file_path, :content_type, :created_at)
-                        RETURNING attachment_id, file_path, content_type
-                    """),
-                    {
-                        "message_id": str(inserted_msg["message_id"]),
-                        "file_path": path,
-                        "content_type": content_type,
-                        "created_at": now,
-                    },
-                )
-            ).mappings().one()
-            signed_url = await _sign_attachment_url(supabase, path)
-            attachments.append(
-                {
-                    "attachment_id": att_row["attachment_id"],
-                    "file_path": att_row["file_path"],
-                    "url": signed_url,
-                    "content_type": att_row["content_type"],
-                }
-            )
-
-        await db.execute(
-            text("UPDATE conversations SET last_message_at = :now WHERE conversation_id = :conversation_id"),
-            {"now": now, "conversation_id": str(conversation_id)},
+        message = await _save_message(
+            db, conversation_id, current_user, (body_text or "").strip(),
+            uploaded_paths=uploaded_paths, supabase=supabase,
         )
-        await db.commit()
     except Exception:
         if uploaded_paths:
             try:
@@ -605,21 +516,8 @@ async def send_attachment_message(
                 logger.exception("Failed to roll back uploaded chat attachments")
         raise
 
-    message_dto = {
-        "message_id": inserted_msg["message_id"],
-        "conversation_id": inserted_msg["conversation_id"],
-        "sender_role": inserted_msg["sender_role"],
-        "sender_id": inserted_msg["sender_id"],
-        "body": inserted_msg["body"],
-        "attachments": attachments,
-        "created_at": inserted_msg["created_at"],
-    }
-
-    await chat_manager.broadcast_to_room(
-        str(conversation_id),
-        {"type": "message", "data": message_dto},
-    )
-    return message_dto
+    # A failed broadcast must never remove files belonging to a committed message.
+    return await _broadcast_message(message)
 
 
 async def handle_chat_websocket(websocket: WebSocket, conversation_id: UUID) -> None:
@@ -635,10 +533,8 @@ async def handle_chat_websocket(websocket: WebSocket, conversation_id: UUID) -> 
     conv_id_str = str(conversation_id)
 
     try:
-        try:
-            token = await receive_access_token(websocket)
-        except (TimeoutError, ValueError, RecursionError):
-            await websocket.close(code=1008)
+        token = await receive_socket_credentials(websocket)
+        if token is None:
             return
 
         async with AsyncSessionLocal() as db:

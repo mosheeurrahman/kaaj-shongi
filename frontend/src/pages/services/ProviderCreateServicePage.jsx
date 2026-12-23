@@ -1,4 +1,5 @@
 import "./ProviderServiceForm.css";
+import ProviderServiceFields from "./ProviderServiceFields.jsx";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MAX_IMAGES, useServiceForm, validateService } from "../../hooks/useServiceForm.js";
@@ -18,21 +19,22 @@ export default function ProviderCreateServicePage() {
   const [createdServiceId, setCreatedServiceId] = useState(null);
 
   useEffect(() => {
-    let isCurrent = true;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function loadCategories() {
       try {
-        const data = await getMarketplaceCategories();
+        const data = await getMarketplaceCategories(signal);
 
-        if (isCurrent) {
+        if (!signal.aborted) {
           setCategories(data);
         }
       } catch (err) {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setError(err.message || "Unable to load categories.");
         }
       } finally {
-        if (isCurrent) {
+        if (!signal.aborted) {
           setIsLoadingCategories(false);
         }
       }
@@ -41,7 +43,7 @@ export default function ProviderCreateServicePage() {
     loadCategories();
 
     return () => {
-      isCurrent = false;
+      controller.abort();
     };
   }, []);
 
@@ -112,86 +114,9 @@ export default function ProviderCreateServicePage() {
       )}
 
       <form onSubmit={handleSubmit}>
-        <label htmlFor="category_id">Service Category</label>
-        <select
-          id="category_id"
-          name="category_id"
-          value={formData.category_id}
-          onChange={handleChange}
-          required
-          disabled={isLoadingCategories || !!createdServiceId}
-        >
-          <option value="">
-            {isLoadingCategories
-              ? "Loading categories..."
-              : "Select a category"}
-          </option>
-
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-
-        <label htmlFor="service_name">Service Name</label>
-        <input
-          id="service_name"
-          name="service_name"
-          type="text"
-          value={formData.service_name}
-          onChange={handleChange}
-          maxLength={150}
-          required
-          disabled={!!createdServiceId}
-          placeholder="e.g. Home Cleaning"
-        />
-
-        <label htmlFor="description">Description</label>
-        <textarea
-          id="description"
-          name="description"
-          value={formData.description}
-          onChange={handleChange}
-          placeholder="Describe your service..."
-          rows={4}
-          disabled={!!createdServiceId}
-        />
-
-        <label htmlFor="price">Service Price (৳)</label>
-        <input
-          id="price"
-          name="price"
-          type="number"
-          value={formData.price}
-          onChange={handleChange}
-          min="0"
-          step="0.01"
-          required
-          disabled={!!createdServiceId}
-          placeholder="Enter your price"
-        />
-
-        <label htmlFor="included_details">What's Included?</label>
-        <textarea
-          id="included_details"
-          name="included_details"
-          value={formData.included_details}
-          onChange={handleChange}
-          placeholder="List what customers will receive..."
-          rows={3}
-          disabled={!!createdServiceId}
-        />
-
-        <label htmlFor="excluded_details">What's Not Included?</label>
-        <textarea
-          id="excluded_details"
-          name="excluded_details"
-          value={formData.excluded_details}
-          onChange={handleChange}
-          placeholder="List what is not included..."
-          rows={3}
-          disabled={!!createdServiceId}
+        <ProviderServiceFields
+          categories={categories} formData={formData} handleChange={handleChange}
+          creating loadingCategories={isLoadingCategories} locked={Boolean(createdServiceId)}
         />
 
         <section className="portfolio-upload">
