@@ -1,0 +1,31 @@
+ .gitignore                                       |   3 [32m+[m[31m-[m
+ README.md                                        | 435 [32m++++++++++++++++++[m[31m-----[m
+ backend/tests/test_feature_32.py                 |   4 [32m+[m[31m-[m
+ backend/tests/test_provider_slots.py             |  33 [32m+[m[31m-[m
+ backend/tests/test_settlement.py                 |  10 [32m+[m[31m-[m
+ docs/assets/readme/assistant-recommendation.webp | Bin [31m0[m -> [32m67492[m bytes
+ docs/assets/readme/booking-slots.webp            | Bin [31m0[m -> [32m57186[m bytes
+ docs/assets/readme/customer-home.webp            | Bin [31m0[m -> [32m92892[m bytes
+ docs/assets/readme/daily-schedule.webp           | Bin [31m0[m -> [32m72254[m bytes
+ docs/assets/readme/dispute-queue.webp            | Bin [31m0[m -> [32m75160[m bytes
+ docs/assets/readme/member-login.webp             | Bin [31m0[m -> [32m169172[m bytes
+ docs/assets/readme/provider-profile.webp         | Bin [31m0[m -> [32m65276[m bytes
+ docs/assets/readme/provider-search.webp          | Bin [31m0[m -> [32m103602[m bytes
+ docs/assets/readme/verification-application.webp | Bin [31m0[m -> [32m96136[m bytes
+ frontend/public/about/hero.webp                  | Bin [31m0[m -> [32m208966[m bytes
+ frontend/public/images/team/fuad.jpg             | Bin [31m0[m -> [32m25898[m bytes
+ frontend/public/images/team/mosheeur.webp        | Bin [31m0[m -> [32m116308[m bytes
+ frontend/public/images/team/pushpita.jpg         | Bin [31m0[m -> [32m65783[m bytes
+ frontend/public/images/team/tanvir.jpg           | Bin [31m0[m -> [32m26816[m bytes
+ frontend/src/components/common/Footer.css        |  50 [32m+++[m
+ frontend/src/components/common/Footer.jsx        |  23 [32m++[m
+ frontend/src/layouts/DashboardLayout.css         |   7 [32m+[m
+ frontend/src/layouts/DashboardLayout.jsx         |   8 [32m+[m[31m-[m
+ frontend/src/pages/about/AboutPage.css           | 259 [32m++++++++++++++[m
+ frontend/src/pages/about/AboutPage.jsx           | 148 [32m++++++++[m
+ frontend/src/pages/auth/AuthLayout.jsx           |   1 [32m+[m
+ frontend/src/pages/auth/AuthPages.css            |  22 [32m++[m
+ frontend/src/routes/AdminRoutes.jsx              |   3 [32m+[m[31m-[m
+ frontend/src/routes/AppRoutes.jsx                |  13 [32m+[m[31m-[m
+ frontend/vercel.json                             |   1 [32m+[m
+ 30 files changed, 906 insertions(+), 114 deletions(-)

@@ -158,10 +158,32 @@
 }
 
 .member-auth__panel {
+  position: relative;
   display: flex;
   overflow-y: auto;
   padding: clamp(1.5rem, 4vw, 4rem);
   background: var(--color-surface);
+}
+
+.member-auth__panel:has(.member-auth__about) {
+  padding-block-start: 4rem;
+}
+
+.member-auth__about {
+  position: absolute;
+  top: 1rem;
+  right: clamp(1rem, 3vw, 2rem);
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  color: var(--color-primary-hover);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.member-auth__about:hover {
+  background: var(--color-highlight);
 }
 
 @media (min-width: 769px) {

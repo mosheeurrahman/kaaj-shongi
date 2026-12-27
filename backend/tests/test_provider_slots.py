@@ -47,7 +47,8 @@ class ProviderSlots(unittest.IsolatedAsyncioTestCase):
         async with self.engine.begin() as db:
             self.today = await db.scalar(text("SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date"))
             self.day = self.today + timedelta(days=(4 - self.today.weekday()) % 7 or 7)
-            for name, role in [("customer", "customer"), ("provider", "provider"), ("other", "provider")]:
+            for name, role in [("customer", "customer"), ("second", "customer"),
+                               ("provider", "provider"), ("other", "provider")]:
                 uid = await db.scalar(text(f"""
                     INSERT INTO {role}s(name,email,password_hash)
                     VALUES (:name,:email,'fixture') RETURNING id
@@ -94,19 +95,19 @@ class ProviderSlots(unittest.IsolatedAsyncioTestCase):
     def availability(self, day):
         return self.client.get(f"/api/providers/{self.provider}/availability", params={"date": str(day)})
 
-    def quote(self):
-        return self.client.post(BOOKINGS + "/quote", json=dict(
+    def quote(self, account="customer"):
+        return self.client.post(BOOKINGS + "/quote", headers={"account": account}, json=dict(
             service_ids=self.ids, appointment_date=str(self.day), slot_numbers=[1, 3]))
 
-    async def prepare(self):
-        quote = await self.quote()
+    async def prepare(self, account="customer"):
+        quote = await self.quote(account)
         self.assertEqual(quote.status_code, 200, quote.text)
         return dict(appointment_date=str(self.day), slot_numbers=[1, 3], service_address="Test address",
                     quote_token=quote.json()["quote_token"],
                     services=[dict(service_id=s, problem_description="Fixture") for s in self.ids])
 
-    def create(self, body):
-        return self.client.post(BOOKINGS, headers={"Idempotency-Key": uuid4().hex}, json=body)
+    def create(self, body, account="customer"):
+        return self.client.post(BOOKINGS, headers={"account": account, "Idempotency-Key": uuid4().hex}, json=body)
 
     async def test_whole_day_and_independent_idempotent_changes(self):
         for number in [1, 2, 3, 4, 4]:
@@ -197,7 +198,7 @@ class ProviderSlots(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.json()["detail"]["unavailable_slots"], [3])
         booking_request_service.sync_booking_accepted.assert_not_awaited()
 
-    async def race(self, operation, slot):
+    async def run_concurrently(self, first, second):
         # Align both independent transactions immediately before the real provider row lock.
         barrier = asyncio.Barrier(2)
         lock = scheduling_service.lock_provider
@@ -208,7 +209,21 @@ class ProviderSlots(unittest.IsolatedAsyncioTestCase):
 
         with (patch.object(scheduling_service, "lock_provider", synchronized),
               patch.object(booking_service, "lock_provider", synchronized)):
-            booking, block = await asyncio.wait_for(asyncio.gather(operation, self.change(slot)), timeout=10)
+            return await asyncio.wait_for(asyncio.gather(first, second), timeout=10)
+
+    async def test_two_customers_compete_for_the_same_visit(self):
+        first = await self.prepare()
+        second = await self.prepare("second")
+        results = await self.run_concurrently(self.create(first), self.create(second, "second"))
+        winner, conflict = sorted(results, key=lambda response: response.status_code)
+        self.assertEqual((winner.status_code, conflict.status_code), (200, 409))
+        self.assertEqual(conflict.json()["detail"]["unavailable_slots"], [1, 3])
+        schedule = await self.schedule()
+        for index in (0, 2):
+            self.assertEqual(schedule[index]["booking_id"], winner.json()["booking_id"])
+
+    async def race(self, operation, slot):
+        booking, block = await self.run_concurrently(operation, self.change(slot))
         self.assertIn((booking.status_code, block.status_code), [(200, 409), (409, 204)])
         async with self.engine.connect() as db:
             counts = (await db.execute(text("""

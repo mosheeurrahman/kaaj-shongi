@@ -19,7 +19,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.datastructures import Headers
 
-from test_feature_32 import BookingAccount, ResolveBookingDispute, SubmitBookingDispute
+from test_feature_32 import BookingAccount
+from app.schemas.booking_dispute_schema import ResolveBookingDispute, SubmitBookingDispute
 from app import invoice_pdf_worker as worker
 from app.config import settings
 from app.database import get_db
@@ -295,6 +296,13 @@ class SettlementTests(PaidBookingFixture):
         outcomes = await asyncio.gather(self.start(self.intent),
             completion.verify_completion(self.bid, self.provider, "123456"), return_exceptions=True)
         self.assertEqual([e.status_code for e in outcomes if isinstance(e, Exception)], [409])
+        if not isinstance(outcomes[0], Exception):
+            # Close the winning checkout before another test's recovery worker can claim it.
+            await self.confirm(expired=True)
+            status = await completion.get_completion_status(self.bid, self.provider)
+            self.assertFalse(status["dispute_active"])
+            self.assertEqual(status["otp_status"], "invalidated")
+            self.assertTrue(status["fresh_otp_allowed"] or status["resend_cooldown_seconds"] > 0)
 
     async def test_expiration_and_ownership(self):
         intent = await self.draft()
