@@ -19,10 +19,17 @@
 
 .dashboard-layout__main {
   grid-area: main;
+  display: flex;
+  flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
   overflow: auto;
   background: var(--color-background);
+}
+
+.dashboard-layout__main > main {
+  flex: 1 0 auto;
+  min-inline-size: 0;
 }
 
 .dashboard-layout__backdrop {

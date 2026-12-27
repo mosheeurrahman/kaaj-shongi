@@ -1,0 +1,259 @@
+.about-page {
+  --section-gap: clamp(3rem, 6vw, 5.5rem);
+  color: var(--color-brand-dark);
+  background: var(--color-surface);
+}
+
+.about-wrap {
+  max-width: var(--page-width);
+  padding-inline: var(--page-padding);
+  margin-inline: auto;
+}
+
+.about-header {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.about-header nav,
+.about-actions,
+.about-profiles {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.25rem);
+}
+
+.about-header nav {
+  padding-block: 0.65rem;
+}
+
+.about-page a {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.about-page a:hover,
+.about-header [aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 0.4em;
+}
+
+.about-brand {
+  margin-right: auto;
+}
+
+.about-brand img {
+  display: block;
+  width: 5.25rem;
+  height: auto;
+}
+
+.about-page .about-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.65rem 1.3rem;
+  background: var(--color-brand-dark);
+  color: var(--color-white);
+  border-radius: var(--radius-button);
+}
+
+.about-button:hover {
+  background: var(--color-primary-hover);
+  text-decoration: none;
+}
+
+.about-intro,
+.about-team,
+.about-contact {
+  padding-block: var(--section-gap);
+}
+
+.about-hero {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: clamp(2rem, 4vw, 4rem);
+  align-items: center;
+  margin-bottom: var(--section-gap);
+}
+
+.about-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: calc(var(--radius-card) * 1.5);
+}
+
+.about-page :is(h1, h2, h3, p) {
+  margin: 0;
+}
+
+.about-page p {
+  max-width: 68ch;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+}
+
+.about-hero .about-label {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--color-primary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.about-label::before {
+  content: "";
+  width: 2rem;
+  height: 2px;
+  background: currentColor;
+}
+
+.about-page h1 {
+  margin-block: 1rem 1.25rem;
+  font-size: clamp(2.5rem, 4.5vw, 3.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+
+.about-page em {
+  color: var(--color-primary);
+}
+
+.about-actions {
+  margin-top: 1.65rem;
+  flex-wrap: wrap;
+}
+
+.about-page h2 {
+  margin-bottom: 0.65rem;
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  letter-spacing: -0.035em;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 2rem;
+}
+
+.about-card {
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.about-card__body {
+  padding: clamp(1.1rem, 2vw, 1.5rem);
+}
+
+.about-card svg {
+  display: block;
+  width: 3rem;
+  height: 3rem;
+  padding: 0.7rem;
+  margin-bottom: 1rem;
+  background: var(--color-highlight);
+  border-radius: var(--radius-button);
+}
+
+.about-card h3 {
+  font-size: 1.15rem;
+  letter-spacing: -0.02em;
+}
+
+.about-card p {
+  font-size: 0.9375rem;
+  margin-top: 0.5rem;
+}
+
+.about-team {
+  background: var(--color-background);
+}
+
+.about-team .about-card:is(:hover, :focus-within) {
+  border-color: var(--color-secondary);
+  box-shadow: var(--shadow-card);
+}
+
+.about-portrait {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: var(--color-highlight);
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.about-portrait img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  object-fit: cover;
+}
+
+/* The lead portrait is a wider landscape shot. */
+.about-portrait img[src$="mosheeur.webp"] {
+  transform: scale(1.65);
+  transform-origin: 62% 45%;
+}
+
+.about-profiles {
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.about-contact {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.about-contact p {
+  margin: 0 auto 1.25rem;
+  text-wrap: balance;
+}
+
+.about-contact a {
+  font-size: clamp(1rem, 3vw, 1.35rem);
+  text-decoration: underline;
+}
+
+@media (max-width: 62rem) {
+  .about-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 50rem) {
+  .about-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 36rem) {
+  .about-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .about-header nav {
+    gap: clamp(0.4rem, 2vw, 0.7rem);
+    font-size: 0.8125rem;
+    flex-wrap: wrap;
+  }
+
+  .about-brand img {
+    width: clamp(2.75rem, 14vw, 3.25rem);
+  }
+
+  .about-header .about-button {
+    padding-inline: 0.625rem;
+  }
+}

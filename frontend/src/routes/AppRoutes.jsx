@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import Footer from "../components/common/Footer.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import DashboardLayout from "../layouts/DashboardLayout.jsx";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
@@ -14,6 +15,7 @@ import { earningsPath } from "./earningsPath.js";
 import { getLandingPath, landingPaths } from "./landingPath.js";
 import { transactionPaths } from "./transactionPaths.js";
 
+const AboutPage = lazy(() => import("../pages/about/AboutPage.jsx"));
 const CustomerAssistantPage = lazy(() => import("../pages/assistant/CustomerAssistantPage.jsx"));
 const CustomerBookingDetailsPage = lazy(() => import("../pages/bookings/CustomerBookingDetailsPage.jsx"));
 const CreateBookingPage = lazy(() => import("../pages/bookings/CreateBookingPage.jsx"));
@@ -103,9 +105,12 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomeRedirect />} />
       <Route path="/admin/*" element={<Suspense fallback={<p role="status">Loading admin portal…</p>}><AdminRoutes /></Suspense>} />
-      <Route element={<PublicRoute />}>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
+      <Route element={<><Outlet /><Footer /></>}>
+        <Route path="/about" element={<Suspense fallback={<p role="status">Loading…</p>}><AboutPage /></Suspense>} />
+        <Route element={<PublicRoute />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+        </Route>
       </Route>
       <Route element={<ProtectedRoute />}>
         {legacyPaths.map(([path, role]) => (

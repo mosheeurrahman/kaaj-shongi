@@ -32,7 +32,7 @@ with patch.dict(os.environ, {
     from app.core.security import create_access_token
     from app.database import get_db
     from app.routes.booking_request_routes import router
-    from app.schemas.booking_dispute_schema import ResolveBookingDispute, SubmitBookingDispute
+    from app.schemas.booking_dispute_schema import ResolveBookingDispute
     from app.schemas.booking_request_schema import BookingAccount
     from app.schemas.booking_schema import CreateBookingRequest, UpdateBookingRequest
     from app.services import booking_progress_stream as stream
@@ -727,7 +727,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 started_at = APPOINTMENT - timedelta(minutes=10)
                 store.execution = {"started_at": started_at, "completed_at": None}
                 provider, customer = store.account("provider"), store.account("customer")
-                admin = BookingAccount(account_type="admin", account_id=uuid4())
                 with completion_fixture(store), patch.object(service, "booking_transaction", store.transaction):
                     await completion.request_completion(store.booking_id, provider)
                     original, = store.otps.values()
@@ -777,7 +776,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 store = Store("in_progress")
                 store.clock = APPOINTMENT
                 provider, customer = store.account("provider"), store.account("customer")
-                admin = BookingAccount(account_type="admin", account_id=uuid4())
                 with completion_fixture(store):
                     await completion.request_completion(store.booking_id, provider)
                     row, = store.otps.values()

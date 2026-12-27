@@ -3,6 +3,7 @@ import { getProviderProfile } from "../services/marketplaceService.js";
 import { Outlet, matchRoutes, useLocation } from "react-router-dom";
 import DashboardHeader from "../components/dashboard/DashboardHeader.jsx";
 import Sidebar from "../components/dashboard/Sidebar.jsx";
+import Footer from "../components/common/Footer.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { landingPaths } from "../routes/landingPath.js";
 import { useDashboardSidebar } from "../hooks/useDashboardSidebar.js";
@@ -61,9 +62,10 @@ export function PortalLayout({ role, title, profile, logout, children }) {
         <button type="button" className="dashboard-layout__backdrop" aria-label="Close sidebar"
           tabIndex={-1} onClick={closeSidebar} />
       )}
-      <main className="dashboard-layout__main" inert={isOverlayOpen}>
-        {children}
-      </main>
+      <div className="dashboard-layout__main" inert={isOverlayOpen}>
+        <main>{children}</main>
+        <Footer />
+      </div>
     </div>
   );
 }
