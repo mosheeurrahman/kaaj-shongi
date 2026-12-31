@@ -61,3 +61,16 @@ export function useBookingRequest(load, { keepData = false, refreshIntervalMs = 
     retry,
   };
 }
+
+// Both detail pages refresh disputes on focus. OTP details are relevant only during verification.
+export function useBookingFocusRefresh(enabled, awaitingOtp, refreshCompletion, refreshDisputes) {
+  useEffect(() => {
+    if (!enabled) return;
+    function refreshOnFocus() {
+      if (awaitingOtp) refreshCompletion();
+      refreshDisputes();
+    }
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, [enabled, awaitingOtp, refreshCompletion, refreshDisputes]);
+}

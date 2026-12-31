@@ -72,7 +72,7 @@ export default function ProviderBookingsPage() {
       <h1>Booking management</h1>
       <BookingActionNotice notice={notice} />
       <BookingSummaryCards request={summary} />
-      <ProviderDailySchedule date={scheduleDate} request={schedule} search={searchParams.toString()}
+      <ProviderDailySchedule key={scheduleDate} date={scheduleDate} request={schedule} search={searchParams.toString()}
         onDateChange={(value) => setSearchParams(listingParams(status, page, value), { preventScrollReset: true })} />
 
       <section className="booking-management__panel" aria-labelledby="bookings-heading">

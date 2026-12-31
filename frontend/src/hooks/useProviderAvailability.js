@@ -17,7 +17,7 @@ export function useProviderAvailability({ providerId, initialDate, initialSlots,
     window.addEventListener("focus", retry);
     return () => window.removeEventListener("focus", retry);
   }, [retry]);
-  const selectable = request.data?.is_date_available && !request.data.is_holiday
+  const selectable = request.data?.is_date_available
     ? request.data.slots.filter((slot) => slot.is_available && slot.status === "free").map((slot) => slot.slot_number)
     : [];
   const selectedSlots = chosenSlots.filter((slot) => selectable.includes(slot));

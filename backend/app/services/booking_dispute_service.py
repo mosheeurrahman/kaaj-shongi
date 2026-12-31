@@ -15,6 +15,7 @@ from app.database import AsyncSessionLocal
 from app.services.booking_request_service import (
     booking_transaction, completion_dispute_state, completion_dispute_error, require_provider,
 )
+from app.services.payment_service import PARTIAL_REFUND_LIMIT_SQL
 from app.services.refund_service import verified_payment_intent
 from app.services.settlement_service import finalize_settlement
 from app.services.scheduling_service import clock, lock_booking, lock_booking_row, require_booking_access
@@ -339,9 +340,8 @@ async def _admin_dispute_location(connection, dispute_id: UUID):
 
 async def _read_admin_dispute(connection, dispute_id):
     # Read the settlement and its refund from the same database snapshot.
-    result = await connection.execute(text("""
-        SELECT d.*, p.total_amount_poisha, p.service_subtotal_poisha -
-            round(p.service_subtotal_poisha::numeric*p.commission_bps/10000)::bigint AS partial_limit_poisha,
+    result = await connection.execute(text(f"""
+        SELECT d.*, p.total_amount_poisha, {PARTIAL_REFUND_LIMIT_SQL} AS partial_limit_poisha,
             r.id AS refund_request_id, r.status AS refund_status, r.amount_poisha AS refund_amount_poisha
         FROM public.booking_disputes d
         LEFT JOIN payments p ON p.id=d.payment_id

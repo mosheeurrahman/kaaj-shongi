@@ -1,4 +1,3 @@
-from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -6,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import refund_service, stripe_refund_service
+from app.services.payment_service import PARTIAL_REFUND_LIMIT_SQL, stripe_retry_window_closed
 from app.services.provider_earnings_service import record_refund
 from app.services.stripe_checkout_service import sandbox_key
 from app.services.settlement_service import finalize_settlement
@@ -37,16 +37,24 @@ async def reserve_refund(db: AsyncSession, request):
     if not payment_intent:
         raise HTTPException(409, "This booking has no verified Stripe payment to refund.")
 
-    allowed = await db.scalar(text("""
-        SELECT CASE WHEN d.resolution='partial_refund' THEN :amount < p.total_amount_poisha
-                   AND :amount <= p.service_subtotal_poisha-round(p.service_subtotal_poisha::numeric*p.commission_bps/10000)
-               ELSE :amount=p.total_amount_poisha END
-        FROM payments p JOIN refund_requests r ON r.payment_id=p.id
-        LEFT JOIN booking_disputes d ON d.dispute_id=r.dispute_id
-        WHERE r.id=:id AND (r.dispute_id IS NULL OR (d.status='refund_pending'
-            AND d.resolution IN ('partial_refund','full_refund')))
-          AND NOT EXISTS (SELECT FROM transactions t WHERE t.payment_id=p.id AND t.kind='refund'
-              AND (t.status='succeeded' OR (t.status='pending' AND t.refund_request_id<>r.id)))
+    allowed = await db.scalar(text(f"""
+        SELECT CASE
+            WHEN d.resolution = 'partial_refund'
+                THEN :amount < p.total_amount_poisha AND :amount <= {PARTIAL_REFUND_LIMIT_SQL}
+            ELSE :amount = p.total_amount_poisha
+        END
+        FROM payments p
+        JOIN refund_requests r ON r.payment_id = p.id
+        LEFT JOIN booking_disputes d ON d.dispute_id = r.dispute_id
+        WHERE r.id = :id
+          AND (r.dispute_id IS NULL OR (
+              d.status = 'refund_pending' AND d.resolution IN ('partial_refund', 'full_refund')
+          ))
+          AND NOT EXISTS (
+              SELECT FROM transactions t
+              WHERE t.payment_id = p.id AND t.kind = 'refund'
+                AND (t.status = 'succeeded' OR (t.status = 'pending' AND t.refund_request_id <> r.id))
+          )
     """), {"id": request_id, "amount": request["amount_poisha"]})
     if not allowed:
         raise HTTPException(409, "Refund conflicts with the saved payment or settlement.")
@@ -58,9 +66,7 @@ async def reserve_refund(db: AsyncSession, request):
         if attempt_id is None:
             raise HTTPException(409, "This refund is awaiting reconciliation.")
         attempt = await load_attempt(db, request["booking_id"], attempt_id)
-        if not attempt["stripe_refund_id"] and (
-            datetime.now(timezone.utc) - attempt["created_at"] >= timedelta(hours=23, minutes=59)
-        ):
+        if not attempt["stripe_refund_id"] and stripe_retry_window_closed(attempt["created_at"]):
             raise HTTPException(409, "Check the refund in Stripe before retrying this attempt.")
         return attempt
 

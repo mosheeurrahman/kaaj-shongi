@@ -11,6 +11,7 @@ def money(value: Decimal) -> Decimal:
 
 
 def pricing(base_subtotal: Decimal, slot_count: int, *, platform_fee=None, tax_amount=None) -> dict:
+    """Charge services and tax per slot, with one platform fee based on a single slot."""
     subtotal = money(base_subtotal * slot_count)
     platform_fee = money(base_subtotal * PLATFORM_RATE) if platform_fee is None else platform_fee
     tax_amount = money(subtotal * TAX_RATE) if tax_amount is None else tax_amount

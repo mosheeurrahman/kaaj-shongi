@@ -174,6 +174,7 @@ def otp_resend_wait(otp: RowMapping, now: datetime) -> OtpResult | None:
 
 
 def _next_otp_counts(otp: RowMapping, now: datetime) -> tuple[int, int, int]:
+    """An expired block clears all counters. A new resend window preserves wrong attempts."""
     if otp["blocked_until"] is not None and now >= otp["blocked_until"]:
         return 1, 0, 0
     if now - otp["created_at"] >= timedelta(seconds=OTP_COUNT_WINDOW_SECONDS):

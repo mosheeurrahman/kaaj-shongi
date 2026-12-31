@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from threading import Event
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import httpx
@@ -32,7 +32,7 @@ with patch.dict(os.environ, {
     from app.core.security import create_access_token
     from app.database import get_db
     from app.routes.booking_request_routes import router
-    from app.schemas.booking_dispute_schema import ResolveBookingDispute, SubmitBookingDispute
+    from app.schemas.booking_dispute_schema import ResolveBookingDispute
     from app.schemas.booking_request_schema import BookingAccount
     from app.schemas.booking_schema import CreateBookingRequest, UpdateBookingRequest
     from app.services import booking_progress_stream as stream
@@ -41,6 +41,7 @@ with patch.dict(os.environ, {
     from app.services import booking_request_service as service
     from app.services import booking_service as booking_writer
     from app.services import calendar_sync_service as calendar
+    from app.services import chat_service as chat
     from app.services import otp_service as otp
     from app.services import payment_service
     from app.services import scheduling_service as scheduling
@@ -316,7 +317,7 @@ class Connection:
             return Result((self.store.clock, self.store.clock.replace(tzinfo=None) + timedelta(hours=6)))
         if "SELECT customer_id, provider_id FROM bookings" in sql or "FROM bookings AS b WHERE b.booking_id = :booking_id FOR UPDATE" in sql:
             return Result(self.booking) if params["booking_id"] == self.store.booking_id else Result()
-        if "SELECT DISTINCT selected.slot" in sql:
+        if "SELECT selected.slot" in sql:
             return Result()
         if "public.booking_disputes" in sql and "jsonb_array_elements(d.history)" not in sql:
             return self.dispute_query(sql, params)
@@ -507,6 +508,46 @@ class Connection:
                        "schedule_revision": len(self.store.schedule), "activities": [entry for *_, entry in sorted(activities)]})
 
 
+class ChatMessageTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.user = {"role": "customer", "user_id": uuid4()}
+        self.room = uuid4()
+        self.db = AsyncMock()
+        self.bucket = AsyncMock()
+        self.storage = MagicMock()
+        self.storage.storage.from_.return_value = self.bucket
+        self.broadcast = self.enterContext(patch.object(chat.chat_manager, "broadcast_to_room"))
+        self.access = self.enterContext(patch.object(chat, "_fetch_conversation_row",
+                                                     return_value={"booking_status": "accepted"}))
+
+    async def test_text_commit_precedes_broadcast(self):
+        row = MagicMock()
+        row.mappings.return_value.one.return_value = {"conversation_id": self.room, "body": "Hello"}
+        self.db.execute.return_value = row
+
+        def check_commit(*args):
+            self.db.commit.assert_awaited_once()
+
+        self.broadcast.side_effect = check_commit
+        message = await chat.send_text_message(self.room, self.user, " Hello ", self.db)
+        self.assertEqual(message["attachments"], [])
+        self.broadcast.assert_awaited_once_with(str(self.room), {"type": "message", "data": message})
+
+    async def test_closed_chat_and_failed_attachment_write(self):
+        file = SimpleNamespace(read=AsyncMock(return_value=bytes.fromhex("ffd8ff")), content_type="image/jpeg")
+        self.access.return_value = {"booking_status": "completed"}
+        with self.assertRaises(HTTPException) as denied:
+            await chat.send_attachment_message(self.room, self.user, "", [file], self.db, self.storage)
+        self.assertEqual(denied.exception.status_code, 409)
+        file.read.assert_not_awaited()
+        self.access.return_value = {"booking_status": "accepted"}
+        self.db.execute.side_effect = RuntimeError("write failed")
+        with self.assertRaises(RuntimeError):
+            await chat.send_attachment_message(self.room, self.user, "", [file], self.db, self.storage)
+        self.bucket.remove.assert_awaited_once_with([self.bucket.upload.await_args.args[0]])
+        self.broadcast.assert_not_awaited()
+
+
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.store = Store()
@@ -686,7 +727,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 started_at = APPOINTMENT - timedelta(minutes=10)
                 store.execution = {"started_at": started_at, "completed_at": None}
                 provider, customer = store.account("provider"), store.account("customer")
-                admin = BookingAccount(account_type="admin", account_id=uuid4())
                 with completion_fixture(store), patch.object(service, "booking_transaction", store.transaction):
                     await completion.request_completion(store.booking_id, provider)
                     original, = store.otps.values()
@@ -736,7 +776,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 store = Store("in_progress")
                 store.clock = APPOINTMENT
                 provider, customer = store.account("provider"), store.account("customer")
-                admin = BookingAccount(account_type="admin", account_id=uuid4())
                 with completion_fixture(store):
                     await completion.request_completion(store.booking_id, provider)
                     row, = store.otps.values()
@@ -864,7 +903,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(f"'{status}'", scheduling.SLOT_RESERVING_STATUS_SQL)
                 booking = {**self.store.booking, "status": status}
                 slots = {slot["slot_number"]: slot["status"] for slot, _ in scheduling.daily_slots(
-                    APPOINTMENT.date(), {1: booking, 2: booking},
+                    APPOINTMENT.date(), {1: booking, 2: booking}, datetime(2030, 1, 7, 9),
                 )}
                 self.assertEqual(slots, {1: "occupied", 2: "occupied", 3: "free", 4: "free"})
                 self.assertIsNotNone(scheduling.cancellation_restriction(status, timedelta(days=1)))

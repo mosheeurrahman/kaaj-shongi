@@ -62,6 +62,7 @@ def _date_conditions(column: str, filters: EarningsFilters) -> str:
 
 
 def _job_rows(filters: EarningsFilters) -> str:
+    # Disputed payments become earnings at settlement, which can fall in a later reporting period.
     recognized = "(CASE WHEN e.settlement_dispute_id IS NULL THEN e.paid_at ELSE e.completed_at END)"
     deduction = "COALESCE(r.deduction_poisha,0)"
     amounts = "e"

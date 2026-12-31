@@ -13,7 +13,7 @@ import CustomerBookingCompletion from "../../components/bookings/CustomerBooking
 import CustomerBookingDisputes from "../../components/bookings/CustomerBookingDisputes.jsx";
 import CustomerBookingPayment from "../../components/bookings/CustomerBookingPayment.jsx";
 import CustomerRescheduleModal from "../../components/bookings/CustomerRescheduleModal.jsx";
-import { useBookingRequest } from "../../hooks/useBookingRequest.js";
+import { useBookingFocusRefresh, useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { useBookingProgress } from "../../hooks/useBookingProgress.js";
 import { useAuth } from "../../hooks/useAuth.js";
 import { bookingPaths, getCheckoutReturnState } from "../../routes/bookingPaths.js";
@@ -96,15 +96,7 @@ function CustomerBookingDetails({ bookingId, progress }) {
 
   const refreshCompletion = completion.retry;
   const refreshDisputes = disputes.retry;
-  useEffect(() => {
-    if (!canReadBooking || relatedAccessError) return;
-    function refreshOnFocus() {
-      if (awaitingOtp) refreshCompletion();
-      refreshDisputes();
-    }
-    window.addEventListener("focus", refreshOnFocus);
-    return () => window.removeEventListener("focus", refreshOnFocus);
-  }, [canReadBooking, relatedAccessError, awaitingOtp, refreshCompletion, refreshDisputes]);
+  useBookingFocusRefresh(canReadBooking && !relatedAccessError, awaitingOtp, refreshCompletion, refreshDisputes);
 
   const denyAccess = useCallback((cause) => {
     setDetails(null);

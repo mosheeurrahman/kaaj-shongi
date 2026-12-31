@@ -9,7 +9,6 @@ SLOTS = {
 }
 APPOINTMENT_TIMEZONE = "Asia/Dhaka"
 MAX_ADVANCE_DAYS = 30
-WEEKLY_HOLIDAY = 4
 MINIMUM_NOTICE_MINUTES = 120
 ACTIVE_BOOKING_STATUSES = ("pending", "accepted")
 SLOT_RESERVING_STATUSES = ("pending", "accepted", "on_the_way", "in_progress", "awaiting_otp", "completed")

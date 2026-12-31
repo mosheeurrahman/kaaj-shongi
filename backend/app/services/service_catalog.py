@@ -32,47 +32,15 @@ async def create_service(
     try:
         await require_active_category(db, data.category_id)
 
-        result = await db.execute(
-            text("""
-                INSERT INTO services (
-                    provider_id,
-                    category_id,
-                    service_name,
-                    description,
-                    price,
-                    included_details,
-                    excluded_details
-                )
-                VALUES (
-                    :provider_id,
-                    :category_id,
-                    :service_name,
-                    :description,
-                    :price,
-                    :included_details,
-                    :excluded_details
-                )
-                RETURNING
-                    service_id,
-                    provider_id,
-                    category_id,
-                    service_name,
-                    description,
-                    price,
-                    included_details,
-                    excluded_details,
-                    active
-            """),
-            {
-                "provider_id": provider_id,
-                "category_id": str(data.category_id),
-                "service_name": data.service_name,
-                "description": data.description,
-                "price": data.price,
-                "included_details": data.included_details,
-                "excluded_details": data.excluded_details,
-            },
-        )
+        result = await db.execute(text("""
+            INSERT INTO services (
+                provider_id, category_id, service_name, description, price, included_details, excluded_details
+            ) VALUES (
+                :provider_id, :category_id, :service_name, :description, :price, :included_details, :excluded_details
+            )
+            RETURNING service_id, provider_id, category_id, service_name, description, price,
+                      included_details, excluded_details, active
+        """), {**data.model_dump(), "provider_id": provider_id})
 
         service = result.mappings().one()
 
@@ -111,6 +79,30 @@ async def list_services(
     return [dict(service) for service in services]
 
 
+async def require_owned_service(db: AsyncSession, service_id: UUID, provider_id: UUID, *, active_only=False):
+    """Hide other providers' services using the same response as a missing service."""
+    active = "AND active = TRUE" if active_only else ""
+    found = await db.scalar(text(f"""
+        SELECT service_id FROM services
+        WHERE service_id = :service_id AND provider_id = :provider_id {active}
+    """), {"service_id": str(service_id), "provider_id": provider_id})
+    if found is None:
+        raise HTTPException(404, "Service not found.")
+
+
+def _service_changes(data: ServiceUpdate) -> dict:
+    """Allow only editable SQL columns, distinguishing omitted fields from explicit nulls."""
+    required = ("category_id", "service_name", "price", "active")
+    allowed = {*required, "description", "included_details", "excluded_details"}
+    changes = data.model_dump(exclude_unset=True, include=allowed)
+    if not changes:
+        raise HTTPException(400, "No fields provided for update.")
+    for field in required:
+        if field in changes and changes[field] is None:
+            raise HTTPException(422, f"{field} cannot be null.")
+    return changes
+
+
 async def update_service(
     service_id: UUID,
     data: ServiceUpdate,
@@ -125,93 +117,24 @@ async def update_service(
 
     provider_id = current_user["user_id"]
 
-    update_data = data.model_dump(exclude_unset=True)
-
-    if not update_data:
-        raise HTTPException(
-            status_code=400,
-            detail="No fields provided for update.",
-        )
-
-    required_fields = ("category_id", "service_name", "price", "active")
-
-    for field in required_fields:
-        if field in update_data and update_data[field] is None:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{field} cannot be null.",
-            )
-
+    changes = _service_changes(data)
+    owner = {"service_id": str(service_id), "provider_id": provider_id}
     try:
-        result = await db.execute(
-            text("""
-                SELECT service_id
-                FROM services
-                WHERE service_id = :service_id
-                  AND provider_id = :provider_id
-            """),
-            {
-                "service_id": str(service_id),
-                "provider_id": provider_id,
-            },
-        )
+        if "category_id" in changes:
+            # Check ownership before exposing whether the requested category exists.
+            await require_owned_service(db, service_id, provider_id)
+            await require_active_category(db, changes["category_id"])
 
-        if result.scalar_one_or_none() is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Service not found.",
-            )
-
-        if "category_id" in update_data:
-            await require_active_category(db, update_data["category_id"])
-
-        # Build the SQL update using only allowed column names.
-        allowed_fields = {
-            "category_id",
-            "service_name",
-            "description",
-            "price",
-            "included_details",
-            "excluded_details",
-            "active",
-        }
-
-        update_data = {
-            key: value
-            for key, value in update_data.items()
-            if key in allowed_fields
-        }
-
-        set_clause = ", ".join(
-            f"{key} = :{key}" for key in update_data
-        )
-
-        update_data["service_id"] = str(service_id)
-
-        updated_result = await db.execute(
-            text(f"""
-                UPDATE services
-                SET {set_clause}
-                WHERE service_id = :service_id
-                  AND provider_id = :provider_id
-                RETURNING
-                    service_id,
-                    provider_id,
-                    category_id,
-                    service_name,
-                    description,
-                    price,
-                    included_details,
-                    excluded_details,
-                    active
-            """),
-            {
-                **update_data,
-                "provider_id": provider_id,
-            },
-        )
-
-        updated_service = updated_result.mappings().one()
+        assignments = ", ".join(f"{column} = :{column}" for column in changes)
+        result = await db.execute(text(f"""
+            UPDATE services SET {assignments}
+            WHERE service_id = :service_id AND provider_id = :provider_id
+            RETURNING service_id, provider_id, category_id, service_name, description, price,
+                      included_details, excluded_details, active
+        """), {**changes, **owner})
+        updated_service = result.mappings().one_or_none()
+        if updated_service is None:
+            raise HTTPException(404, "Service not found.")
 
         await db.commit()
 
@@ -236,25 +159,7 @@ async def delete_service(
     provider_id = current_user["user_id"]
 
     try:
-        service_result = await db.execute(
-            text("""
-                SELECT service_id
-                FROM services
-                WHERE service_id = :service_id
-                  AND provider_id = :provider_id
-                  AND active = TRUE
-            """),
-            {
-                "service_id": str(service_id),
-                "provider_id": provider_id,
-            },
-        )
-
-        if service_result.scalar_one_or_none() is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Service not found.",
-            )
+        await require_owned_service(db, service_id, provider_id, active_only=True)
 
         booking_result = await db.execute(
             text("""

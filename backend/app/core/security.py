@@ -5,8 +5,9 @@ from typing import Literal
 
 import jwt
 from anyio import CapacityLimiter, to_thread
-from app.config import settings
 from pwdlib import PasswordHash
+
+from app.config import settings
 
 
 password_hash = PasswordHash.recommended()
@@ -35,6 +36,16 @@ def verify_password(
 ) -> bool:
     return password_hash.verify(plain_password, hashed_password)
 
+
+def sign_claims(payload: dict) -> str:
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+
+
+def decode_signed_claims(token: str) -> dict:
+    """Verify signature and expiry. Callers must also check token type or purpose."""
+    return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+
+
 def create_access_token(
     user_id: str,
     role: str,
@@ -57,19 +68,8 @@ def create_access_token(
     if role == "customer" and customer_name:
         payload["name"] = customer_name
 
-    return jwt.encode(
-        payload,
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
-    )
+    return sign_claims(payload)
 
-
-def decode_access_token(token: str) -> dict:
-    return jwt.decode(
-        token,
-        settings.jwt_secret_key,
-        algorithms=[settings.jwt_algorithm],
-    )
 
 def create_booking_quote_token(
     claims: dict,
@@ -85,21 +85,7 @@ def create_booking_quote_token(
         "exp": expires_at,
     }
 
-    token = jwt.encode(
-        payload,
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
-    )
-
-    return token, expires_at
-
-
-def decode_booking_quote_token(token: str) -> dict:
-    return jwt.decode(
-        token,
-        settings.jwt_secret_key,
-        algorithms=[settings.jwt_algorithm],
-    )
+    return sign_claims(payload), expires_at
 
 
 def create_refresh_token() -> str:

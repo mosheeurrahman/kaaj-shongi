@@ -33,6 +33,7 @@ logging.getLogger("uvicorn.access").addFilter(_hide_search_queries)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Share the storage client and let the worker finish its current claim on shutdown."""
     async with httpx.AsyncClient(timeout=60.0) as http_client:
         app.state.supabase = await create_supabase_client(http_client)
         stop = asyncio.Event()

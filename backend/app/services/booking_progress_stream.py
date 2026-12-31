@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 
 from app.config import settings
-from app.core.dependencies import receive_access_token, verify_access_session
+from app.core.dependencies import receive_socket_credentials, verify_access_session
 from app.database import AsyncSessionLocal
 from app.schemas.booking_request_schema import BookingAccount, BookingProgressSnapshot
 from app.services.booking_request_service import get_booking_progress
@@ -23,10 +23,8 @@ async def stream_booking_progress(websocket: WebSocket, booking_id: UUID) -> Non
 
     await websocket.accept()
     try:
-        try:
-            token = await receive_access_token(websocket)
-        except (TimeoutError, ValueError, RecursionError):
-            await websocket.close(code=1008)
+        token = await receive_socket_credentials(websocket)
+        if token is None:
             return
 
         previous = None

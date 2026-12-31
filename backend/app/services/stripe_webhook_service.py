@@ -68,6 +68,18 @@ async def claim_event(db, event):
     """), {"event_id": event["id"], "event_type": event["type"]})
 
 
+async def _process_subscription_event(db, event, payment_object):
+    """Apply the payment once and notify the provider only after the transaction commits."""
+    validate_sandbox_event(event)
+    async with db.begin():
+        if not await claim_event(db, event):
+            return {"status": "duplicate"}
+        notification = await subscription_service.apply_event(db, event, payment_object)
+    if notification:
+        await subscription_service.notify_paid(*notification)
+    return {"status": "processed"}
+
+
 async def process_webhook(db: AsyncSession, event: dict) -> dict[str, str]:
     event_type = event.get("type")
     if not isinstance(event_type, str) or event_type not in CHECKOUT_EVENTS | REFUND_EVENTS:
@@ -81,14 +93,7 @@ async def process_webhook(db: AsyncSession, event: dict) -> dict[str, str]:
     if not isinstance(metadata, dict):
         return {"status": "ignored"}
     if event_type in CHECKOUT_EVENTS and metadata.get("checkout_purpose") == stripe_checkout_service.SUBSCRIPTION_PURPOSE:
-        validate_sandbox_event(event)
-        async with db.begin():
-            if not await claim_event(db, event):
-                return {"status": "duplicate"}
-            notification = await subscription_service.apply_event(db, event, payment_object)
-        if notification:
-            await subscription_service.notify_paid(*notification)
-        return {"status": "processed"}
+        return await _process_subscription_event(db, event, payment_object)
     if "booking_id" not in metadata or "transaction_id" not in metadata:
         return {"status": "ignored"}
 

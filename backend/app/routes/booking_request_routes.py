@@ -36,7 +36,7 @@ from app.schemas.booking_request_schema import (
     UpdateServiceProgressRequest,
     VerifyBookingOtpRequest,
 )
-from app.schemas.booking_schedule_schema import CalendarDate, ProviderSchedule
+from app.schemas.booking_schedule_schema import CalendarDate, ProviderSchedule, SlotAvailabilityUpdate
 
 router = APIRouter(
     prefix="/api/booking-requests",
@@ -131,6 +131,15 @@ async def get_provider_schedule(
     db: AsyncSession = Depends(get_db),
 ):
     return await scheduling_controller.provider_schedule(db, account, day)
+
+
+@router.put("/schedule/slots", status_code=204, summary="Change availability for one future provider slot")
+async def update_schedule_slot(
+    change: SlotAvailabilityUpdate,
+    account: AuthenticatedAccount,
+    db: AsyncSession = Depends(get_db),
+):
+    await scheduling_controller.update_schedule_slot(db, account, change)
 
 
 @router.get(

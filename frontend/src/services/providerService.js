@@ -10,12 +10,12 @@ export function uploadProfilePicture(formData) {
   return postForm("/api/provider/profile/me/picture", formData, authenticated);
 }
 
-export function getProviderDashboard() {
-  return getJson("/api/provider/services/dashboard", authenticated);
+export function getProviderDashboard(signal) {
+  return getJson("/api/provider/services/dashboard", { ...authenticated, signal });
 }
 
-export function getProviderService(serviceId) {
-  return getJson(`/api/provider/services/${serviceId}`, authenticated);
+export function getProviderService(serviceId, signal) {
+  return getJson(`/api/provider/services/${serviceId}`, { ...authenticated, signal });
 }
 
 function servicePayload(form) {

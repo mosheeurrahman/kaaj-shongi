@@ -11,6 +11,7 @@ class BookingEstimateRequest(BaseModel):
 
 class BookingQuoteRequest(BaseModel):
     service_ids: list[UUID] = Field(min_length=1)
+    appointment_date: CalendarDate | None = None
     slot_numbers: SlotNumbers | None = None
 
 

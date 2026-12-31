@@ -20,6 +20,7 @@ export default function AuthLayout({ role, onRoleChange, pending, signup = false
       </div>
 
       <section className="member-auth__panel" aria-labelledby="auth-title">
+        {!signup && <Link className="member-auth__about" to="/about">About Us</Link>}
         <div className={signup ? "member-auth__content member-auth__content--signup" : "member-auth__content"}>
           <img className="member-auth__logo" src="/KaajShongi_logo.png" alt="KaajShongi" width="1448" height="1086" />
           <h1 id="auth-title">{signup ? "Create your account" : "Welcome back"}</h1>

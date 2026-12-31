@@ -6,21 +6,12 @@ import { DisputeStatus } from "../../components/bookings/BookingStatus.jsx";
 import ServiceAttachmentCarousel from "../../components/bookings/ServiceAttachmentCarousel.jsx";
 import { useBookingRequest } from "../../hooks/useBookingRequest.js";
 import { getAdminDispute, resolveAdminDispute, startAdminDisputeReview } from "../../services/adminService.js";
-import { disputeResolutionLabel, settlementOptions, disputeStatusLabel } from "../../utils/adminDisputes.js";
+import {
+  disputeActorLabels, disputeEventLabels, disputeResolutionLabel, settlementOptions, disputeStatusLabel, partialRefundPoisha,
+} from "../../utils/adminDisputes.js";
 import { formatBookingTime, formatPaymentAmount } from "../../utils/bookingFormatting.js";
 import "../../components/bookings/BookingActions.css";
 import "./AdminDisputeDetailsPage.css";
-
-const eventLabels = {
-  responded: "Provider responded",
-  submitted: "Dispute submitted",
-  images_added: "Supporting images added",
-  review_started: "Review started",
-  review_decided: "Decision recorded",
-  rework_started: "Additional work started",
-};
-
-const actorLabels = { admin: "Administrator", customer: "Customer", provider: "Provider" };
 
 function EvidenceGallery({ dispute, retry }) {
   return (
@@ -40,12 +31,12 @@ function DisputeHistory({ history }) {
           {history.map((entry, index) => (
             <li key={`${entry.at}:${entry.event}:${index}`}>
               <div>
-                <strong>{eventLabels[entry.event] ?? "Dispute updated"}</strong>
+                <strong>{disputeEventLabels[entry.event] ?? "Dispute updated"}</strong>
                 <time dateTime={entry.at}>{formatBookingTime(entry.at)}</time>
               </div>
               <p>
                 {[
-                  actorLabels[entry.actor_role],
+                  disputeActorLabels[entry.actor_role],
                   entry.resolution ? disputeResolutionLabel(entry.resolution) : entry.status && disputeStatusLabel(entry.status),
                   entry.attachment_count > 0 && `${entry.attachment_count} ${entry.attachment_count === 1 ? "image" : "images"}`,
                 ].filter(Boolean).join(" · ")}
@@ -156,10 +147,8 @@ function AdminDisputeDetails({ disputeId }) {
     setNotice(null);
     const amount = fields.get("amount");
     if (resolution === "partial_refund") {
-      const [whole, fraction = ""] = amount.split(".");
-      const poisha = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(poisha) || poisha <= 0
-          || poisha > dispute.partial_limit_poisha || poisha >= dispute.total_amount_poisha) {
+      const poisha = partialRefundPoisha(amount, dispute);
+      if (poisha === null) {
         setNotice({ error: true, message: "Enter a valid partial amount within the provider net." });
         return;
       }

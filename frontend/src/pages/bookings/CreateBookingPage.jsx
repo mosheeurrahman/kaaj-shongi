@@ -102,7 +102,7 @@ function BookingCreation({ provider }) {
     setQuoting(true);
     try {
       const ids = items.map((item) => item.service_id);
-      const price = await getBookingQuote(ids, slots);
+      const price = await getBookingQuote(ids, slots, details.appointment_date);
       if (!price?.quote_token || price.slot_count !== slots.length || isQuoteExpired(price.expires_at) ||
           price.provider_id !== provider.id || price.services?.length !== ids.length ||
           ids.some((id, index) => price.services[index]?.service_id !== id)) {
@@ -114,6 +114,9 @@ function BookingCreation({ provider }) {
         payload: { ...details, quote_token: price.quote_token },
       });
     } catch (error) {
+      if (error.status === 409 || error.status === 422) {
+        availability.refresh(error.detail?.unavailable_slots);
+      }
       setQuoteError(error.message || "Could not retrieve the price. Please try again.");
     } finally {
       requesting.current = false;
@@ -177,7 +180,7 @@ function BookingCreation({ provider }) {
         submission.current = null;
       }
       const unavailable = error.detail?.unavailable_slots;
-      if (error.status === 409 && Array.isArray(unavailable)) {
+      if ((error.status === 409 && Array.isArray(unavailable)) || error.status === 422) {
         availability.refresh(unavailable);
         editDetails(`${error.message} Review the refreshed slots before confirming again.`);
       } else if ([400, 409].includes(error.status) && /quote|quotation|price|services are unavailable/i.test(error.message)) {

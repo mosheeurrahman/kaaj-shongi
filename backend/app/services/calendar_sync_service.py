@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.security import decode_signed_claims, sign_claims
 from app.core.booking_schedule import (
     ACTIVE_STATUS_SQL as SLOT_RESERVING_STATUS_SQL,
     APPOINTMENT_TIMEZONE,
@@ -95,7 +96,7 @@ def build_google_connect_url(account_type: str, account_id: str) -> str:
         )
 
     now = datetime.now(timezone.utc)
-    state_token = jwt.encode(
+    state_token = sign_claims(
         {
             "account_type": account_type,
             "account_id": str(account_id),
@@ -103,8 +104,6 @@ def build_google_connect_url(account_type: str, account_id: str) -> str:
             "iat": now,
             "exp": now + timedelta(minutes=10),
         },
-        settings.jwt_secret_key,
-        algorithm=settings.jwt_algorithm,
     )
 
     params = urlencode(
@@ -132,7 +131,7 @@ async def handle_google_callback(code: str | None, state: str | None, error: str
         return f"{calendar_url}?google=denied" if error else f"{calendar_url}?google=error"
 
     try:
-        payload = jwt.decode(state, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        payload = decode_signed_claims(state)
     except jwt.InvalidTokenError:
         return f"{calendar_url}?google=invalid_state"
 

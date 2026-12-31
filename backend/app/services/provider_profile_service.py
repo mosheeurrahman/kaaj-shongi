@@ -10,46 +10,37 @@ from app.core.image_uploads import PROVIDER_IMAGE_BUCKET, read_provider_image
 from app.schemas.provider_profile_schema import ProviderProfileUpdate
 
 
+EMAIL_TAKEN = "This email is already used by another provider."
+
+
+async def _check_profile_email(db: AsyncSession, provider_id, email: str) -> None:
+    result = await db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM providers
+            WHERE LOWER(email) = LOWER(:email) AND id != :provider_id
+        ) AS email_taken
+        FROM providers WHERE id = :provider_id
+    """), {"provider_id": provider_id, "email": email})
+    profile = result.mappings().one_or_none()
+    if profile is None:
+        raise HTTPException(404, "Provider account not found.")
+    if profile["email_taken"]:
+        raise HTTPException(409, EMAIL_TAKEN)
+
+
 async def update_provider_profile(
     db: AsyncSession,
     current_user: dict,
     data: ProviderProfileUpdate,
 ):
+    """Keep the existing pin when the validated edit omits all three location fields."""
     if current_user["role"] != "provider":
-        raise HTTPException(
-            status_code=403,
-            detail="Only providers can update their profiles.",
-        )
+        raise HTTPException(403, "Only providers can update their profiles.")
 
     provider_id = current_user["user_id"]
-
+    email = str(data.email)
     try:
-        result = await db.execute(
-            text("""
-                SELECT EXISTS (
-                    SELECT 1 FROM providers
-                    WHERE LOWER(email) = LOWER(:email) AND id != :provider_id
-                ) AS email_taken
-                FROM providers
-                WHERE id = :provider_id
-            """),
-            {"provider_id": provider_id, "email": str(data.email)},
-        )
-
-        existing_profile = result.mappings().one_or_none()
-
-        if existing_profile is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Provider account not found.",
-            )
-
-        if existing_profile["email_taken"]:
-            raise HTTPException(
-                status_code=409,
-                detail="This email is already used by another provider.",
-            )
-
+        await _check_profile_email(db, provider_id, email)
         update_result = await db.execute(
             text("""
                 UPDATE providers
@@ -76,7 +67,7 @@ async def update_provider_profile(
             {
                 "provider_id": provider_id,
                 "name": data.name,
-                "email": str(data.email),
+                "email": email,
                 "phone_no": data.phone_no,
                 "address": data.address,
                 "bio": data.bio,
@@ -99,7 +90,7 @@ async def update_provider_profile(
         await db.rollback()
         raise HTTPException(
             status_code=409,
-            detail="This email is already used by another provider.",
+            detail=EMAIL_TAKEN,
         )
 
 

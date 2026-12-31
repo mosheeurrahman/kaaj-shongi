@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool, model_validator
 
 from app.core.booking_schedule import SLOTS
 
@@ -59,11 +59,20 @@ class ScheduleChange(BaseModel):
     changed_at: datetime
 
 
+class SlotAvailabilityUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    appointment_date: CalendarDate
+    slot_number: SlotNumber
+    is_available: StrictBool
+
+
 class DailySlot(BaseModel):
     slot_number: int
     start_time: str
     end_time: str
-    status: Literal["free", "pending", "occupied"]
+    status: Literal["free", "pending", "occupied", "blocked"]
+    is_elapsed: bool
 
 
 class AvailabilitySlot(DailySlot):
@@ -72,6 +81,7 @@ class AvailabilitySlot(DailySlot):
 
 
 class ProviderScheduleSlot(DailySlot):
+    can_change: bool
     customer_name: str | None
     booking_id: UUID | None
 

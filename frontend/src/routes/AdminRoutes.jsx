@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 import { getLandingPath } from "./landingPath.js";
 import AdminLayout from "../layouts/AdminLayout.jsx";
+import Footer from "../components/common/Footer.jsx";
 import NotFoundPage from "../pages/NotFoundPage.jsx";
 import AdminDashboardPage from "../pages/admin/AdminDashboardPage.jsx";
 import AdminDisputeDetailsPage from "../pages/admin/AdminDisputeDetailsPage.jsx";
@@ -23,7 +24,7 @@ export default function AdminRoutes() {
   return (
     <Routes>
       <Route index element={<AdminGate mode="index" />} />
-      <Route path="login" element={<AdminGate mode="login" />} />
+      <Route path="login" element={<><AdminGate mode="login" /><Footer /></>} />
       <Route element={<AdminGate />}>
         <Route element={<AdminLayout />}>
           <Route path="dashboard" element={<AdminDashboardPage />} />

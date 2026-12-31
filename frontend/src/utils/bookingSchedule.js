@@ -33,6 +33,16 @@ export function bookingDateRange(now) {
   return { first: date, last: last.toISOString().slice(0, 10) };
 }
 
+export function nextScheduleRefresh(date, slots, now = new Date()) {
+  const local = dhakaClock(now);
+  if (date < local.date) return null;
+  const [hour, minute] = local.time.split(":").map(Number);
+  const next = date === local.date && slots.find((slot) => !slot.is_elapsed && slot.start_time > local.time);
+  const [nextHour, nextMinute] = next ? next.start_time.split(":").map(Number) : [24, 0];
+  const minutes = (nextHour - hour) * 60 + nextMinute - minute;
+  return minutes * 60000 - now.getSeconds() * 1000 - now.getMilliseconds() + 100;
+}
+
 export function formatAppointmentDate(value) {
   return isCalendarDate(value) ? calendarLabel.format(new Date(`${value}T00:00:00Z`)) : "Date unavailable";
 }

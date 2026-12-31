@@ -15,3 +15,9 @@ async def provider_schedule(db, account, day):
     if account.account_type != "provider":
         raise HTTPException(403, "Only providers can view their daily schedule.")
     return await scheduling_service.provider_schedule(db, account.account_id, day)
+
+
+async def update_schedule_slot(db, account, change):
+    if account.account_type != "provider":
+        raise HTTPException(403, "Only providers can change their availability.")
+    await scheduling_service.update_schedule_slot(db, account.account_id, change)

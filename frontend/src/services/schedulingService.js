@@ -1,4 +1,4 @@
-import { getJson, patchJson, postForm, postJson } from "./api.js";
+import { getJson, patchJson, postForm, postJson, putJson } from "./api.js";
 
 const bookingsPath = "/api/bookings";
 
@@ -19,8 +19,14 @@ export function getProviderDailySchedule(date, signal) {
   return getJson(`/api/booking-requests/schedule?${params}`, { authenticated: true, signal });
 }
 
-export function getBookingQuote(serviceIds, slots, signal) {
-  const body = { service_ids: serviceIds };
+export function setSlotAvailability(date, slotNumber, isAvailable) {
+  return putJson("/api/booking-requests/schedule/slots", {
+    appointment_date: date, slot_number: slotNumber, is_available: isAvailable,
+  }, { authenticated: true });
+}
+
+export function getBookingQuote(serviceIds, slots, date, signal) {
+  const body = { service_ids: serviceIds, appointment_date: date };
   if (slots.length) body.slot_numbers = slots;
   return postJson(`${bookingsPath}/quote`, body, { authenticated: true, signal });
 }

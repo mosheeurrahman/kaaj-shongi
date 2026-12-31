@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.image_uploads import PROVIDER_IMAGE_BUCKET, read_provider_image
+from app.services.service_catalog import require_owned_service
 
 
 MAX_IMAGES = 5
@@ -75,25 +76,7 @@ async def add_portfolio(
     uploaded_paths = []
 
     try:
-        service_result = await db.execute(
-            text("""
-                SELECT service_id
-                FROM services
-                WHERE service_id = :service_id
-                  AND provider_id = :provider_id
-                  AND active = TRUE
-            """),
-            {
-                "service_id": str(service_id),
-                "provider_id": provider_id,
-            },
-        )
-
-        if service_result.scalar_one_or_none() is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Service not found.",
-            )
+        await require_owned_service(db, service_id, provider_id, active_only=True)
 
         saved_images = []
 

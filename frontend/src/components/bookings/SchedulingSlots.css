@@ -68,17 +68,17 @@
 }
 
 .schedule-slot--free {
-  background: var(--color-surface);
+  background: var(--color-white);
   color: var(--color-primary);
 }
 
 .schedule-slot--pending {
-  background: var(--color-booking-pending-background);
-  color: var(--color-booking-pending-text);
+  background: var(--color-highlight);
+  color: var(--color-brand-dark);
 }
 
 .schedule-slot--occupied {
-  background: var(--color-primary);
+  background: var(--color-brand-dark);
   color: var(--color-white);
 }
 
@@ -99,11 +99,50 @@
   cursor: not-allowed;
 }
 
-.schedule-slot--free:disabled {
+.schedule-slot--blocked {
+  background: var(--color-slot-blocked);
+  color: var(--color-text-primary);
+}
+
+.schedule-slot--elapsed {
   background: var(--color-surface-muted);
+  color: var(--color-text-booking-muted);
+  border-style: dashed;
+}
+
+.schedule-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  margin-block-start: auto;
+  padding: .45rem .5rem;
+  width: 100%;
+  min-height: 2.5rem;
+  background: var(--color-white);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-button);
+  color: var(--color-brand-dark);
+  font: inherit;
+  font-size: .825rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.schedule-action svg {
+  flex-shrink: 0;
+}
+
+.schedule-action:hover:not(:disabled) {
+  background: var(--color-highlight);
+}
+
+.schedule-action:disabled {
+  cursor: wait;
   color: var(--color-text-booking-muted);
 }
 
+.schedule-action:focus-visible,
 .schedule-date-input:focus-visible,
 .schedule-slot:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -145,6 +184,7 @@
   justify-content: start;
   height: 100%;
   min-block-size: 5.5rem;
+  overflow-wrap: anywhere;
 }
 
 .booking-slot-display {

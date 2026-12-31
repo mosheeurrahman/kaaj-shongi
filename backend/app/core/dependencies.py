@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.core.security import ADMIN_ROLES, MEMBER_ROLES, SESSION_OWNER_COLUMNS, AuthRole, decode_access_token
+from app.core.security import ADMIN_ROLES, MEMBER_ROLES, SESSION_OWNER_COLUMNS, AuthRole, decode_signed_claims
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -32,6 +32,15 @@ async def receive_access_token(websocket: WebSocket) -> str:
     if not isinstance(token, str) or not token:
         raise ValueError("Invalid access token.")
     return token
+
+
+async def receive_socket_credentials(websocket: WebSocket) -> str | None:
+    """Close malformed or timed-out handshakes. Each stream verifies the session separately."""
+    try:
+        return await receive_access_token(websocket)
+    except (TimeoutError, ValueError, RecursionError):
+        await websocket.close(code=1008)
+        return None
 
 
 async def auth_deadline():
@@ -82,7 +91,7 @@ async def get_current_admin(
 
 async def _verify_role_session(access_token: str, db: AsyncSession, roles: tuple[AuthRole, ...]) -> dict:
     try:
-        payload = decode_access_token(access_token)
+        payload = decode_signed_claims(access_token)
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Invalid or expired access token.", headers={"WWW-Authenticate": "Bearer"})
 
