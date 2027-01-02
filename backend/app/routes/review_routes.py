@@ -37,6 +37,7 @@ async def list_provider_reviews(
     return await controller.get_provider_reviews(provider_id, db)
 
 
+# -- review: Creates a new customer review for a completed booking
 @router.post("", response_model=ReviewItem, status_code=201)
 async def submit_review(
     data: CreateReviewRequest,
@@ -46,6 +47,7 @@ async def submit_review(
     return await controller.create_review(data.booking_id, data.rating, data.comment, current_user, db)
 
 
+# -- review: Updates an existing customer review
 @router.patch("/{review_id}", response_model=ReviewItem)
 async def edit_review(
     review_id: UUID,

@@ -13,6 +13,7 @@ class ReviewReplyItem(BaseModel):
     updated_at: datetime
 
 
+# -- review: Output item returned for each review
 class ReviewItem(BaseModel):
     review_id: UUID
     booking_id: UUID
@@ -59,6 +60,7 @@ class ProviderReviewsResponse(BaseModel):
     reviews: list[ReviewItem] = []
 
 
+# -- review: Input payload schemas for creating and updating reviews
 class CreateReviewRequest(BaseModel):
     booking_id: UUID
     rating: int = Field(ge=1, le=5)

@@ -345,3 +345,150 @@ Database suites write fixtures. Use a separately migrated disposable `kaaj_test`
 | [Pushpita Rahman](https://www.linkedin.com/in/pushpita-rahman-48b459294/) | Team member | [@Pushpitaaaa](https://github.com/Pushpitaaaa) |
 
 Moshe-Ur Rahman led the team and implemented booking requests and cancellations, conflict-free scheduling, OTP completion and disputes, and provider verification and subscriptions.
+
+---
+
+## Feature 4.4 Code Walkthrough (`recommended` — Full 7-Layer Steps)
+
+### 1. Page (`frontend/src/pages/reviews/ReviewsPage.jsx`)
+```jsx
+// emptyDraft (line 64)
+const emptyDraft = { rating: 5, comment: "", recommended: false };
+
+// PendingReviews form (above line 167: -- review button: New review form actions)
+<label className="rev-field__label">
+  <input
+    type="checkbox"
+    checked={Boolean(draft.recommended)}
+    onChange={(e) => updateDraft(booking.booking_id, { recommended: e.target.checked })}
+    disabled={isSaving}
+  />{" "}
+  Would recommend
+</label>
+
+// Inside handleSubmitReview
+const { rating, comment, recommended } = drafts[bookingId] || emptyDraft;
+await submitBookingReview(bookingId, rating, trimmed, Boolean(recommended));
+
+// Edit state (below line 203: -- review: Inline edit state)
+const [editRecommended, setEditRecommended] = useState(false);
+
+// Inside startEditReview(review)
+setEditRecommended(Boolean(review.recommended));
+
+// Inside handleSaveReviewEdit
+await updateCustomerReview(reviewId, editRating, trimmed, editRecommended);
+
+// Checkbox inside inline edit form (below textarea)
+<label className="rev-field__label">
+  <input
+    type="checkbox"
+    checked={editRecommended}
+    onChange={(e) => setEditRecommended(e.target.checked)}
+  />{" "}
+  Would recommend
+</label>
+
+// Display on review card (next to review.comment; hide when null)
+{review.recommended !== null && review.recommended !== undefined && (
+  <span className="rev-status-badge">
+    Recommended: {review.recommended ? "Yes" : "No"}
+  </span>
+)}
+```
+
+### 2. Service JS (`frontend/src/services/reviewService.js`)
+```js
+export function submitBookingReview(bookingId, rating, comment, recommended) {
+  return postJson(
+    "/api/reviews",
+    { booking_id: bookingId, rating, comment, recommended },
+    { authenticated: true }
+  );
+}
+
+export function updateCustomerReview(reviewId, rating, comment, recommended) {
+  return patchJson(
+    `/api/reviews/${encodeURIComponent(reviewId)}`,
+    { rating, comment, recommended },
+    { authenticated: true }
+  );
+}
+```
+
+### 3. Routes (`backend/app/routes/review_routes.py`)
+```python
+# In submit_review (POST /api/reviews)
+return await controller.create_review(
+    data.booking_id, data.rating, data.comment, data.recommended, current_user, db
+)
+
+# In edit_review (PATCH /api/reviews/{review_id})
+return await controller.update_review(
+    review_id, data.rating, data.comment, data.recommended, current_user, db
+)
+```
+
+### 4. Controller (`backend/app/controllers/review_controller.py`)
+```python
+async def create_review(
+    booking_id: UUID, rating: int, comment: str, recommended: bool, current_user: dict, db: AsyncSession
+) -> dict:
+    return await review_service.create_review(
+        booking_id, rating, comment, recommended, current_user, db
+    )
+
+async def update_review(
+    review_id: UUID, rating: int, comment: str, recommended: bool, current_user: dict, db: AsyncSession
+) -> dict:
+    return await review_service.update_review(
+        review_id, rating, comment, recommended, current_user, db
+    )
+```
+
+### 5. Backend Service (`backend/app/services/review_service.py`)
+```python
+# 5a. _fetch_review_rows: add r.recommended to SELECT and GROUP BY
+SELECT
+    r.review_id, r.booking_id, r.customer_id, r.provider_id,
+    r.rating, r.comment, r.recommended, r.created_at, r.updated_at, ...
+GROUP BY
+    r.review_id, r.booking_id, r.customer_id, r.provider_id,
+    r.rating, r.comment, r.recommended, r.created_at, r.updated_at, ...
+
+# 5b. _format_review: include recommended in returned dict
+"recommended": row["recommended"],
+
+# 5c. create_review: accept recommended: bool and save in INSERT
+INSERT INTO reviews (booking_id, customer_id, provider_id, rating, comment, recommended, created_at, updated_at)
+VALUES (:booking_id, :customer_id, :provider_id, :rating, :comment, :recommended, :now, :now)
+
+# 5d. update_review: accept recommended: bool and save in UPDATE
+UPDATE reviews
+SET rating = :rating, comment = :comment, recommended = :recommended, updated_at = :now
+WHERE review_id = :review_id
+```
+
+### 6. Database Migration (`database/migrations/020_review_recommended.sql`)
+```sql
+ALTER TABLE reviews ADD COLUMN recommended BOOLEAN;
+```
+
+### 7. Schema (`backend/app/schemas/review_schema.py`)
+```python
+class CreateReviewRequest(BaseModel):
+    booking_id: UUID
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(min_length=1, max_length=2000)
+    recommended: bool = False
+
+class UpdateReviewRequest(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(min_length=1, max_length=2000)
+    recommended: bool = False
+
+class ReviewItem(BaseModel):
+    # ... existing fields ...
+    recommended: bool | None = None
+```
+

@@ -40,6 +40,7 @@ async def search(
     if (latitude is None) != (longitude is None) or (sort == "nearest" and latitude is None):
         raise HTTPException(400, "Both latitude and longitude are required for location search.")
 
+    # -- search: Dynamic SQL WHERE filters applied before pagination
     filters = ["s.active", "c.active"]
     params = {"limit": limit, "offset": offset}
     if keyword and keyword.strip():

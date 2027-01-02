@@ -424,6 +424,7 @@ async def _validate_chat_images(files):
     return validated_files
 
 
+# -- chat: Saves chat message (and attachments) to DB and updates conversation preview
 async def _save_message(db, conversation_id, sender, body, *, uploaded_paths=(), supabase=None):
     """Commit the message, attachments and conversation timestamp before notifying participants."""
     now = datetime.now(timezone.utc)

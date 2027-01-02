@@ -62,6 +62,7 @@ function StarRatingInput({ value, onChange, labelPrefix }) {
   );
 }
 
+// -- review: Default draft state for new booking reviews
 const emptyDraft = { rating: 5, comment: "" };
 
 function ReviewSummary({ summary, isProvider, pendingCount }) {
@@ -164,6 +165,7 @@ function PendingReviews({ bookings, busyKey, drafts, updateDraft, onSubmit }) {
                   />
                 </div>
 
+                {/* -- review button: New review form actions */}
                 <div className="rev-actions">
                   <button
                     type="submit"
@@ -198,6 +200,7 @@ export default function ReviewsPage() {
 
   const [drafts, setDrafts] = useState({});
 
+  // -- review: Inline edit state for existing customer reviews
   const [editingReviewId, setEditingReviewId] = useState("");
   const [editRating, setEditRating] = useState(5);
   const [editComment, setEditComment] = useState("");
@@ -468,6 +471,7 @@ export default function ReviewsPage() {
                         </>
                       )}
 
+                      {/* -- review button: Customer edit/delete review buttons */}
                       {!isProvider && !isEditing && (
                         <div className="rev-actions">
                           <button
@@ -524,6 +528,7 @@ export default function ReviewsPage() {
                         </div>
                       )}
 
+                      {/* -- review button: Provider reply button */}
                       {isProvider && !review.reply && !isEditingReply && (
                         <div className="rev-actions">
                           <button

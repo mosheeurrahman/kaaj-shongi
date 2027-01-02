@@ -12,12 +12,14 @@ async def get_provider_reviews(provider_id: UUID, db: AsyncSession) -> dict:
     return await review_service.get_provider_reviews(provider_id, db)
 
 
+# -- review: Forwards review creation fields to review_service
 async def create_review(
     booking_id: UUID, rating: int, comment: str, current_user: dict, db: AsyncSession
 ) -> dict:
     return await review_service.create_review(booking_id, rating, comment, current_user, db)
 
 
+# -- review: Forwards review update fields to review_service
 async def update_review(
     review_id: UUID, rating: int, comment: str, current_user: dict, db: AsyncSession
 ) -> dict:

@@ -28,6 +28,7 @@ async def list_categories(db: AsyncSession = Depends(get_read_db)):
     return await get_categories(db)
 
 
+# -- search: Marketplace search endpoint, reads query filters and delegates to search_controller
 @router.get("/services/search", response_model=ServiceSearchResponse)
 async def search_marketplace_services(
     keyword: str | None = Query(default=None, description="Search keyword for service, category, or provider"),

@@ -62,6 +62,7 @@ export default function CalendarPage() {
   });
   const [todayIso] = useState(() => formatIsoDate(new Date()));
   const [selectedDate, setSelectedDate] = useState("");
+  // -- calendar: Filter state controlling whether past appointments are requested
   const [includePast, setIncludePast] = useState(false);
 
   const [calStatus, setCalStatus] = useState(null);
@@ -93,6 +94,7 @@ export default function CalendarPage() {
     setError(error.message || fallback);
   }, []);
 
+  // -- calendar: Loads Google Calendar status and appointments for the active month
   const loadCalendarData = useCallback((signal) => {
     return Promise.all([
       fetchCalendarStatus(signal),
@@ -275,10 +277,10 @@ export default function CalendarPage() {
                 {busyAction === "sync-all" ? "Syncing..." : "Sync Appointments"}
               </button>
               <button
-                type="button"
-                className="cal-btn cal-btn--outline"
-                disabled={busyAction !== ""}
-                onClick={handleDisconnectGoogle}
+              type = "button"
+              className="cal-btn cal-btn--outline"
+              disabled= {busyAction !== ""}
+              onClick = {handleDisconnectGoogle}
               >
                 {busyAction === "disconnect" ? "Disconnecting..." : "Disconnect"}
               </button>
@@ -311,6 +313,7 @@ export default function CalendarPage() {
         <div className="cal-grid-card">
           <div className="cal-toolbar">
             <h2>{formatMonthHeading(currentMonth)}</h2>
+            {/* -- calendar button: Toolbar controls (past toggle + month navigation) */}
             <div className="cal-toolbar__controls">
               <label className="cal-toggle">
                 <input
@@ -435,6 +438,7 @@ export default function CalendarPage() {
                     <strong>Total:</strong> ৳{appt.total_amount.toFixed(0)}
                   </p>
 
+                  {/* -- calendar button: Per-appointment action buttons */}
                   <div className="cal-appt-actions">
                     <Link
                       to={`${roleBookingBase}/${encodeURIComponent(appt.booking_id)}`}

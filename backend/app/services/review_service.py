@@ -46,6 +46,7 @@ async def _fetch_provider_metrics(db: AsyncSession, provider_id: UUID) -> dict:
     return metrics_map.get(str(provider_id), {"average_rating": 0.0, "total_reviews": 0})
 
 
+# -- review: SELECT query for loading submitted reviews
 async def _fetch_review_rows(db: AsyncSession, *, where_clause: str, params: dict) -> list[dict]:
     result = await db.execute(
         text(f"""
@@ -90,6 +91,7 @@ async def _fetch_review_rows(db: AsyncSession, *, where_clause: str, params: dic
     return [dict(row) for row in result.mappings().all()]
 
 
+# -- review: Maps a review SQL row into API response dictionary
 def _format_review(row: dict, metrics: dict | None = None) -> dict:
     reply = None
     if row["reply_id"] is not None:
@@ -283,6 +285,7 @@ async def create_review(
     if duplicate is not None:
         raise HTTPException(status_code=409, detail="You have already submitted a review for this booking.")
 
+    # -- review: Inserts new review row into PostgreSQL
     now = datetime.now(timezone.utc)
     try:
         review_id = (
@@ -324,6 +327,7 @@ async def update_review(
     cleaned_comment = _clean_text(comment, "Review comment")
     await _require_review_owner(db, review_id, "customer", current_user["user_id"])
 
+    # -- review: Updates existing review columns in PostgreSQL
     await db.execute(
         text("""
             UPDATE reviews

@@ -264,6 +264,7 @@ async def get_personal_appointments(
     filters = [role_filter, f"b.status IN {SLOT_RESERVING_STATUS_SQL}"]
     params: dict = {"account_id": str(account_id), "account_type": account_type}
 
+    # -- calendar: Hides past appointments unless include_past=True
     if not include_past:
         filters.append("b.appointment_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Dhaka')::date")
 

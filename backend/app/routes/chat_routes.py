@@ -47,6 +47,7 @@ async def list_conversation_messages(
     return await controller.get_messages(conversation_id, current_user, db, supabase)
 
 
+# -- chat: REST fallback endpoint for sending a text message
 @router.post("/conversations/{conversation_id}/messages", response_model=ChatMessageItem, status_code=201)
 async def create_text_message(
     conversation_id: UUID,

@@ -20,6 +20,7 @@ class CategoryListResponse(BaseModel):
     categories: list[CategoryItem]
 
 
+# -- search: Output item returned for each service in marketplace search
 class ServiceSearchItem(BaseModel):
     review_count: int = 0
     distance_km: float | None = None

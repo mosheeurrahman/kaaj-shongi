@@ -17,6 +17,7 @@ export function fetchConversationMessages(conversationId, signal) {
   });
 }
 
+// -- chat: REST fallback for sending a chat text message
 export function sendTextMessageRest(conversationId, body) {
   return postJson(
     `/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`,

@@ -1,9 +1,11 @@
 import { deleteJson, getJson, patchJson, postJson } from "./api.js";
 
+// -- review: Fetches reviews dashboard (summary, pending bookings, submitted reviews)
 export function fetchReviewsDashboard(signal) {
   return getJson("/api/reviews/dashboard", { authenticated: true, signal });
 }
 
+// -- review: Sends POST /api/reviews to create a review
 export function submitBookingReview(bookingId, rating, comment) {
   return postJson(
     "/api/reviews",
@@ -12,6 +14,7 @@ export function submitBookingReview(bookingId, rating, comment) {
   );
 }
 
+// -- review: Sends PATCH /api/reviews/{id} to update a review
 export function updateCustomerReview(reviewId, rating, comment) {
   return patchJson(
     `/api/reviews/${encodeURIComponent(reviewId)}`,

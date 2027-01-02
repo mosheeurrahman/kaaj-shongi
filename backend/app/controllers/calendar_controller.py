@@ -29,6 +29,7 @@ async def disconnect_google(current_user: dict, db: AsyncSession) -> dict:
     )
 
 
+# -- calendar: Forwards month and include_past filter to calendar_sync_service
 async def list_appointments(
     current_user: dict,
     db: AsyncSession,

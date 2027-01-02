@@ -55,6 +55,7 @@ async def google_disconnect(
     return await controller.disconnect_google(current_user, db)
 
 
+# -- calendar: Returns appointments filtered by month and include_past flag
 @router.get("/appointments", response_model=CalendarAppointmentsResponse)
 async def personal_appointments(
     month: str | None = Query(default=None, description="Filter by YYYY-MM"),

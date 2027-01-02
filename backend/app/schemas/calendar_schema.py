@@ -21,6 +21,7 @@ class GoogleDisconnectResponse(BaseModel):
     message: str
 
 
+# -- calendar: Output item returned for each appointment in personal calendar
 class CalendarAppointmentItem(BaseModel):
     booking_id: UUID
     status: str

@@ -42,6 +42,7 @@ export default function MessagesPage() {
   const [counterpartyTyping, setCounterpartyTyping] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
 
+  // -- chat: Composer draft text and attachment state
   const [draftText, setDraftText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [sending, setSending] = useState(false);
@@ -241,6 +242,7 @@ export default function MessagesPage() {
     }
   }
 
+  // -- chat: Sends attachments over REST, or text over WebSocket with REST fallback
   async function handleSend(e) {
     e.preventDefault();
     if (!activeConv || activeConv.is_read_only || sending) return;
@@ -467,6 +469,7 @@ export default function MessagesPage() {
                     </div>
                   )}
 
+                  {/* -- chat button: Composer row (attachment upload, message input, Send) */}
                   <div className="chat-composer__row">
                     <label htmlFor={fileInputId} className="chat-upload-btn">
                       <span>Photo</span>

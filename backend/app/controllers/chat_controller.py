@@ -19,6 +19,7 @@ async def get_messages(
     return await chat_service.get_conversation_messages(conversation_id, current_user, db, supabase)
 
 
+# -- chat: Forwards REST text message payload to chat_service
 async def post_text_message(
     conversation_id: UUID, current_user: dict, body_text: str, db: AsyncSession
 ) -> dict:

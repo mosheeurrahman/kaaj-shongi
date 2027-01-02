@@ -12,6 +12,7 @@ export async function getMarketplaceCategories(signal) {
   return categories;
 }
 
+// -- search: Sends marketplace search query params to backend API
 export function searchMarketplace(kind, params, signal) {
   const path = kind === "services" ? "services/search" : "providers";
   return getJson(`/api/marketplace/${path}?${params}`, { signal });

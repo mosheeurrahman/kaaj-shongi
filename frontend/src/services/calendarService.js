@@ -12,6 +12,7 @@ export function disconnectGoogleCalendar() {
   return postJson("/api/calendar/google/disconnect", {}, { authenticated: true });
 }
 
+// -- calendar: Builds query string (month, include_past) and fetches appointments
 export function fetchPersonalAppointments({ month, includePast = false, signal } = {}) {
   const params = new URLSearchParams();
   if (month) params.set("month", month);

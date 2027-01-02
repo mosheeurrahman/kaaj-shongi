@@ -43,6 +43,7 @@ export default function MarketplaceSearchPage() {
     page, filters: filters.toString(), origin, radiusKm: distance,
   });
 
+  // -- search: Updates URL search params (resets page to 1 by default)
   function change(values, resetPage = true) {
     const next = new URLSearchParams(params);
     if (resetPage) next.delete("page");
@@ -119,6 +120,7 @@ export default function MarketplaceSearchPage() {
               <label className="msp-field">Minimum price (৳)
                 <input name="min_price" type="number" min="0" step="any" defaultValue={criteria.get("min_price") || ""} />
               </label>
+              {/* -- search: Maximum price filter input (name="max_price") */}
               <label className="msp-field">Maximum price (৳)
                 <input name="max_price" type="number" min="0" step="any" defaultValue={criteria.get("max_price") || ""} />
               </label>
@@ -128,6 +130,7 @@ export default function MarketplaceSearchPage() {
                   {[4.5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value}+ stars</option>)}
                 </select>
               </label>
+              {/* -- search button: Filter action buttons */}
               <button type="button" className="msp-btn msp-btn--outline" onClick={reset}>Reset filters</button>
             </div>
           </details>

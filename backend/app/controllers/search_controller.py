@@ -13,6 +13,7 @@ async def get_categories(db):
     return await marketplace_service.get_categories(db)
 
 
+# -- search: Validates search origin and forwards filters to marketplace_service
 async def search_services(db, **filters):
     validate_origin(filters)
     return await marketplace_service.search(db, providers=False, **filters)
